@@ -8,7 +8,7 @@ abstract final class AppConfig {
   static const String _apiUrl = String.fromEnvironment('PRINTBOT_API_URL', defaultValue: 'https://api.printbot.cloud');
   static const String _checkoutJs = String.fromEnvironment('PRINTBOT_RAZORPAY_CHECKOUT_JS');
   static const String _checkoutPageOrigin = String.fromEnvironment('PRINTBOT_CHECKOUT_PAGE_ORIGIN');
-  static const String websiteUrl = String.fromEnvironment('PRINTBOT_WEBSITE_URL', defaultValue: 'https://printbot.cloud');
+  static const String websiteUrl = String.fromEnvironment('PRINTBOT_WEBSITE_URL', defaultValue: 'https://www.printbot.cloud');
 
   static const String apiPrefix = '/v1/api';
 
