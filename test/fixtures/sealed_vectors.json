@@ -1,0 +1,177 @@
+{
+ "source": "nestPrintbotBackend/client-libs/sealed (TypeScript), generated 2026-12-19",
+ "base64url": [
+  {
+   "hex": "",
+   "b64": ""
+  },
+  {
+   "hex": "00",
+   "b64": "AA"
+  },
+  {
+   "hex": "fbff",
+   "b64": "-_8"
+  },
+  {
+   "hex": "7072696e74626f7420e282b920e2809c7365616c6564e2809d",
+   "b64": "cHJpbnRib3Qg4oK5IOKAnHNlYWxlZOKAnQ"
+  }
+ ],
+ "printable": [
+  {
+   "in": "Hello “quoted” — ₹100",
+   "out": "Hello “quoted” — Rs.100"
+  },
+  {
+   "in": "Tabs\tand\nnewlines",
+   "out": "Tabs    and\nnewlines"
+  }
+ ],
+ "payload": {
+  "text": {
+   "doc": {
+    "kind": "text",
+    "title": "Rent agreement",
+    "paper": "A4",
+    "stamp_space": true,
+    "blocks": [
+     {
+      "type": "title",
+      "text": "RENT AGREEMENT"
+     },
+     {
+      "type": "paragraph",
+      "text": "This agreement is made on 19 December 2026 at Bengaluru — between “Owner” and “Tenant”."
+     },
+     {
+      "type": "numbered",
+      "text": "Rent ₹18,000 per month."
+     },
+     {
+      "type": "bullet",
+      "text": "Deposit refundable."
+     },
+     {
+      "type": "page_break",
+      "text": ""
+     },
+     {
+      "type": "signature",
+      "text": "Owner"
+     }
+    ]
+   },
+   "encoded": "UEJTRAEAAAGmeyJraW5kIjoidGV4dCIsInRpdGxlIjoiUmVudCBhZ3JlZW1lbnQiLCJwYXBlciI6IkE0Iiwic3RhbXBfc3BhY2UiOnRydWUsImJsb2NrcyI6W3sidHlwZSI6InRpdGxlIiwidGV4dCI6IlJFTlQgQUdSRUVNRU5UIn0seyJ0eXBlIjoicGFyYWdyYXBoIiwidGV4dCI6IlRoaXMgYWdyZWVtZW50IGlzIG1hZGUgb24gMTkgRGVjZW1iZXIgMjAyNiBhdCBCZW5nYWx1cnUg4oCUIGJldHdlZW4g4oCcT3duZXLigJ0gYW5kIOKAnFRlbmFudOKAnS4ifSx7InR5cGUiOiJudW1iZXJlZCIsInRleHQiOiJSZW50IOKCuTE4LDAwMCBwZXIgbW9udGguIn0seyJ0eXBlIjoiYnVsbGV0IiwidGV4dCI6IkRlcG9zaXQgcmVmdW5kYWJsZS4ifSx7InR5cGUiOiJwYWdlX2JyZWFrIiwidGV4dCI6IiJ9LHsidHlwZSI6InNpZ25hdHVyZSIsInRleHQiOiJPd25lciJ9XX0"
+  },
+  "pdf": {
+   "name": "lease.pdf",
+   "bytes_b64": "JVBERi0xLjQKJSB0ZXN0CjEgMCBvYmogPDwgPj4gZW5kb2JqCnRyYWlsZXIgPDwgPj4KJSVFT0YK",
+   "encoded": "UEJTRAEAAAAheyJraW5kIjoicGRmIiwibmFtZSI6ImxlYXNlLnBkZiJ9JVBERi0xLjQKJSB0ZXN0CjEgMCBvYmogPDwgPj4gZW5kb2JqCnRyYWlsZXIgPDwgPj4KJSVFT0YK"
+  }
+ },
+ "text_pages": 2,
+ "devices": {
+  "author": {
+   "secret": {
+    "box_secret_key": "CD4SMxnicTY_4v_7vfykXhMmr6LtIGoLJO1XV_3Px90",
+    "sign_secret_key": "50ONSTuP5PO2nI0IuaHICLzm_PI3W03oRrJ0MNB7WfU"
+   },
+   "public": {
+    "box_public_key": "f6XpspV4CklvkEGP9mrk4u2-B0n2qHtM78pPVg-euSI",
+    "sign_public_key": "GgNvovjeDCQOWKWvCmoL66jFQ3rYgBuLGNQN2bmEmM0"
+   },
+   "public_from_secret": {
+    "box_public_key": "f6XpspV4CklvkEGP9mrk4u2-B0n2qHtM78pPVg-euSI",
+    "sign_public_key": "GgNvovjeDCQOWKWvCmoL66jFQ3rYgBuLGNQN2bmEmM0"
+   },
+   "box_fingerprint": "62A8 C86F F87E 0F4B 4C28",
+   "sign_fingerprint": "48A6 1EFF 9B29 D89A 4D5F"
+  },
+  "second": {
+   "secret": {
+    "box_secret_key": "Wc3hNw9IuQinx9fD3Viy5o8PpFjkb1CliO-OFGsh_HE",
+    "sign_secret_key": "erOCJP7uj-5ZQPQ7W-oyvT3tWNDHEVPBBg-twY7yHdU"
+   },
+   "public": {
+    "box_public_key": "R1JWr-3jpbxiZ1bqITPhaNzt8reiw5goz6iuo0B0SRU",
+    "sign_public_key": "yxdIOrzgYzcc7g8RYG0NuxhWjiwn-OD-6_tTjBh8PNU"
+   },
+   "public_from_secret": {
+    "box_public_key": "R1JWr-3jpbxiZ1bqITPhaNzt8reiw5goz6iuo0B0SRU",
+    "sign_public_key": "yxdIOrzgYzcc7g8RYG0NuxhWjiwn-OD-6_tTjBh8PNU"
+   },
+   "box_fingerprint": "CF2B A66C B29C 3F76 4D21",
+   "sign_fingerprint": "8CA2 4F4F FA53 B736 0671"
+  },
+  "third": {
+   "secret": {
+    "box_secret_key": "_i7ml-dBbJZI6xzMumYvOkIHB2oGJyq-75tHTUaoGu0",
+    "sign_secret_key": "j_ThgLojE-MJsuSDlg8qmhan47k6k8BeoX-4ZeyrC5w"
+   },
+   "public": {
+    "box_public_key": "2aHiN-rq2o13o1U9khq15pSeWB2K_OCF_PYBdcaCMl0",
+    "sign_public_key": "zS-Gdl7h_zWWtNfTZXyDiauQ7zy-iiAPWTbEoe9BThM"
+   },
+   "public_from_secret": {
+    "box_public_key": "2aHiN-rq2o13o1U9khq15pSeWB2K_OCF_PYBdcaCMl0",
+    "sign_public_key": "zS-Gdl7h_zWWtNfTZXyDiauQ7zy-iiAPWTbEoe9BThM"
+   },
+   "box_fingerprint": "1686 5A25 EB57 A2D3 6788",
+   "sign_fingerprint": "8ADD 96DE 504C 421B A7CF"
+  }
+ },
+ "file_id": "9b7eeb68-c99f-49d7-a2c9-0da53a0ea2e0",
+ "sealed_text": {
+  "version": 1,
+  "sealed": {
+   "kind": "text",
+   "page_count": 2,
+   "nonce": "G8k_fvik5O6vM8TF",
+   "ciphertext": "TkLbblzBUl8OjQyYgo-6j4_5gOc_bCx3rDAEaVNA3J7uJ_OY0cmqYEoYczprY7AGjOABk3D_1nvs1XCII2ca19s9TGT3lAFMNB3B--vNx_uBrkFKyPdtIusCswhS0YOkA-ol2hkl4BiMCEmrsVshszJV8tH9hQOP2W1ykxDM3tIIjFz33AxxyYrHfcKsHZxDr9ZlirZxDlz4U2Zs9dQaB65kFsjHVHylgZ8NzC40QxSFKAfdk8UG3jdR_miSgGRCeBR1OMJU-6Gp8mwq8VlYjpE_QSsJ8vyov2Cl6YCqHUYPxA-hl2grbgnhqLh8r9XhBeK4_JOPaTN8Yn5CBt7b4IuIgufu8QeH5RMkDyi-S5y9kvCIKtzGWr_OXIvSZEl7Cg33Z_jamP9POS_DXToRP4da-zKks_t2telDMq7o2TyYzm-pGnl3tS_I7X3YGQU9NyrEZa7rkkqjlN4oWJPkKHufMMmajuXW5JvFrUqrCM87mL8-9lTc06o1CygFkkSl6gYv9JF8U2Zzak5OxeKvcd-V-7qVXRDwMkyeCaEesOm13cK8KUx4w14ei0wGt51xy9SUWdyBXJwnw7I3U8_8",
+   "signature": "Eu-UHdrCT7RWMiWEWLYIYPpPhsJ01VxOiHhA_cg4tUUgZcqGmgt9cE8rGS0MttA7tlFnjMnAH0LtVJdiY_YSAg",
+   "author_device_id": "dev-author",
+   "keys": [
+    {
+     "device_id": "dev-author",
+     "epk": "umHd9GWHJrSXElqZWAVhW5AXLvc3EhwhVlilVQ1aOWk",
+     "nonce": "nLIlxnAvkaM1tgiS",
+     "wrapped_key": "N78QRuZxcaKUo4hyKUIGWfueoQcEbJHTbhh6PRJjDb0yx7bZzf7nGRiBWRlzGBf4"
+    },
+    {
+     "device_id": "dev-second",
+     "epk": "-e5_MkQa9sM0lgVZx-If_2h37kx7fk8rC1t03vkQAh4",
+     "nonce": "uHNR_9kxAebvxukO",
+     "wrapped_key": "lkR-grrv4SSpH4m203z9-l2IHLt6dkudRqRunmDeYuS_XKpeKcbKJniS4iNOorEb"
+    }
+   ]
+  }
+ },
+ "sealed_pdf": {
+  "version": 2,
+  "sealed": {
+   "kind": "pdf",
+   "page_count": 1,
+   "nonce": "RRawLlgM_xwJHpas",
+   "ciphertext": "CY2yz48p6b0JYHY67cBWkv5ChHG-6oXAvQUI8Zx8nc4Bc9s47R1gyH_t-O1B5xHJLaQxVH0WZQhsMG78Vgbcn_PjGLs1WmaskJlsi1SoD42U4zySve6--w8FAWl3L25BnP-Is1iiI8OksDc4_FO9eEE9nQ",
+   "signature": "nWwJ4TsvZZtq_daP6P0Qz4PGtAlvSQ07PQ_jkowmwJPmBnGQP8D-R6DN18q17njTpCk_Tl2PAl914Nweme9NBw",
+   "author_device_id": "dev-second",
+   "keys": [
+    {
+     "device_id": "dev-second",
+     "epk": "5VTTswBlHm5mzuzR-ju_Rp9oP5O49JuHLk9xaU8mfTc",
+     "nonce": "sYKX2FKowGe8cJRE",
+     "wrapped_key": "SK4Vcj_ZBvXryqv9rX_K20xDI1UKVPNfWyvMk9iRevhErBI3evWcQjc6KrNjf1Og"
+    }
+   ]
+  }
+ },
+ "shared_with_third": [
+  {
+   "device_id": "dev-third",
+   "epk": "2sk3j8gvNfxD26vPeTFHw_darGAqQPC_OwTY_ePLY1c",
+   "nonce": "0fLAPNdGt1UWVky9",
+   "wrapped_key": "6UK4r0qsff1KnTDoRlZKSVPLbdBx-ZeH7T_ooHkxDgkBgTu14nqyXrOKmYLUtjqm"
+  }
+ ]
+}
