@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification accent, as the Expo app's expo-notifications plugin (`color: #2E5BDA`); AndroidManifest.xml. -->
+<resources>
+  <color name="notification_icon_color">#2E5BDA</color>
+</resources>

@@ -1,0 +1,581 @@
+{
+ "source": "expoPrintbotApp/lib/legal/policies.ts (converted; edit there, then convert again)",
+ "last_updated": "29 October 2026",
+ "support": {
+  "email": "support@printbot.cloud",
+  "phone": "+91 9999273367",
+  "hours": "Monday–Friday 9:00 AM – 6:00 PM IST; Saturday 10:00 AM – 4:00 PM IST",
+  "office": "C-336, Greater Noida, Uttar Pradesh 201310, India"
+ },
+ "policies": {
+  "terms": {
+   "title": "Terms of Service",
+   "websitePath": "/terms-of-service",
+   "summary": true,
+   "intro": [
+    "These terms apply when you use the PrintBot website, web app or mobile apps. By creating an account or placing an order, you agree to them.",
+    "These are the key points. The full Terms of Service on printbot.cloud are the version that applies, together with the Privacy Policy, the Refund & Cancellation Policy and the Pickup & Delivery Policy."
+   ],
+   "sections": [
+    {
+     "heading": "What PrintBot does",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "PrintBot is a technology platform that helps you find independent print shops near you and order prints from them.",
+        "Shops are independent businesses. The shop you choose prints your order and hands it over to you.",
+        "PrintBot runs the app, takes payments through Razorpay, sends order updates, handles refunds and provides customer support."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Your account",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "You must be at least 18 years old to create an account and place orders.",
+        "Give us accurate details and keep your sign-in details private. You are responsible for activity on your account.",
+        "You can delete your account at any time."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Files you upload",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "Only upload files that you own or have permission to print.",
+        "Do not upload anything illegal, including content that infringes copyright, forged or counterfeit documents, obscene material, content that harms children, or anything that promotes violence or hatred. The shop or PrintBot may refuse to print it and may report illegal content to the authorities.",
+        "Shops print your files as uploaded. Check your files, page selection and print options before you pay.",
+        "Files are deleted automatically within 24 hours of your order, so keep your own copy. You keep all rights to your files."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Legal documents",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "Some shops offer a Legal documents service for agreements, affidavits, NOCs and similar papers. Legal documents are end-to-end encrypted on your device, so only your devices and the chosen shop’s devices can open them.",
+        "You are responsible for the content of your legal documents, including whether they are accurate, lawful and suitable for your purpose. PrintBot does not draft legal documents or give legal advice.",
+        "PrintBot cannot read, review or recover legal documents, including one that has been deleted or that none of your devices can open.",
+        "After you pay, you and the shop can both edit the document until the shop starts printing; from then on it cannot be changed. Check the document before printing starts.",
+        "Shops that offer Legal documents are responsible for the legal documents they print and for any changes they make to them, and must not keep copies.",
+        "Documents written in the app’s editor print in English with standard fonts; characters the editor cannot print appear as “?”."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Payment, pickup and refunds",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "The price is shown in the app before you pay. Shops’ prices include GST, and the app shows how much of the price is GST. Payments are processed by Razorpay, and your order is sent to the shop only after the payment is confirmed.",
+        "PrintBot is pickup only. You collect your order in person by telling the shop your pickup code. Anyone who has your code can collect your order.",
+        "If the shop rejects your order, or doesn’t complete it within 24 hours of payment, you get a full refund automatically.",
+        "You can’t cancel an order after the shop has accepted it.",
+        "Once your order is ready, you have 72 hours to collect it, and we remind you after 48 hours. An order not collected within 72 hours closes as not collected, with no refund: the payment goes to the shop.",
+        "If there is a problem with your prints, raise a ticket in the app within 48 hours of pickup. Problems caused by your file or the options you chose aren’t covered."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Using PrintBot fairly",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "Don’t abuse, threaten or harass shops, other users or our staff, or make false complaints or refund claims.",
+        "Don’t try to break, overload, copy, scrape or reverse-engineer the service, or access accounts or data that aren’t yours.",
+        "We may suspend or close accounts that break these rules."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Liability and disputes",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "To the extent allowed by law, PrintBot’s total liability for any claim about an order is limited to the amount you paid for that order, and we are not liable for indirect losses such as missed deadlines.",
+        "Nothing in these terms limits your rights under the Consumer Protection Act, 2019 or other laws that can’t be excluded.",
+        "These terms are governed by the laws of India. Please contact support or our Grievance Officer first so we can try to resolve any issue."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Contact us",
+     "blocks": [
+      {
+       "kind": "contact"
+      }
+     ]
+    }
+   ]
+  },
+  "privacy": {
+   "title": "Privacy Policy",
+   "websitePath": "/privacy-policy",
+   "summary": true,
+   "intro": [
+    "In short: we collect only what we need to get your documents printed at the shop you choose, we share your files only with that shop, and we delete your files automatically within 24 hours of your order. Legal documents are end-to-end encrypted, so only you and the shop can read them; we can’t.",
+    "These are the key points. The full Privacy Policy on printbot.cloud is the version that applies."
+   ],
+   "sections": [
+    {
+     "heading": "What we collect",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        {
+         "lead": "Account details:",
+         "text": "your name, email address, phone number and sign-in details."
+        },
+        {
+         "lead": "Files and print options:",
+         "text": "the documents and photos you upload and the options you choose."
+        },
+        {
+         "lead": "Legal documents and secure devices:",
+         "text": "encrypted legal documents, which we cannot read, and details of the devices you set up to open them."
+        },
+        {
+         "lead": "Order details:",
+         "text": "the shop you chose, what you ordered, the price, the order status and your pickup code."
+        },
+        {
+         "lead": "Payment information:",
+         "text": "payment and refund references from Razorpay. We never see or store your card number, CVV, UPI PIN or net-banking credentials."
+        },
+        {
+         "lead": "Location:",
+         "text": "if you allow it, your device’s location while you use the app, to show print shops near you. It is not stored on our servers beyond that request."
+        },
+        {
+         "lead": "Push notification token:",
+         "text": "so we can send you order updates."
+        },
+        {
+         "lead": "Support messages and technical information:",
+         "text": "such as tickets you raise, your IP address, device and app version."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "How we use and share it",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "To show you print shops nearby, create your order and send it to the shop you choose.",
+        "The shop you choose gets your files, print options, order details, name and phone number, and may use them only to fulfil your order.",
+        "Razorpay processes payments and refunds. Service providers host our servers and deliver emails and notifications for us.",
+        "We share data with authorities only when the law requires it.",
+        "We do not sell your personal data, and we do not use it for third-party advertising."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Your files",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "Only you, the print shop you chose and PrintBot admins (for example, to resolve a support issue) can access your files. Legal documents are the exception: PrintBot admins cannot open them.",
+        "Files are deleted automatically within 24 hours after you place your order (24 hours after upload if you don’t pay), or within an hour of your pickup being confirmed if that is sooner.",
+        "Please keep your own copy of anything you upload."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Legal documents (end-to-end encrypted)",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "Some shops offer a Legal documents service for agreements, affidavits, NOCs and similar papers. Whether you write a legal document in the app’s editor or upload a PDF, it is encrypted on your device before it is sent."
+      },
+      {
+       "kind": "list",
+       "items": [
+        {
+         "lead": "Who can open them:",
+         "text": "only the devices that you and the shop you chose have set up for secure documents, and the shop only after you have paid for the order. PrintBot cannot open legal documents, and neither can PrintBot staff, including admins and support."
+        },
+        {
+         "lead": "What PrintBot can see:",
+         "text": "that a legal document exists, its size, its page count, which shop it is for, and who saved each version and when. We never see its title, file name or content."
+        },
+        {
+         "lead": "Device keys:",
+         "text": "each phone or browser you set up for secure documents creates its own keys. Its private keys stay on that device, in the phone’s secure storage or encrypted in the browser’s storage, and are never sent to PrintBot. There is no passphrase. Setting up a device needs your account password, an account can have at most 5 devices, and removing a device deletes its keys."
+        },
+        {
+         "lead": "Lost devices:",
+         "text": "if you lose or reset a device, legal documents that only that device could open cannot be recovered by anyone, including PrintBot."
+        },
+        {
+         "lead": "Notifications:",
+         "text": "we tell you when a device is set up for secure documents on your account. When the shop edits a legal document for your order we tell you, and when you edit it we tell the shop. Notifications never include a document’s name or content."
+        },
+        {
+         "lead": "Retention:",
+         "text": "legal documents are deleted, together with their keys, on the same schedule as other files."
+        }
+       ]
+      },
+      {
+       "kind": "paragraph",
+       "text": "Because PrintBot cannot read legal documents, we cannot check, correct or recover their content."
+      }
+     ]
+    },
+    {
+     "heading": "App permissions",
+     "blocks": [
+      {
+       "kind": "table",
+       "head": [
+        "Permission",
+        "Why the app asks for it"
+       ],
+       "rows": [
+        [
+         "Location (while using the app)",
+         "To show print shops near you."
+        ],
+        [
+         "Notifications",
+         "To tell you when your order is accepted, being printed and ready."
+        ],
+        [
+         "Photos and files",
+         "To upload the documents and photos you choose. The app only reads files you pick."
+        ],
+        [
+         "Face ID or fingerprint (if you turn it on)",
+         "To unlock or sign in to the app. Your device handles it; we never receive biometric data."
+        ],
+        [
+         "Internet access",
+         "To connect to PrintBot’s servers over HTTPS."
+        ]
+       ]
+      },
+      {
+       "kind": "paragraph",
+       "text": "The app does not show ads, does not use advertising identifiers and does not track you across other apps or websites. You can change any permission in your device settings."
+      }
+     ]
+    },
+    {
+     "heading": "How long we keep your data",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "Account details: until you delete your account.",
+        "Order, payment and refund records: as long as the law requires (for example, 8 years for tax and accounting), even after you delete your account.",
+        "Push notification tokens: until they expire or are replaced, or you delete your account.",
+        "Secure devices: a device’s public keys, name and dates are kept until you remove the device."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "Your rights",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "Under Indian law, including the Digital Personal Data Protection Act, 2023, you can ask for a summary of your data, correct it, delete your account and data (Account → Delete account), withdraw consent, nominate someone to act for you, and complain to our Grievance Officer. To make a request, email us from your registered email address."
+      },
+      {
+       "kind": "paragraph",
+       "text": "PrintBot is meant for people aged 18 and over."
+      }
+     ]
+    },
+    {
+     "heading": "Contact us",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "For questions about this policy or your data, contact us."
+      },
+      {
+       "kind": "contact"
+      }
+     ]
+    }
+   ]
+  },
+  "refund": {
+   "title": "Refund & Cancellation Policy",
+   "websitePath": "/return-refund-policy",
+   "summary": false,
+   "intro": [
+    "Prints are made to order from your own files, so they can’t be returned like a product. This policy explains when you can cancel an order, when you get a refund and how long refunds take."
+   ],
+   "sections": [
+    {
+     "heading": "1. Summary",
+     "blocks": [
+      {
+       "kind": "table",
+       "head": [
+        "Situation",
+        "What happens"
+       ],
+       "rows": [
+        [
+         "The shop rejects your order",
+         "Full refund, automatically."
+        ],
+        [
+         "The shop doesn’t complete your order within 24 hours of payment",
+         "Full refund, automatically."
+        ],
+        [
+         "You want to cancel after the shop has accepted your order",
+         "The order can’t be cancelled."
+        ],
+        [
+         "There is a problem with your prints",
+         "Report it in the app within 48 hours of pickup, with photos."
+        ],
+        [
+         "Your order is not collected within 72 hours of being ready",
+         "No refund. The order closes as not collected and the payment goes to the shop."
+        ]
+       ]
+      },
+      {
+       "kind": "paragraph",
+       "text": "Refunds go to your original payment method and usually show up within 24–48 hours."
+      }
+     ]
+    },
+    {
+     "heading": "2. Cancelling an order",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        {
+         "lead": "Before the shop accepts your order:",
+         "text": "contact support as soon as possible with your order ID. If we can cancel it before the shop accepts it, you get a full refund to your original payment method."
+        },
+        {
+         "lead": "After the shop accepts your order:",
+         "text": "the order can’t be cancelled, because the shop may already have started work on it."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "3. Automatic refunds",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "You get a full refund automatically, without having to ask, if:"
+      },
+      {
+       "kind": "list",
+       "items": [
+        "the shop rejects your order; or",
+        "the shop doesn’t complete your order (print it and mark it ready for pickup) within 24 hours of payment."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "4. How long refunds take",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "Refunds are started immediately and sent to your original payment method through Razorpay.",
+        "They usually show up in your account within 24–48 hours.",
+        "Depending on your bank or payment provider, it can sometimes take up to 5–7 working days.",
+        "If you haven’t received a refund after 7 working days, contact us with your order ID and we will look into it."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "5. Problems with your prints",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "Raise a ticket in the app within 48 hours of pickup.",
+        "Add clear photos showing the problem.",
+        "We will review it with the shop. Depending on the issue, we will arrange a reprint by the shop or a refund (full or partial). The outcome is at PrintBot’s discretion."
+       ]
+      },
+      {
+       "kind": "paragraph",
+       "text": "We can’t offer a reprint or refund for problems caused by the uploaded file itself (for example, the wrong file, low resolution or formatting issues) or by print options you selected, or for tickets raised more than 48 hours after pickup."
+      }
+     ]
+    },
+    {
+     "heading": "6. Uncollected orders",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "Once your order is printed and marked ready, you have 72 hours to collect it, and we remind you after 48 hours. If it isn’t collected within 72 hours, the order closes as not collected. Because the work has been done, there is no refund for an order that isn’t collected: the payment goes to the shop. See the Pickup & Delivery Policy for how pickup works."
+      }
+     ]
+    },
+    {
+     "heading": "7. Money debited but no order",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "If money was taken from your account but no order appears in the app, contact us with the date, amount and payment reference (for example, the UPI transaction ID). We will check with Razorpay and make sure the payment is either linked to your order or refunded."
+      }
+     ]
+    },
+    {
+     "heading": "8. Contact us",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "For help with a cancellation or refund, please include your order ID when you contact us."
+      },
+      {
+       "kind": "contact"
+      }
+     ]
+    }
+   ]
+  },
+  "pickup": {
+   "title": "Pickup & Delivery Policy",
+   "websitePath": "/shipping-policy",
+   "summary": false,
+   "intro": [
+    "PrintBot does not ship or deliver orders. Every order is collected in person from the print shop you chose, using a one-time pickup code. This page explains how pickup works."
+   ],
+   "sections": [
+    {
+     "heading": "1. Pickup only, no shipping",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "There is no physical shipping or home delivery for PrintBot orders.",
+        "You collect your prints in person from the shop. The shop’s name and location are shown in the app.",
+        "Shops are independent businesses and set their own opening hours."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "2. Turnaround time",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "The typical turnaround time for each shop is shown in the app. It is an estimate and can vary with the shop’s workload, opening hours and the size of your order.",
+        "The app notifies you when the shop accepts your order and when it is ready for pickup.",
+        "If the shop rejects your order, or doesn’t complete it (print it and mark it ready for pickup) within 24 hours of payment, you get a full refund automatically. See the Refund & Cancellation Policy."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "3. Collecting your order",
+     "blocks": [
+      {
+       "kind": "list",
+       "ordered": true,
+       "items": [
+        "Wait until the app shows your order as ready to collect. Your one-time pickup code appears with the order at that point.",
+        "Collect it within 72 hours of the order being ready (see section 6).",
+        "Visit the shop during its opening hours and tell the staff your pickup code.",
+        "The shop enters the code in PrintBot to confirm the handover, and your order is marked complete.",
+        "Please check your prints before you leave the shop."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "4. Keep your code safe",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "Anyone who has your pickup code can collect your order.",
+        "Share it only with the shop, or with someone you trust to collect the order for you.",
+        "PrintBot staff will never ask you for your pickup code over the phone."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "5. Lost or forgotten code",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "Open your order in the PrintBot app to see your pickup code, or get a new code from the order if you need to. A pickup code works only until the order’s 72-hour pickup window closes. If you can’t access the app, contact support with your order ID."
+      }
+     ]
+    },
+    {
+     "heading": "6. Uncollected orders",
+     "blocks": [
+      {
+       "kind": "list",
+       "items": [
+        "Once your order is printed and marked ready, the shop holds it for you. You have 72 hours from that moment to collect it.",
+        "If your order is still waiting after 48 hours, we send you a reminder.",
+        "If your order isn’t collected within 72 hours, it closes as not collected and your pickup code stops working.",
+        "Because the work has been done, there is no refund for an order that closes as not collected. The payment goes to the shop. If you’d still like your prints, contact the shop."
+       ]
+      }
+     ]
+    },
+    {
+     "heading": "7. Your files after pickup",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "Your uploaded files are deleted within an hour of your pickup being confirmed, and in any case within 24 hours of your order. See the Privacy Policy."
+      }
+     ]
+    },
+    {
+     "heading": "8. Contact us",
+     "blocks": [
+      {
+       "kind": "paragraph",
+       "text": "For help with a pickup, please include your order ID when you contact us."
+      },
+      {
+       "kind": "contact"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
