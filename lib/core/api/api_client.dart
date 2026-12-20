@@ -1,0 +1,240 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
+import '../auth/jwt.dart';
+import '../auth/token_store.dart';
+import '../config.dart';
+import 'api_error.dart';
+
+/// What the client needs from the session: the current access token and a way to replace or drop it.
+abstract interface class SessionHooks {
+  String? get accessToken;
+  void onAccessToken(String token);
+  void onSessionExpired();
+}
+
+/// The PrintBot API over Dio, with the Expo client's rules (lib/api/client.ts):
+///  - every answer is `{ success, data }` or `{ success: false, error: { code, message } }`; this returns `data`;
+///  - a 401 from anything but `/auth/*` refreshes the access token once (one refresh at a time) and retries;
+///  - a refresh that is refused (401/403) ends the session; a network failure doesn't (the user may be offline);
+///  - the refresh cookie is carried by [TokenStore].
+class ApiClient {
+  ApiClient({required this.tokens, required this.session, Dio? dio, HttpClientAdapter? adapter})
+      : _dio = dio ??
+            Dio(BaseOptions(
+              baseUrl: AppConfig.apiBaseUrl,
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: AppConfig.requestTimeout,
+              sendTimeout: AppConfig.requestTimeout,
+              validateStatus: (_) => true,
+              responseType: ResponseType.plain,
+            )) {
+    if (adapter != null) _dio.httpClientAdapter = adapter;
+  }
+
+  final TokenStore tokens;
+  final SessionHooks session;
+  final Dio _dio;
+  Future<void>? _refreshing;
+
+  static bool isAuthEndpoint(String path) {
+    final pathname = path.split('?').first;
+    return pathname == '/auth' || pathname.startsWith('/auth/');
+  }
+
+  Future<dynamic> get(String path, {Map<String, Object?>? query}) => send('GET', path, query: query);
+  Future<dynamic> post(String path, [Object? body, Map<String, String>? headers]) => send('POST', path, body: body, headers: headers);
+  Future<dynamic> put(String path, [Object? body]) => send('PUT', path, body: body);
+  Future<dynamic> patch(String path, [Object? body]) => send('PATCH', path, body: body);
+  Future<dynamic> delete(String path, [Object? body]) => send('DELETE', path, body: body);
+
+  /// Multipart upload of one file (field `file`), with progress from 0 to 1.
+  Future<dynamic> upload(
+    String path,
+    MultipartFile file, {
+    Map<String, String>? fields,
+    void Function(double progress)? onProgress,
+    CancelToken? cancelToken,
+  }) {
+    FormData form() => FormData.fromMap({...?fields, 'file': file.clone()});
+    return send(
+      'POST',
+      path,
+      bodyBuilder: form,
+      timeout: AppConfig.uploadTimeout,
+      onSendProgress: onProgress == null ? null : (sent, total) => total > 0 ? onProgress(sent / total) : null,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Binary download (invoice PDFs, files) with the same auth handling.
+  Future<Uint8List> getBytes(String path) async {
+    final result = await send('GET', path, binary: true);
+    return result as Uint8List;
+  }
+
+  Future<dynamic> send(
+    String method,
+    String path, {
+    Object? body,
+    Object? Function()? bodyBuilder,
+    Map<String, Object?>? query,
+    Map<String, String>? headers,
+    Duration? timeout,
+    bool binary = false,
+    bool retryOn401 = true,
+    void Function(int, int)? onSendProgress,
+    CancelToken? cancelToken,
+  }) async {
+    final authPath = isAuthEndpoint(path);
+    final token = session.accessToken;
+    final requestHeaders = <String, Object>{...?headers};
+    if (token != null) requestHeaders[HttpHeaders.authorizationHeader] = 'Bearer $token';
+    if (authPath) {
+      final refresh = await tokens.readRefreshToken();
+      if (refresh != null && refresh.isNotEmpty) requestHeaders[HttpHeaders.cookieHeader] = 'refresh_token=$refresh';
+    }
+    final data = bodyBuilder != null ? bodyBuilder() : body;
+    if (data != null && data is! FormData) requestHeaders[HttpHeaders.contentTypeHeader] = 'application/json';
+
+    final Response<dynamic> response;
+    try {
+      response = await _dio.request<dynamic>(
+        path,
+        data: data,
+        queryParameters: query == null ? null : {for (final e in query.entries) if (e.value != null && '${e.value}'.isNotEmpty) e.key: '${e.value}'},
+        cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
+        options: Options(
+          method: method,
+          headers: requestHeaders,
+          responseType: binary ? ResponseType.bytes : ResponseType.plain,
+          sendTimeout: timeout,
+          receiveTimeout: timeout,
+        ),
+      );
+    } on DioException catch (error) {
+      throw _transportError(error);
+    }
+
+    if (authPath) {
+      final refresh = TokenStore.refreshTokenFromSetCookie(response.headers.map['set-cookie']);
+      if (refresh != null) await tokens.writeRefreshToken(refresh);
+    }
+
+    final status = response.statusCode ?? 0;
+    if (status == 401 && retryOn401 && !authPath && token != null) {
+      await refreshSession();
+      return send(method, path,
+          body: body,
+          bodyBuilder: bodyBuilder,
+          query: query,
+          headers: headers,
+          timeout: timeout,
+          binary: binary,
+          retryOn401: false,
+          onSendProgress: onSendProgress,
+          cancelToken: cancelToken);
+    }
+
+    if (binary && status >= 200 && status < 300) {
+      final bytes = response.data;
+      return bytes is Uint8List ? bytes : Uint8List.fromList((bytes as List).cast<int>());
+    }
+    return parseEnvelope(
+      status: status,
+      statusText: response.statusMessage,
+      body: binary ? String.fromCharCodes(response.data as List<int>) : response.data as String?,
+      retryAfter: response.headers.value('retry-after'),
+    );
+  }
+
+  /// Exchanges the stored refresh cookie for a new access token. Concurrent callers share one request.
+  Future<void> refreshSession() {
+    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+  }
+
+  /// For signed-in `/auth/*` calls (sign-out, password, two-step): refresh first when the token is about to run out,
+  /// because a 401 from those may be about the password and is not retried.
+  Future<void> ensureFreshAccessToken() async {
+    final claims = JwtClaims.tryParse(session.accessToken);
+    if (claims != null && claims.expiresWithin(const Duration(seconds: 10))) await refreshSession();
+  }
+
+  Future<void> _doRefresh() async {
+    final startedWith = session.accessToken;
+    final dynamic data;
+    try {
+      data = await send('POST', '/auth/refresh', retryOn401: false);
+    } on ApiError catch (error) {
+      if (session.accessToken != startedWith) throw ApiError.sessionExpired;
+      if (error.isAuthFailure) {
+        await tokens.clear();
+        session.onSessionExpired();
+        throw ApiError.sessionExpired;
+      }
+      rethrow;
+    }
+    // Signed out (or into another account) meanwhile: this answer is nobody's.
+    if (session.accessToken != startedWith) throw ApiError.sessionExpired;
+    final accessToken = data is Map ? data['access_token'] as String? : null;
+    if (accessToken == null || accessToken.isEmpty) {
+      await tokens.clear();
+      session.onSessionExpired();
+      throw ApiError.sessionExpired;
+    }
+    session.onAccessToken(accessToken);
+  }
+
+  static dynamic parseEnvelope({required int status, String? statusText, String? body, String? retryAfter}) {
+    Object? parsed;
+    if (body != null && body.trim().isNotEmpty) {
+      try {
+        parsed = jsonDecode(body);
+      } catch (_) {
+        parsed = null;
+      }
+    }
+    final envelope = parsed is Map && parsed['success'] is bool ? parsed : null;
+    final ok = status >= 200 && status < 300;
+    if (!ok || (envelope != null && envelope['success'] == false)) {
+      throw ApiError.fromResponse(
+        status: ok ? 400 : status,
+        envelopeError: envelope?['error'],
+        statusText: statusText,
+        retryAfterSeconds: parseRetryAfter(retryAfter),
+      );
+    }
+    if (envelope != null) return envelope['data'];
+    return parsed ?? <String, dynamic>{};
+  }
+
+  static int? parseRetryAfter(String? header) {
+    if (header == null) return null;
+    final seconds = num.tryParse(header.trim());
+    if (seconds != null && seconds >= 0) return seconds.ceil();
+    try {
+      final diff = HttpDate.parse(header).difference(DateTime.now()).inMilliseconds / 1000;
+      return diff < 0 ? 0 : diff.ceil();
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static ApiError _transportError(DioException error) {
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        return ApiError.timeout;
+      case DioExceptionType.cancel:
+        return ApiError.aborted;
+      default:
+        return ApiError.network;
+    }
+  }
+}
