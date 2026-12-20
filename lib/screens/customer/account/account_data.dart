@@ -1,0 +1,89 @@
+import 'package:dio/dio.dart' show FormData;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/api/json.dart';
+import '../../../core/auth/session.dart';
+import '../../../features/orders/common.dart';
+
+export '../../../features/checkout/rules.dart' show formatShopTime, isWithinShopHours, shopOpensAt;
+
+/// What the Account screen reads and changes (expoPrintbotApp lib/assetHooksApis/account, publicPages, sealed, fees,
+/// coupons and cataloge: only the calls Account uses).
+
+/// `GET /users/me`: name, contact, address, two-step state, GST details, and `vendor` for shop accounts.
+final meProvider = FutureProvider.autoDispose<Json>((ref) async => asJson(await ref.watch(apiClientProvider).get('/users/me')), retry: queryRetry);
+
+/// `PUT /users/me` (multipart, like the Expo app): name, phone and address.
+Future<void> updateMe(ApiClient api, Map<String, String> fields) => api.put('/users/me', FormData.fromMap(fields));
+
+/// `PUT /users/me/gst` (customers). Nulls remove them. Errors: `INVALID_GSTIN`, `LEGAL_NAME_REQUIRED`.
+Future<void> updateMyGst(ApiClient api, {String? gstin, String? legalName}) => api.put('/users/me/gst', {'gstin': gstin, 'legal_name': legalName});
+
+/// `DELETE /users/me`: deletes (anonymises) the account; asks for the password.
+Future<void> deleteMe(ApiClient api, String password) => api.delete('/users/me', {'password': password});
+
+/// `PUT /vendor`: the shop's open switch, hours or payout cycle.
+Future<void> updateMyVendorBusiness(ApiClient api, Json payload) => api.put('/vendor', payload);
+
+// Signed-in `/auth/*` calls refresh the token first: a 401 from them may be about the password and isn't retried.
+
+Future<void> changePassword(ApiClient api, {required String current, required String next, required String confirm}) async {
+  await api.ensureFreshAccessToken();
+  await api.post('/auth/change-password', {'current_password': current, 'new_password': next, 'confirm_password': confirm});
+}
+
+Future<void> logoutAll(ApiClient api) async {
+  await api.ensureFreshAccessToken();
+  await api.post('/auth/logout-all');
+}
+
+Future<void> enableEmailTwoFactor(ApiClient api, String password) async {
+  await api.ensureFreshAccessToken();
+  await api.post('/auth/2fa/email/enable', {'password': password});
+}
+
+Future<Json> setupAuthenticatorTwoFactor(ApiClient api) async {
+  await api.ensureFreshAccessToken();
+  return asJson(await api.post('/auth/2fa/authenticator/setup'));
+}
+
+Future<void> enableAuthenticatorTwoFactor(ApiClient api, {required String code, required String password}) async {
+  await api.ensureFreshAccessToken();
+  await api.post('/auth/2fa/authenticator/enable', {'code': code, 'password': password});
+}
+
+Future<void> disableTwoFactor(ApiClient api, String password) async {
+  await api.ensureFreshAccessToken();
+  await api.post('/auth/2fa/disable', {'password': password});
+}
+
+/// The session ended on the server (password changed, every device signed out, account deleted): forget it here
+/// too. The router then shows sign-in.
+Future<void> endLocalSession(WidgetRef ref) async {
+  await ref.read(tokenStoreProvider).clear();
+  ref.read(sessionProvider.notifier).onSessionExpired();
+}
+
+/// After a profile change: this screen and the session's copy (greetings elsewhere) load it again.
+Future<void> reloadProfile(WidgetRef ref) async {
+  ref.invalidate(meProvider);
+  try {
+    await ref.read(sessionProvider.notifier).refreshProfile();
+  } catch (_) {
+    // The Account screen shows the fresh copy anyway.
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Shop hours (expoPrintbotApp lib/checkout/vendorFormat.ts)
+// ---------------------------------------------------------------------------------------------------------------
+
+
+/// "09:00–21:00", or "Not set".
+String shopHoursLabel(Json vendor) {
+  final opening = asString(vendor['opening_time']), closing = asString(vendor['closing_time']);
+  if (opening == null || closing == null) return 'Not set';
+  String five(String value) => value.length < 5 ? value : value.substring(0, 5);
+  return '${five(opening)}–${five(closing)}';
+}

@@ -1,0 +1,398 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/api/json.dart';
+import '../../core/auth/session.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/tokens.dart';
+import '../../ui/ui.dart';
+import 'data/vendor_api.dart';
+import 'logic/board_logic.dart';
+import 'logic/vendor_format.dart';
+import 'widgets/animated_items.dart';
+import 'widgets/reject_sheet.dart';
+import 'widgets/screen_focus.dart';
+import 'widgets/vendor_actions.dart';
+import 'widgets/verify_code_sheet.dart';
+import '../../features/orders/common.dart';
+import '../../features/orders/notifications_bell.dart';
+
+const _emptyIcon = {'PAID': LucideIcons.inbox, 'ACCEPTED': LucideIcons.circle_check, 'PRINTING': LucideIcons.printer, 'READY': LucideIcons.package_check};
+
+/// Shop "Orders" tab, the counter (expoPrintbotApp components/vendor/VendorBoard.tsx): brand header (shop name, Open/
+/// Closed switch, today's New / Printing / Ready counts, "Verify code", "Past orders") → segmented New / Accepted /
+/// Printing / Ready → order cards with one action, swipe for Accept / Reject. Polls every 15 s while in front; a new
+/// order buzzes, says so and is highlighted for a few seconds.
+class VendorBoardScreen extends ConsumerStatefulWidget {
+  const VendorBoardScreen({super.key});
+
+  @override
+  ConsumerState<VendorBoardScreen> createState() => _VendorBoardScreenState();
+}
+
+class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
+  String _column = 'PAID';
+  // Made in initState: a first use in dispose would look up the ProviderScope from a deactivated element.
+  late final VendorActions _actions;
+  final _timers = <Timer>[];
+  Timer? _highlightTimer;
+  Set<String>? _knownNew;
+  Set<String> _highlighted = const {};
+  DateTime _now = DateTime.now();
+  bool _updatingShop = false;
+  String? _handledVerify;
+
+  void _changed() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    _actions = VendorActions(ProviderScope.containerOf(context, listen: false))..addListener(_changed);
+    // A new order while the board is open: haptic + toast, and the row is highlighted for a few seconds.
+    ref.listenManual(openVendorOrdersProvider, (_, next) {
+      final orders = next.value;
+      if (orders == null) return;
+      final paid = groupByColumn(orders)['PAID']!;
+      final fresh = freshOrders(_knownNew, paid);
+      if (fresh.isNotEmpty) {
+        Haptics.success();
+        final first = fresh.first;
+        Toasts.info('New order ${orderRef(first['id'])} · ${formatPrice(first['total_price'])}');
+        setState(() => _highlighted = {for (final order in fresh) '${order['id']}'});
+        _highlightTimer?.cancel();
+        _highlightTimer = Timer(const Duration(seconds: 6), () {
+          if (mounted) setState(() => _highlighted = const {});
+        });
+      }
+      _knownNew = {for (final order in paid) '${order['id']}'};
+    }, fireImmediately: true);
+
+    _timers.addAll([
+      // The board polls while it's in front (pushes also refresh it).
+      pollWhile(const Duration(seconds: 15), () => isInFront(context), () => ref.invalidate(openVendorOrdersProvider)),
+      // Waiting for approval or suspended: look again every 30 s, as the push about it may not arrive. No prices yet:
+      // check again too, as prices can be set on the web.
+      pollWhile(const Duration(seconds: 30), () => mounted, () {
+        final vendor = _vendor;
+        final status = asString(vendor?['status']);
+        if (status != null && status != 'approved' && isInFront(context)) ref.read(sessionProvider.notifier).refreshProfile().ignore();
+        final id = asString(vendor?['id']);
+        if (status == 'approved' && id != null && ref.read(shopHasPricesProvider(id)).value == false) ref.invalidate(shopHasPricesProvider(id));
+      }),
+      Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted) setState(() => _now = DateTime.now());
+      }),
+    ]);
+  }
+
+  @override
+  void dispose() {
+    for (final timer in _timers) {
+      timer.cancel();
+    }
+    _highlightTimer?.cancel();
+    _actions.removeListener(_changed);
+    _actions.dispose();
+    super.dispose();
+  }
+
+  Json? get _vendor {
+    final vendor = ref.read(sessionProvider).vendor;
+    return vendor.isEmpty ? null : vendor;
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([
+      ref.refresh(openVendorOrdersProvider.future).then<void>((_) {}, onError: (_) {}),
+      ref.read(sessionProvider.notifier).refreshProfile().then<void>((_) {}, onError: (_) {}),
+    ]);
+  }
+
+  /// Optimistic, like Expo's cache update: the signed-in shop's profile flips right away and rolls back on error.
+  Future<void> _toggleOpen(bool next, String? opensAt) async {
+    final session = ref.read(sessionProvider.notifier);
+    session.patchVendor({'is_open': next});
+    setState(() => _updatingShop = true);
+    try {
+      await ref.read(vendorApiProvider).updateBusiness({'is_open': next});
+      Toasts.success(
+        next ? 'Shop is open' : 'Shop is closed',
+        description: !next ? 'New orders are paused.' : (opensAt != null ? 'Customers can order from $opensAt.' : 'Customers can order now.'),
+      );
+      await ref.read(sessionProvider.notifier).refreshProfile().catchError((_) {});
+    } catch (error) {
+      session.patchVendor({'is_open': !next});
+      toastApiError(error);
+    } finally {
+      if (mounted) setState(() => _updatingShop = false);
+    }
+  }
+
+  void _act(Json order, List<Json> ready) {
+    final spec = nextAction(order['status']);
+    if (spec == null) return;
+    if (spec.action == VendorAction.verify) {
+      showVerifyCodeSheet(context, readyOrders: ready, orderId: '${order['id']}');
+    } else {
+      _actions.run(spec.action, '${order['id']}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = ref.watch(sessionProvider);
+    final vendor = session.vendor.isEmpty ? null : session.vendor;
+    final ordersAsync = ref.watch(openVendorOrdersProvider);
+    final orders = ordersAsync.value ?? const <Json>[];
+    final byColumn = groupByColumn(orders);
+    final loading = ordersAsync.isLoading && !ordersAsync.hasValue;
+    final failed = ordersAsync.hasError && !ordersAsync.isLoading;
+
+    // "Verify code" home-screen shortcut (`/board?verify=1`): open the pickup-code sheet straight away.
+    final verifyParam = GoRouterState.of(context).uri.queryParameters['verify'];
+    if (verifyParam == '1' && _handledVerify != verifyParam) {
+      _handledVerify = verifyParam;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.go('/board');
+        showVerifyCodeSheet(context, readyOrders: byColumn['READY']!);
+      });
+    } else if (verifyParam == null) {
+      _handledVerify = null;
+    }
+
+    final isOpen = vendor != null ? toBool(vendor['is_open']) : true;
+    // Switched on but outside the opening hours: the server refuses payments until then.
+    final opensAt = shopOpensAt(vendor, now: _now);
+    final status = asString(vendor?['status']);
+    final vendorId = asString(vendor?['id']);
+    // An approved shop without a single priced service: customers can open its page but not order.
+    final noPrices = status == 'approved' && vendorId != null && ref.watch(shopHasPricesProvider(vendorId)).value == false;
+    final shopName = (asString(vendor?['business_legal_name']) ?? '').trim().isNotEmpty ? asString(vendor?['business_legal_name'])!.trim() : 'Your shop';
+    final ownerName = firstName(session.user['first_name']);
+    final visible = byColumn[_column]!;
+
+    final header = BrandHeader(
+      greeting: ownerName.isNotEmpty ? '${greeting()}, $ownerName' : greeting(),
+      title: shopName,
+      leading: const Wordmark(onBrand: true),
+      actions: [
+        const NotificationsBell(),
+      ],
+      children: [
+        _OpenRow(
+          isOpen: isOpen,
+          title: !isOpen ? 'Closed' : (opensAt != null ? 'Outside opening hours' : 'Open for orders'),
+          text: !isOpen
+              ? "Customers can't place new orders."
+              : noPrices
+                  ? 'Set your prices to get orders.'
+                  : (opensAt != null ? 'Customers can order from $opensAt.' : 'Customers can order now.'),
+          onChanged: _updatingShop || vendor == null ? null : (next) => _toggleOpen(next, opensAt),
+        ),
+        Semantics(
+          label: 'Today',
+          container: true,
+          child: BrandChipRow(children: [
+            for (final key in const ['PAID', 'PRINTING', 'READY'])
+              BrandChip(
+                value: byColumn[key]!.length,
+                label: columnLabel(key),
+                selected: _column == key,
+                semanticLabel: '${byColumn[key]!.length} ${columnLabel(key)}',
+                semanticHint: 'Shows these orders',
+                onPressed: () => setState(() => _column = key),
+              ),
+          ]),
+        ),
+        Row(children: [
+          Expanded(
+            child: PbButton(
+              variant: ButtonVariant.onBrand,
+              size: ButtonSize.lg,
+              icon: LucideIcons.key_round,
+              label: 'Verify code',
+              semanticLabel: 'Verify a pickup code',
+              fullWidth: true,
+              onPressed: () => showVerifyCodeSheet(context, readyOrders: byColumn['READY']!),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: PbButton(
+              variant: ButtonVariant.onBrandSecondary,
+              size: ButtonSize.lg,
+              icon: LucideIcons.rotate_ccw_clock,
+              label: 'Past orders',
+              fullWidth: true,
+              onPressed: () => context.push('/past-orders'),
+            ),
+          ),
+        ]),
+      ],
+    );
+
+    Widget list;
+    if (loading) {
+      list = const SkeletonRows(key: ValueKey('loading'), count: 4, withLeading: true);
+    } else if (visible.isEmpty) {
+      list = failed
+          ? const SizedBox(key: ValueKey('failed'))
+          : EmptyState(
+              key: ValueKey('empty-$_column'),
+              icon: _emptyIcon[_column],
+              tone: _column == 'READY' ? TileTone.success : TileTone.brand,
+              title: boardEmptyText[_column]!,
+              message: _column == 'PAID' ? (!isOpen ? 'The shop is closed.' : (opensAt != null ? 'Customers can order from $opensAt.' : 'New orders appear here with a sound.')) : null,
+            );
+    } else {
+      list = AnimatedItems(
+        key: ValueKey('list-$_column'),
+        items: [
+          for (final order in visible)
+            KeyedItem(
+              '${order['id']}',
+              SwipeActions(
+                card: true,
+                enabled: canReject(order['status']),
+                actions: [
+                  if (normalizeStatus(order['status']) == 'PAID')
+                    SwipeAction(label: 'Accept', tone: SwipeTone.accent, onPressed: () => _actions.run(VendorAction.accept, '${order['id']}')),
+                  SwipeAction(label: 'Reject', tone: SwipeTone.danger, onPressed: () => showRejectSheet(context, orderId: '${order['id']}', amount: order['total_price'])),
+                ],
+                child: BoardRow(
+                  order: order,
+                  now: _now,
+                  highlighted: _highlighted.contains('${order['id']}'),
+                  pending: _actions.pendingFor('${order['id']}'),
+                  onOpen: () => context.push('/vendor-order/${order['id']}'),
+                  onAction: () => _act(order, byColumn['READY']!),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return PbScreen(
+      navBar: NavBarStyle.none,
+      brandHeader: header,
+      gap: 16,
+      onRefresh: _refresh,
+      children: [
+        PbCard(
+          padded: false,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: SegmentedControl<String>(
+              semanticLabel: 'Order stage',
+              segments: [for (final column in boardColumns) Segment(column.$1, column.$2, count: byColumn[column.$1]!.length)],
+              value: _column,
+              onChanged: (next) => setState(() => _column = next),
+            ),
+          ),
+        ),
+        if (status == 'pending')
+          const PbBanner(inset: true, tone: BannerTone.warning, title: 'Waiting for approval', text: "We're checking your shop details. Orders start once the shop is approved."),
+        if (status == 'rejected')
+          PbBanner(inset: true, tone: BannerTone.danger, title: 'Shop not approved', text: asString(vendor?['rejection_reason']) ?? 'Contact support to fix your shop details.'),
+        if (status == 'suspended')
+          PbBanner(
+            inset: true,
+            tone: BannerTone.danger,
+            title: 'Shop suspended',
+            text:
+                "${asString(vendor?['suspended_reason']) != null ? '${asString(vendor?['suspended_reason'])!.replaceFirst(RegExp(r'\.$'), '')}. ' : ''}Customers can't find the shop and you can't take or hand over orders. Contact support@printbot.cloud.",
+          ),
+        if (noPrices)
+          PbBanner(
+            inset: true,
+            tone: BannerTone.warning,
+            icon: LucideIcons.indian_rupee,
+            title: 'Set your prices',
+            text: "Customers can't order from you yet: none of your services has a price.",
+            actionLabel: 'Set prices',
+            onAction: () => context.push('/prices'),
+          ),
+        if (failed && orders.isEmpty)
+          PbBanner(inset: true, tone: BannerTone.danger, text: "Couldn't load orders. Check your connection.", actionLabel: 'Try again', onAction: () => ref.invalidate(openVendorOrdersProvider)),
+        SmoothSwitcher(child: list),
+      ],
+    );
+  }
+}
+
+/// "Open for orders" with the Open/Closed switch, on a brand-overlay panel.
+class _OpenRow extends StatelessWidget {
+  const _OpenRow({required this.isOpen, required this.title, required this.text, required this.onChanged});
+  final bool isOpen;
+  final String title, text;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: context.pb.brandOverlay, borderRadius: BorderRadius.circular(Radii.card)),
+        child: Row(children: [
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: Motion.of(context, const Duration(milliseconds: 200)),
+              layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+              child: Column(key: ValueKey('$title|$text'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+                PbText(title, variant: TextVariant.headline, tone: TextTone.onBrand),
+                PbText(text, variant: TextVariant.footnote, tone: TextTone.onBrandSecondary),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 12),
+          PbSwitch(onBrand: true, semanticLabel: 'Open for orders', value: isOpen, onChanged: onChanged),
+        ]),
+      );
+}
+
+/// One order on the board: the customer, ref, what to print and the total, the status and the time left (amber under
+/// 6 h, red under 1 h), and its one action.
+class BoardRow extends StatelessWidget {
+  const BoardRow({super.key, required this.order, required this.now, required this.highlighted, required this.pending, required this.onOpen, required this.onAction});
+  final Json order;
+  final DateTime now;
+  final bool highlighted, pending;
+  final VoidCallback onOpen, onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = nextAction(order['status']);
+    final what = boardRowWhat(order);
+    final time = boardRowTime(order, now);
+    final customer = firstName(order['customer_name']).isNotEmpty ? firstName(order['customer_name']) : 'Customer';
+    final ref = orderRef(order['id']);
+    return OrderRow(
+      title: customer,
+      reference: ref,
+      meta: what,
+      serviceType: order['service_type'],
+      status: order['status'],
+      audience: Audience.vendor,
+      time: time.text,
+      timeTone: switch (time.tone) { DeadlineTone.danger => TextTone.dangerText, DeadlineTone.warning => TextTone.warningText, DeadlineTone.neutral => TextTone.textTertiary },
+      highlighted: highlighted,
+      onPressed: onOpen,
+      semanticLabel: 'Order $ref from $customer, $what, ${time.text}',
+      semanticHint: 'Opens the print ticket',
+      action: spec == null
+          ? null
+          : PbButton(
+              size: ButtonSize.sm,
+              label: spec.short,
+              variant: spec.action == VendorAction.accept ? ButtonVariant.primary : ButtonVariant.tinted,
+              loading: pending,
+              semanticLabel: '${spec.label}, order $ref',
+              onPressed: onAction,
+            ),
+    );
+  }
+}
