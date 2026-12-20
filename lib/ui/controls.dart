@@ -1,0 +1,944 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_lucide/flutter_lucide.dart';
+
+import '../core/theme/app_theme.dart';
+import '../core/theme/tokens.dart';
+import 'foundation.dart';
+import 'icons.dart';
+
+/// expoPrintbotApp components/ui/Button.tsx variants.
+/// primary: brand fill, white 600 text (one per screen) · secondary: surface + border · tinted: brand-subtle fill ·
+/// plain: text link · destructive: danger fill · destructiveSecondary: surface + danger text · success: success-subtle ·
+/// onBrand: white fill + brand text · onBrandSecondary: brand-overlay fill + white text.
+enum ButtonVariant { primary, secondary, tinted, plain, destructive, destructiveSecondary, success, onBrand, onBrandSecondary }
+
+/// sm 32 (compact rows) · md 44 (default) · lg 50 (bottom bars, auth).
+enum ButtonSize { sm, md, lg }
+
+class PbButton extends StatelessWidget {
+  const PbButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.variant = ButtonVariant.primary,
+    this.size = ButtonSize.md,
+    this.icon,
+    this.loading = false,
+    this.fullWidth = false,
+    this.semanticLabel,
+    this.semanticHint,
+    this.haptic,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final ButtonVariant variant;
+  final ButtonSize size;
+  final IconData? icon;
+  final bool loading, fullWidth;
+  final String? semanticLabel, semanticHint;
+
+  /// Light impact haptic; on by default for filled buttons.
+  final bool? haptic;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final disabled = onPressed == null;
+    final inactive = disabled || loading;
+    final (bgColor, pressedBg, fgColor, borderColor) = switch (variant) {
+      ButtonVariant.primary => (p.accent, p.accentPressed, p.onAccent, Colors.transparent),
+      ButtonVariant.destructive => (p.danger, p.dangerPressed, p.onAccent, Colors.transparent),
+      ButtonVariant.success => (p.successSubtle, p.successSubtle, p.successText, Colors.transparent),
+      ButtonVariant.tinted => (p.accentSubtle, p.accentSubtle, p.accentText, Colors.transparent),
+      ButtonVariant.secondary => (p.surface, p.surfaceSunken, p.text, p.borderStrong),
+      ButtonVariant.destructiveSecondary => (p.surface, p.dangerSubtle, p.dangerText, p.borderStrong),
+      ButtonVariant.onBrand => (p.onBrand, p.onBrandSecondary, p.brandSurface, Colors.transparent),
+      ButtonVariant.onBrandSecondary => (p.brandOverlay, p.brandOverlay, p.onBrand, Colors.transparent),
+      ButtonVariant.plain => (Colors.transparent, Colors.transparent, p.link, Colors.transparent),
+    };
+    // Disabled is RN's `opacity: 0.4` on the button, which Android applies to each view: the fill, the outline and the
+    // label each fade on their own (a faint label on a pale fill), not as one composited layer.
+    final dim = disabled && !loading;
+    Color faded(Color c) => dim ? c.withValues(alpha: c.a * 0.4) : c;
+    final bg = faded(bgColor), fg = faded(fgColor), border = faded(borderColor);
+    final filled = variant == ButtonVariant.primary || variant == ButtonVariant.destructive || variant == ButtonVariant.onBrand;
+    final plain = variant == ButtonVariant.plain;
+    final height = switch (size) { ButtonSize.sm => 32.0, ButtonSize.md => 44.0, ButtonSize.lg => 50.0 };
+    final hPad = plain ? 0.0 : switch (size) { ButtonSize.sm => 12.0, ButtonSize.md => 16.0, ButtonSize.lg => 20.0 };
+    final textVariant = switch (size) { ButtonSize.sm => TextVariant.footnoteStrong, ButtonSize.md => TextVariant.calloutStrong, ButtonSize.lg => TextVariant.headline };
+    final content = Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+      if (icon != null) ...[Icon(icon, size: size == ButtonSize.sm ? 16 : 18, color: fg), const SizedBox(width: 6)],
+      Flexible(
+        child: PbText(label, variant: textVariant, color: fg, maxLines: 1, maxScale: 1.5, weight: size == ButtonSize.sm ? FontWeight.w600 : null, semanticsLabel: semanticLabel),
+      ),
+    ]);
+    return PressableScale(
+      scaleTo: plain ? 1 : Motion.pressScale,
+      semanticHint: semanticHint,
+      onPressed: inactive
+          ? null
+          : () {
+              if (haptic ?? filled) Haptics.tap();
+              onPressed!();
+            },
+      builder: (context, pressed, child) => AnimatedOpacity(
+        duration: const Duration(milliseconds: 100),
+        opacity: pressed && plain && !inactive ? 0.5 : 1,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 100),
+          constraints: BoxConstraints(minHeight: plain ? 0 : height, minWidth: fullWidth ? double.infinity : 0),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: plain ? 4 : 6),
+          decoration: BoxDecoration(
+            color: pressed && !inactive ? pressedBg : bg,
+            borderRadius: BorderRadius.circular(Radii.control),
+            border: Border.all(color: border),
+          ),
+          child: child,
+        ),
+      ),
+      child: Stack(alignment: Alignment.center, children: [
+        Opacity(
+          opacity: loading ? 0 : 1,
+          // RN's label doesn't shrink: it may run into the side padding (up to 4 pt from the edge) before it's cut.
+          child: Center(widthFactor: fullWidth ? null : 1, heightFactor: 1, child: _SpillIntoPadding(extra: hPad > 4 ? 2 * (hPad - 4) : 0, child: content)),
+        ),
+        if (loading) SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: fg)),
+      ]),
+    );
+  }
+}
+
+/// Lays its child out up to [extra] wider than the space it's given (when that's bounded) and centres it, so the
+/// child may overflow into the padding around it; sizes itself to the given space.
+class _SpillIntoPadding extends SingleChildRenderObjectWidget {
+  const _SpillIntoPadding({required this.extra, super.child});
+  final double extra;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderSpillIntoPadding(extra);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSpillIntoPadding renderObject) => renderObject.extra = extra;
+}
+
+class _RenderSpillIntoPadding extends RenderShiftedBox {
+  _RenderSpillIntoPadding(this._extra) : super(null);
+  double _extra;
+  set extra(double value) {
+    if (value == _extra) return;
+    _extra = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    final widened = constraints.hasBoundedWidth ? BoxConstraints(maxWidth: constraints.maxWidth + _extra, maxHeight: constraints.maxHeight) : constraints.loosen();
+    child.layout(widened, parentUsesSize: true);
+    size = constraints.constrain(child.size);
+    (child.parentData! as BoxParentData).offset = Offset((size.width - child.size.width) / 2, (size.height - child.size.height) / 2);
+  }
+}
+
+/// 44 pt icon-only button (expoPrintbotApp components/ui/IconButton.tsx). On brand surfaces the icon sits in a
+/// 40 pt `brandOverlay` circle; [badge] draws the unread dot.
+enum IconButtonTone { nav, plain, destructive, onBrand }
+
+class PbIconButton extends StatelessWidget {
+  const PbIconButton({super.key, required this.icon, required this.label, required this.onPressed, this.tone = IconButtonTone.plain, this.size = 22, this.badge = false});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final IconButtonTone tone;
+  final double size;
+  final bool badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final onBrand = tone == IconButtonTone.onBrand;
+    final tint = switch (tone) {
+      IconButtonTone.nav => p.link,
+      IconButtonTone.destructive => p.dangerText,
+      IconButtonTone.onBrand => p.onBrand,
+      IconButtonTone.plain => p.textSecondary,
+    };
+    return Pressable(
+      semanticLabel: label,
+      excludeChildSemantics: true,
+      onPressed: onPressed == null
+          ? null
+          : () {
+              Haptics.select();
+              onPressed!();
+            },
+      // RN's opacity (0.35 disabled, 0.6 pressed) on each view: the icon, its circle and the dot fade on their own.
+      builder: (context, pressed) {
+        final alpha = onPressed == null ? 0.35 : (pressed ? 0.6 : 1.0);
+        Color faded(Color c) => c.withValues(alpha: c.a * alpha);
+        final fg = faded(tint);
+        return SizedBox(
+          width: touchTarget,
+          height: touchTarget,
+          child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+            if (onBrand)
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: faded(p.brandOverlay), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: Icon(icon, size: size > 20 ? 20 : size, color: fg),
+              )
+            else
+              Icon(icon, size: size, color: fg),
+            if (badge)
+              Positioned(
+                top: onBrand ? 6 : 9,
+                right: onBrand ? 6 : 9,
+                child: Container(
+                  width: onBrand ? 11 : 9,
+                  height: onBrand ? 11 : 9,
+                  decoration: BoxDecoration(
+                    color: faded(p.danger),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: faded(onBrand ? p.brandSurface : p.canvas), width: onBrand ? 2 : 1.5),
+                  ),
+                ),
+              ),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+/// Option chip (expoPrintbotApp components/ui/Chip.tsx): a pill; selected = brand ring + brand-subtle fill + strong
+/// text (state never by colour alone). Chips with a hint line use a 14 pt radius.
+class PbChip extends StatelessWidget {
+  const PbChip({super.key, required this.label, required this.onPressed, this.hint, this.selected = false, this.checkbox = false});
+  final String label;
+  final String? hint;
+  final bool selected, checkbox;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final onCanvas = SurfaceScope.of(context) == SurfaceLevel.canvas;
+    final restingBg = onCanvas ? p.surface : p.surfaceSunken;
+    final restingBorder = onCanvas ? (context.isDark ? p.borderStrong : p.border) : restingBg;
+    return Pressable(
+      semanticLabel: hint != null ? '$label, $hint' : label,
+      excludeChildSemantics: true,
+      selected: selected,
+      onPressed: onPressed == null
+          ? null
+          : () {
+              Haptics.select();
+              onPressed!();
+            },
+      builder: (context, pressed) => Opacity(
+        opacity: onPressed == null ? 0.4 : 1,
+        child: AnimatedContainer(
+          duration: Motion.of(context, Motion.press),
+          curve: Motion.ease,
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? p.accentSubtle : (pressed ? p.border : restingBg),
+            borderRadius: BorderRadius.circular(hint != null ? 14 : 999),
+            border: Border.all(color: selected ? p.accent : restingBorder, width: 1.5),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            PbText(label, variant: selected ? TextVariant.subheadStrong : TextVariant.subhead, tone: selected ? TextTone.accentText : TextTone.text, maxLines: 2),
+            if (hint != null) ...[const SizedBox(height: 1), PbText(hint!, variant: TextVariant.caption, tone: selected ? TextTone.accentText : TextTone.textTertiary, maxLines: 2)],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Wrapping row of chips (or a horizontal scroller with the 16 pt gutter).
+class ChipGroup extends StatelessWidget {
+  const ChipGroup({super.key, required this.children, this.scroll = false});
+  final List<Widget> children;
+  final bool scroll;
+
+  @override
+  Widget build(BuildContext context) => scroll
+      ? SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: gutter,
+          child: Row(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 8), children[i]]]),
+        )
+      : Wrap(spacing: 8, runSpacing: 8, children: children);
+}
+
+/// Switch tinted with the brand colour; off track `borderStrong` (expoPrintbotApp components/ui/Switch.tsx, RN's native
+/// Switch with `trackColor` and a `surface` thumb on Android). On a brand surface the on state is green and off is
+/// `brandOverlay`. Android draws the compact Material switch (a 36 × 14 track, a 20 pt thumb that overhangs its ends
+/// with a soft shadow and slides 16 pt in 150 ms, 48 pt wide); iOS keeps the large iOS-style switch. Disabled fades to
+/// 40 %, like RN.
+class PbSwitch extends StatelessWidget {
+  const PbSwitch({super.key, required this.value, required this.onChanged, required this.semanticLabel, this.onBrand = false});
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final String semanticLabel;
+  final bool onBrand;
+
+  void _change(bool next) {
+    Haptics.select();
+    onChanged!(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final on = onBrand ? p.success : p.accent;
+    final off = onBrand ? p.brandOverlay : p.borderStrong;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return Semantics(
+        label: semanticLabel,
+        child: Switch(
+          value: value,
+          onChanged: onChanged == null ? null : _change,
+          activeTrackColor: on,
+          activeThumbColor: p.surface,
+          inactiveTrackColor: off,
+          inactiveThumbColor: p.surface,
+          trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+          thumbIcon: const WidgetStatePropertyAll(null),
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      );
+    }
+    final enabled = onChanged != null;
+    return Semantics(
+      container: true,
+      label: semanticLabel,
+      toggled: value,
+      enabled: enabled,
+      onTap: enabled ? () => _change(!value) : null,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? () => _change(!value) : null,
+        // 40 high: Android's native switch is shorter than a two-line label, so a row with one is as tall as Expo's
+        // (a 48 pt box made the shop's "Open for orders" card 7 pt taller).
+        child: SizedBox(
+          width: 48,
+          height: 40,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: value ? 1 : 0),
+            duration: Motion.of(context, Motion.press),
+            curve: Motion.ease,
+            builder: (context, t, _) => CustomPaint(painter: _CompactSwitchPainter(t: t, on: on, off: off, thumb: p.surface, alpha: enabled ? 1 : 0.4)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The compact Material switch: track 34–36 × 14 (radius 7) in the middle of its box, the thumb's centre 8 pt
+/// either side of the middle.
+class _CompactSwitchPainter extends CustomPainter {
+  _CompactSwitchPainter({required this.t, required this.on, required this.off, required this.thumb, required this.alpha});
+  final double t, alpha;
+  final Color on, off, thumb;
+
+  Color _faded(Color c) => c.withValues(alpha: c.a * alpha);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = size.center(Offset.zero);
+    const trackWidth = 34.0, trackHeight = 14.0, thumbRadius = 10.0, travel = 16.0;
+    final track = RRect.fromRectAndRadius(Rect.fromCenter(center: centre, width: trackWidth, height: trackHeight), const Radius.circular(7));
+    canvas.drawRRect(track, Paint()..color = _faded(Color.lerp(off, on, t)!));
+    final thumbCentre = Offset(centre.dx - travel / 2 + travel * t, centre.dy);
+    canvas.drawCircle(thumbCentre.translate(0, 1), thumbRadius, Paint()
+      ..color = _faded(const Color(0x42000000))
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5));
+    canvas.drawCircle(thumbCentre, thumbRadius, Paint()..color = _faded(thumb));
+  }
+
+  @override
+  bool shouldRepaint(_CompactSwitchPainter old) => old.t != t || old.on != on || old.off != off || old.thumb != thumb || old.alpha != alpha;
+}
+
+/// − value + stepper with long-press repeat (expoPrintbotApp components/ui/Stepper.tsx).
+class PbStepper extends StatefulWidget {
+  const PbStepper({super.key, required this.value, required this.onChanged, required this.label, this.min = 1, this.max = 999, this.compact = false});
+  final int value, min, max;
+  final ValueChanged<int> onChanged;
+
+  /// Spoken name, e.g. "copies".
+  final String label;
+  final bool compact;
+
+  @override
+  State<PbStepper> createState() => _PbStepperState();
+}
+
+class _PbStepperState extends State<PbStepper> {
+  Timer? _timer;
+  late int _value = widget.value;
+
+  @override
+  void didUpdateWidget(PbStepper old) {
+    super.didUpdateWidget(old);
+    _value = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _step(int delta) {
+    final next = (_value + delta).clamp(widget.min, widget.max);
+    if (next == _value) {
+      _timer?.cancel();
+      return;
+    }
+    _value = next;
+    Haptics.select();
+    widget.onChanged(next);
+  }
+
+  Widget _button(int delta) {
+    final p = context.pb;
+    final enabled = delta < 0 ? widget.value > widget.min : widget.value < widget.max;
+    final height = widget.compact ? 32.0 : 36.0;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: '${delta < 0 ? 'Fewer' : 'More'} ${widget.label}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? () => _step(delta) : null,
+        onLongPressStart: enabled ? (_) => _timer = Timer.periodic(const Duration(milliseconds: 110), (_) => _step(delta)) : null,
+        onLongPressEnd: (_) => _timer?.cancel(),
+        child: SizedBox(
+          width: 46,
+          height: height,
+          child: Opacity(opacity: enabled ? 1 : 0.3, child: Icon(delta < 0 ? LucideIcons.minus : LucideIcons.plus, size: 18, color: p.accentText)),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    return Semantics(
+      container: true,
+      label: widget.label,
+      value: '${widget.value} ${widget.label}',
+      increasedValue: '${(widget.value + 1).clamp(widget.min, widget.max)} ${widget.label}',
+      decreasedValue: '${(widget.value - 1).clamp(widget.min, widget.max)} ${widget.label}',
+      onIncrease: () => _step(1),
+      onDecrease: () => _step(-1),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 28),
+          child: ExcludeSemantics(child: PbText('${widget.value}', variant: TextVariant.bodyStrong, tabular: true, align: TextAlign.right)),
+        ),
+        const SizedBox(width: 12),
+        Container(
+          decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(999)),
+          clipBehavior: Clip.antiAlias,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            _button(-1),
+            Container(width: 0.6, height: 18, color: p.borderStrong),
+            _button(1),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class Segment<T> {
+  const Segment(this.value, this.label, {this.count, this.semanticLabel});
+  final T value;
+  final String label;
+  final int? count;
+  final String? semanticLabel;
+}
+
+/// v4 segmented control (expoPrintbotApp components/ui/SegmentedControl.tsx): pill track on `surfaceSunken`, the
+/// selected segment white and raised (it slides between segments), counts in tabular figures ("New 3"). A [value] that
+/// isn't one of the segments (a filter chosen elsewhere, admin "Not collected") selects none: the thumb fades out.
+class SegmentedControl<T> extends StatelessWidget {
+  const SegmentedControl({super.key, required this.segments, required this.value, required this.onChanged, this.semanticLabel});
+  final List<Segment<T>> segments;
+  final T value;
+  final ValueChanged<T> onChanged;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final track = !context.isDark && SurfaceScope.of(context) == SurfaceLevel.canvas ? p.border : p.surfaceSunken;
+    final dense = segments.length >= 4 && segments.any((s) => s.count != null || s.label.length > 9);
+    final found = segments.indexWhere((s) => s.value == value);
+    final index = found < 0 ? 0 : found;
+    return Semantics(
+      label: semanticLabel,
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: track, borderRadius: BorderRadius.circular(999)),
+        child: LayoutBuilder(builder: (context, constraints) {
+          final width = (constraints.maxWidth - 2 * (segments.length - 1)) / segments.length;
+          return Stack(children: [
+            // The raised "thumb" slides to the selected segment (150 ms ease-out).
+            AnimatedPositioned(
+              duration: Motion.of(context, const Duration(milliseconds: 200)),
+              curve: Motion.ease,
+              left: index * (width + 2),
+              top: 0,
+              bottom: 0,
+              width: width,
+              child: AnimatedOpacity(
+                duration: Motion.of(context, Motion.press),
+                opacity: found < 0 ? 0 : 1,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: context.isDark ? p.borderStrong : p.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: context.isDark
+                        ? null
+                        : const [
+                            BoxShadow(color: Color(0x14121826), offset: Offset(0, 1), blurRadius: 2),
+                            BoxShadow(color: Color(0x14121826), offset: Offset(0, 2), blurRadius: 5),
+                          ],
+                  ),
+                ),
+              ),
+            ),
+            Row(children: [
+              for (var i = 0; i < segments.length; i++) ...[
+                if (i > 0) const SizedBox(width: 2),
+                Expanded(child: _segment(context, segments[i], dense)),
+              ],
+            ]),
+          ]);
+        }),
+      ),
+    );
+  }
+
+  Widget _segment(BuildContext context, Segment<T> s, bool dense) {
+    final active = s.value == value;
+    final base = dense ? (active ? TextVariant.footnoteStrong : TextVariant.footnote) : (active ? TextVariant.subheadStrong : TextVariant.subhead);
+    final p = context.pb;
+    return Semantics(
+      button: true,
+      selected: active,
+      label: s.semanticLabel ?? (s.count != null ? '${s.label}, ${s.count}' : s.label),
+      excludeSemantics: true,
+      onTap: () => onChanged(s.value),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (active) return;
+          Haptics.select();
+          onChanged(s.value);
+        },
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          alignment: Alignment.center,
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: s.label),
+              if (s.count != null)
+                TextSpan(
+                  text: ' ${s.count}',
+                  style: PbText.styleOf(context, dense ? TextVariant.footnoteStrong : TextVariant.subheadStrong, color: active ? p.textSecondary : p.textTertiary, tabular: true),
+                ),
+            ]),
+            style: PbText.styleOf(context, base, color: active ? p.text : p.textSecondary),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Filled input (expoPrintbotApp components/ui/TextField.tsx): label above, 44 pt, radius 10, `surfaceSunken` fill with
+/// no border; focus = white fill + 2 pt brand ring; error = danger ring + message. On the light canvas the fill would
+/// vanish, so there it is white with a hairline border. The field is its own accessibility item.
+class PbTextField extends StatefulWidget {
+  const PbTextField({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.hideLabel = false,
+    this.error,
+    this.hint,
+    this.placeholder,
+    this.icon,
+    this.glyph,
+    this.password = false,
+    this.mono = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.onSubmitted,
+    this.onChanged,
+    this.autofillHints,
+    this.textCapitalization = TextCapitalization.none,
+    this.maxLines = 1,
+    this.maxLength,
+    this.enabled = true,
+    this.autofocus = false,
+    this.trailing,
+    this.focusNode,
+    this.inputFormatters,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final bool hideLabel, password, mono, enabled, autofocus;
+  final String? error, hint, placeholder;
+  final IconData? icon;
+
+  /// A drawn icon instead of [icon] ([building2Glyph]).
+  final IconGlyph? glyph;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted, onChanged;
+  final Iterable<String>? autofillHints;
+  final TextCapitalization textCapitalization;
+  final int? maxLines, maxLength;
+  final Widget? trailing;
+  final FocusNode? focusNode;
+  final List<TextInputFormatter>? inputFormatters;
+
+  @override
+  State<PbTextField> createState() => _PbTextFieldState();
+}
+
+class _PbTextFieldState extends State<PbTextField> {
+  late final FocusNode _focus = widget.focusNode ?? FocusNode();
+  bool _hidden = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocus);
+  }
+
+  void _onFocus() => setState(() {});
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocus);
+    if (widget.focusNode == null) _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final focused = _focus.hasFocus;
+    final error = widget.error != null && widget.error!.isNotEmpty;
+    final onCanvas = SurfaceScope.of(context) == SurfaceLevel.canvas && !context.isDark;
+    final multiline = (widget.maxLines ?? 2) > 1;
+    final restingFill = onCanvas ? p.surface : p.surfaceSunken;
+    final ring = error ? p.danger : (focused ? p.accent : (onCanvas ? p.border : Colors.transparent));
+    final borderWidth = error || focused ? 2.0 : (onCanvas ? 1.0 : 2.0);
+    final bg = !widget.enabled ? p.surfaceSunken : (focused ? p.surface : restingFill);
+    final inputStyle = widget.mono
+        ? PbText.styleOf(context, TextVariant.monoStrong, color: widget.enabled ? p.text : p.textSecondary).copyWith(fontSize: 18, letterSpacing: 2)
+        : PbText.styleOf(context, TextVariant.body, color: widget.enabled ? p.text : p.textSecondary);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      if (!widget.hideLabel) ...[ExcludeSemantics(child: PbText(widget.label, variant: TextVariant.footnoteStrong, tone: TextTone.textSecondary)), const SizedBox(height: 6)],
+      AnimatedContainer(
+        duration: Motion.of(context, Motion.press),
+        curve: Motion.ease,
+        constraints: BoxConstraints(minHeight: multiline ? 104 : 44),
+        padding: EdgeInsets.symmetric(horizontal: error || focused || !onCanvas ? 12 : 13),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.control), border: Border.all(color: ring, width: borderWidth)),
+        child: Row(crossAxisAlignment: multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
+          if (widget.icon != null || widget.glyph != null) ...[
+            Padding(
+              padding: EdgeInsets.only(top: multiline ? 12 : 0),
+              child: widget.glyph != null ? widget.glyph!(focused ? p.accent : p.textTertiary, 18) : Icon(widget.icon, size: 18, color: focused ? p.accent : p.textTertiary),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Semantics(
+              container: true,
+              label: widget.label,
+              hint: widget.error ?? widget.hint,
+              child: TextField(
+                controller: widget.controller,
+                focusNode: _focus,
+                enabled: widget.enabled,
+                autofocus: widget.autofocus,
+                obscureText: widget.password && _hidden,
+                keyboardType: widget.keyboardType,
+                textInputAction: widget.textInputAction,
+                onSubmitted: widget.onSubmitted,
+                onChanged: widget.onChanged,
+                autofillHints: widget.autofillHints,
+                textCapitalization: widget.textCapitalization,
+                maxLines: widget.password ? 1 : widget.maxLines,
+                minLines: multiline ? 4 : null,
+                maxLength: widget.maxLength,
+                inputFormatters: widget.inputFormatters,
+                cursorColor: p.accent,
+                style: inputStyle,
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  counterText: '',
+                  hintText: widget.placeholder,
+                  hintStyle: inputStyle.copyWith(color: p.textTertiary, letterSpacing: widget.mono ? 2 : null),
+                  contentPadding: EdgeInsets.symmetric(vertical: multiline ? 10 : 11),
+                ),
+              ),
+            ),
+          ),
+          if (widget.password)
+            Semantics(
+              button: true,
+              label: _hidden ? 'Show password' : 'Hide password',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _hidden = !_hidden),
+                child: SizedBox(width: 32, height: 40, child: Icon(_hidden ? LucideIcons.eye_off : LucideIcons.eye, size: 18, color: p.textTertiary)),
+              ),
+            ),
+          ?widget.trailing,
+        ]),
+      ),
+      if (error) ...[
+        const SizedBox(height: 6),
+        Semantics(liveRegion: true, child: PbText(widget.error!, variant: TextVariant.footnote, tone: TextTone.dangerText)),
+      ] else if (widget.hint != null) ...[
+        const SizedBox(height: 6),
+        PbText(widget.hint!, variant: TextVariant.footnote, tone: TextTone.textTertiary),
+      ],
+    ]);
+  }
+}
+
+/// A message box that starts one line tall and grows with the text up to 140 pt, then scrolls (the support and admin
+/// ticket reply boxes, RN `<TextInput multiline style={{ minHeight: 44, maxHeight: 140 }}>`): the §4 filled input,
+/// sunken fill at rest, white fill and a 2 pt brand ring while typing. No label above it; [semanticLabel] names it.
+class GrowingTextField extends StatefulWidget {
+  const GrowingTextField({
+    super.key,
+    required this.controller,
+    required this.placeholder,
+    required this.semanticLabel,
+    this.onChanged,
+    this.maxLength = 5000,
+    this.focusNode,
+    this.textCapitalization = TextCapitalization.sentences,
+  });
+  final TextEditingController controller;
+  final String placeholder, semanticLabel;
+  final ValueChanged<String>? onChanged;
+  final int? maxLength;
+  final FocusNode? focusNode;
+  final TextCapitalization textCapitalization;
+
+  @override
+  State<GrowingTextField> createState() => _GrowingTextFieldState();
+}
+
+class _GrowingTextFieldState extends State<GrowingTextField> {
+  late final FocusNode _focus = widget.focusNode ?? FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocus);
+  }
+
+  void _onFocus() => setState(() {});
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocus);
+    if (widget.focusNode == null) _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final focused = _focus.hasFocus;
+    final style = PbText.styleOf(context, TextVariant.body);
+    return AnimatedContainer(
+      duration: Motion.of(context, Motion.press),
+      curve: Motion.ease,
+      constraints: const BoxConstraints(minHeight: 44, maxHeight: 140),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: focused ? p.surface : p.surfaceSunken,
+        borderRadius: BorderRadius.circular(Radii.control),
+        border: Border.all(color: focused ? p.accent : Colors.transparent, width: 2),
+      ),
+      child: Semantics(
+        container: true,
+        label: widget.semanticLabel,
+        child: TextField(
+          controller: widget.controller,
+          focusNode: _focus,
+          minLines: 1,
+          maxLines: null,
+          keyboardType: TextInputType.multiline,
+          textCapitalization: widget.textCapitalization,
+          inputFormatters: [if (widget.maxLength != null) LengthLimitingTextInputFormatter(widget.maxLength)],
+          cursorColor: p.accent,
+          style: style,
+          onChanged: widget.onChanged,
+          decoration: InputDecoration(
+            isDense: true,
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            hintText: widget.placeholder,
+            hintStyle: style.copyWith(color: p.textTertiary),
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Search pill (expoPrintbotApp components/ui/SearchField.tsx): full radius, magnifier, clear button. On a card it is
+/// `surfaceSunken`; on the canvas a white raised pill; on a brand header it sits on `brandOverlay` with white text.
+class SearchField extends StatelessWidget {
+  const SearchField({
+    super.key,
+    required this.controller,
+    required this.placeholder,
+    this.onChanged,
+    this.onSubmitted,
+    this.onBrand,
+    this.focusNode,
+    this.textCapitalization = TextCapitalization.none,
+  });
+  final TextEditingController controller;
+
+  /// Expo's `autoCapitalize` (default "none"); place searches use `words`.
+  final TextCapitalization textCapitalization;
+  final String placeholder;
+  final ValueChanged<String>? onChanged, onSubmitted;
+  final bool? onBrand;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final level = SurfaceScope.of(context);
+    final brand = onBrand ?? level == SurfaceLevel.brand;
+    final onCanvas = !brand && level == SurfaceLevel.canvas;
+    final bg = brand ? p.brandOverlay : (onCanvas ? p.surface : p.surfaceSunken);
+    final fg = brand ? p.onBrand : p.text;
+    final muted = brand ? p.onBrandSecondary : p.textTertiary;
+    final style = PbText.styleOf(context, TextVariant.body, color: fg);
+    return Semantics(
+      container: true,
+      textField: true,
+      label: placeholder,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: onCanvas ? Depth.raisedShadow(context) : null,
+          border: onCanvas && context.isDark ? Border.all(color: p.border) : null,
+        ),
+        child: Row(children: [
+          Icon(LucideIcons.search, size: 18, color: muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) => TextField(
+                controller: controller,
+                focusNode: focusNode,
+                textCapitalization: textCapitalization,
+                onChanged: onChanged,
+                onSubmitted: onSubmitted,
+                textInputAction: TextInputAction.search,
+                autocorrect: false,
+                cursorColor: brand ? p.onBrand : p.accent,
+                style: style,
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  hintText: placeholder,
+                  hintStyle: style.copyWith(color: muted),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => controller.text.isEmpty
+                ? const SizedBox.shrink()
+                : Semantics(
+                    button: true,
+                    label: 'Clear search',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        controller.clear();
+                        onChanged?.call('');
+                        onSubmitted?.call('');
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(color: muted, shape: BoxShape.circle),
+                          child: Icon(LucideIcons.x, size: 11, color: brand ? p.brandSurface : p.surface),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
