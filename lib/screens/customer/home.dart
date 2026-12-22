@@ -386,6 +386,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         : null;
     final shopsTitle = onlyFor != null ? 'Shops for $onlyFor' : 'Shops near you';
 
+    // The cobalt band runs edge to edge (its content centres itself); everything under it keeps the reading column.
+    Widget maxWidth(Widget child) => Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: contentMaxWidth), child: child));
+
     final header = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       BrandHeader(
         leading: const Wordmark(onBrand: true),
@@ -406,7 +409,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
           ),
         ],
       ),
-      PullUpBox(
+      maxWidth(PullUpBox(
         by: brandOverlap,
         child: AnimatedSize(
           duration: Motion.of(context, const Duration(milliseconds: 220)),
@@ -414,8 +417,8 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
           alignment: Alignment.topCenter,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(topCards, 12)),
         ),
-      ),
-      KeyedSubtree(
+      )),
+      maxWidth(KeyedSubtree(
         key: _shopsKey,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           AnimatedSwitcher(
@@ -450,7 +453,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             ),
           if (showSkeleton) const SkeletonRows(count: 4, withLeading: true),
         ]),
-      ),
+      )),
     ]);
 
     final visibleShops = ready != null && !list.loading ? shops : const <ShopRowData>[];
@@ -487,7 +490,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       footer = const SizedBox(height: 20);
     }
 
-    Widget maxWidth(Widget child) => Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: child));
     final topInset = MediaQuery.viewPaddingOf(context).top;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -505,7 +507,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
-                SliverToBoxAdapter(child: maxWidth(header)),
+                SliverToBoxAdapter(child: header),
                 SliverList.separated(
                   itemCount: visibleShops.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 12),

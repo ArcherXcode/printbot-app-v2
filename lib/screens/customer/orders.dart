@@ -12,6 +12,7 @@ import '../../features/orders/common.dart';
 import '../../features/orders/notifications_bell.dart';
 import '../../features/orders/orders_data.dart';
 import '../../ui/ui.dart';
+import 'order_detail.dart';
 import 'orders/order_format.dart';
 
 const _sorts = [
@@ -43,6 +44,17 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
   String _show = 'all';
   int _pastPages = 1;
   bool _hasMorePast = false, _fetchingMore = false;
+
+  /// The order open beside the list on wide windows and foldables (ListDetail); phones push the order instead.
+  String? _open;
+
+  void _openOrder(String id) {
+    if (ListDetail.showsBoth(context)) {
+      setState(() => _open = id);
+    } else {
+      context.push('/orders/$id');
+    }
+  }
 
   @override
   void initState() {
@@ -184,7 +196,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
               StaggeredIn(
                 key: ValueKey(section.items[i]['id']),
                 index: index++,
-                child: _OrderCard(order: section.items[i], onPressed: () => context.push('/orders/${section.items[i]['id']}')),
+                child: _OrderCard(order: section.items[i], onPressed: () => _openOrder('${section.items[i]['id']}')),
               ),
             ],
           ],
@@ -192,7 +204,10 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       );
     }
 
-    return PbScreen(
+    return ListDetail(
+      detail: _open == null ? null : OrderDetailScreen(key: ValueKey(_open), orderId: _open!),
+      placeholder: const _NoOrderOpen(),
+      list: PbScreen(
       navBar: NavBarStyle.none,
       title: 'Orders',
       controller: _scroll,
@@ -248,6 +263,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
           child: _fetchingMore ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.2, color: context.pb.textTertiary)) : null,
         ),
       ],
+      ),
     );
   }
 
@@ -298,4 +314,14 @@ class _OrderCard extends StatelessWidget {
       semanticLabel: '$shop, $amount, $meta, ${orderRef(order['id'])}',
     );
   }
+}
+
+/// The detail pane before an order is chosen (wide windows and foldables).
+class _NoOrderOpen extends StatelessWidget {
+  const _NoOrderOpen();
+
+  @override
+  Widget build(BuildContext context) => const ListDetailPlaceholder(
+        empty: EmptyState(icon: LucideIcons.package, title: 'Choose an order', message: 'Its status, pickup code and receipt open here.'),
+      );
 }

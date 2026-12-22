@@ -265,9 +265,12 @@ class ListRow extends StatelessWidget {
       ),
       if (value != null && value!.isNotEmpty) ...[
         const SizedBox(width: 8),
-        ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-          child: PbText(value!, variant: monoValue ? TextVariant.mono : TextVariant.body, tone: linkValue ? TextTone.link : TextTone.textSecondary, tabular: true, maxLines: linkValue || monoValue ? 1 : 2, align: TextAlign.right),
+        // Flexible: with large text the value gives way (wraps, then ellipsizes) instead of pushing the row off-screen.
+        Flexible(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+            child: PbText(value!, variant: monoValue ? TextVariant.mono : TextVariant.body, tone: linkValue ? TextTone.link : TextTone.textSecondary, tabular: true, maxLines: linkValue || monoValue ? 1 : 2, align: TextAlign.right),
+          ),
         ),
       ],
       if (trailing != null) ...[const SizedBox(width: 8), trailing!],
@@ -288,7 +291,7 @@ class ListRow extends StatelessWidget {
                 // everything else stays centred.
                 ? IntrinsicHeight(
                     child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      for (final cell in cells) cell is Expanded ? cell : Align(alignment: identical(cell, trailing) ? Alignment.topCenter : Alignment.center, widthFactor: 1, child: cell),
+                      for (final cell in cells) cell is Flexible ? cell : Align(alignment: identical(cell, trailing) ? Alignment.topCenter : Alignment.center, widthFactor: 1, child: cell),
                     ]),
                   )
                 : Row(children: cells),

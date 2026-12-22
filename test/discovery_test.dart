@@ -506,7 +506,9 @@ void main() {
       return (404, _fail(404));
     });
 
-    Future<void> pump(WidgetTester tester, String location, {PlacesService? places}) async {
+    Future<void> pump(WidgetTester tester, String location, {PlacesService? places, Brightness brightness = Brightness.light, double textScale = 1}) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       SharedPreferences.setMockInitialValues({
         DiscoveryStore.storageKey: jsonEncode({
           'state': {'manualLocation': {'label': 'Indiranagar, Bengaluru', 'lat': 12.97, 'lng': 77.64}, 'recentPlaces': [], 'sort': 'recommended'},
@@ -530,7 +532,7 @@ void main() {
           deviceLocationSourceProvider.overrideWithValue(_FakeDevice(checked: DevicePermission.denied)),
           if (places != null) placesServiceProvider.overrideWithValue(places),
         ],
-        child: MaterialApp.router(theme: buildTheme(Brightness.light), routerConfig: router, builder: (context, child) => ToastHost(child: child!)),
+        child: MaterialApp.router(theme: buildTheme(brightness), routerConfig: router, builder: (context, child) => ToastHost(child: child!)),
       ));
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -541,6 +543,28 @@ void main() {
     Future<void> finish(WidgetTester tester) async {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 2));
+    }
+
+    // Store review checks (see vendor_test.dart storeChecks): contrast, 48 dp / 44 pt tap targets and labels in light
+    // and dark, and 200% text, for the Shops home and a shop's page.
+    for (final location in ['/home', '/shop/a']) {
+      for (final brightness in Brightness.values) {
+        testWidgets('store checks: $location in ${brightness.name}', (tester) async {
+          final semantics = tester.ensureSemantics();
+          await pump(tester, location, brightness: brightness);
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          semantics.dispose();
+          await finish(tester);
+        });
+      }
+      testWidgets('store checks: $location at 200% text, nothing overflows', (tester) async {
+        await pump(tester, location, textScale: 2);
+        expect(tester.takeException(), isNull);
+        await finish(tester);
+      });
     }
 
     testWidgets('Shops: header, the pickup ticket and an order card over it, services, sorted shops', (tester) async {

@@ -6,6 +6,7 @@ import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
 import 'containers.dart';
 import 'foundation.dart';
+import 'adaptive.dart';
 
 String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
@@ -145,9 +146,13 @@ class BrandHeader extends StatelessWidget {
     return Container(
       color: p.brandSurface,
       padding: EdgeInsets.fromLTRB(20, topPadding ?? MediaQuery.viewPaddingOf(context).top + 4, 20, overlap ? brandOverlap + 20 : 20),
+      // The band runs edge to edge; its content lines up with the screen's 720 dp column on tablets and foldables.
+      alignment: Alignment.topCenter,
       child: SurfaceScope(
         level: SurfaceLevel.brand,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: contentMaxWidth - 2 * Space.md),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (leading != null || actions.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.only(right: 0),
@@ -163,6 +168,7 @@ class BrandHeader extends StatelessWidget {
           if (subtitle != null) ...[const SizedBox(height: 4), PbText(subtitle!, variant: TextVariant.subhead, tone: TextTone.onBrandSecondary)],
           if (children.isNotEmpty) ...[const SizedBox(height: 14), ...spaced(children, 12)],
         ]),
+        ),
       ),
     );
   }
@@ -215,17 +221,19 @@ class BrandChip extends StatelessWidget {
         Haptics.select();
         onPressed!();
       },
-      builder: (context, pressed) => chip(pressed),
+      // The pill stays 34 pt; the tap area around it is 48 dp tall (Android's minimum, store checks).
+      builder: (context, pressed) => Padding(padding: const EdgeInsets.symmetric(vertical: (touchTarget - 34) / 2), child: chip(pressed)),
     );
   }
 }
 
-/// A wrapping row of BrandChips under a header's title.
+/// A wrapping row of BrandChips under a header's title. Tappable chips carry their own 7 dp of tap area above and
+/// below, which makes the space between rows; the negative margin keeps the row where the pills used to start.
 class BrandChipRow extends StatelessWidget {
   const BrandChipRow({super.key, required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: children);
+  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.center, children: children);
 }
 
 /// Hero for pushed screens (expoPrintbotApp components/ui/BrandHero.tsx): the screen's icon in a white-on-cobalt tile,

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Dark theme brandSurface (lib/core/theme/tokens.dart), so the launch screen matches the Flutter splash. -->
-    <color name="splash_background">#1E3A8F</color>
+    <color name="splash_background">#131A28</color>
 </resources>

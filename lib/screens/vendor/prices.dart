@@ -249,12 +249,15 @@ class _PricesScreenState extends ConsumerState<PricesScreen> {
       child: PbScreen(
         navBar: NavBarStyle.brand,
         title: 'Prices and services',
+        // The first item is a section title, not a card: it must not ride up onto the cobalt header (3:1 contrast).
+        brandOverlap: false,
         // Refreshing keeps unsaved drafts (they're separate state).
         onRefresh: () => Future.wait([
           ref.refresh(serviceTemplatesProvider.future).then<void>((_) {}, onError: (_) {}),
           ref.refresh(myStationeryProvider.future).then<void>((_) {}, onError: (_) {}),
         ]),
         brandHeader: BrandHero(
+          overlap: false,
           icon: LucideIcons.tags,
           eyebrow: 'Your shop',
           title: 'Prices and services',

@@ -87,19 +87,28 @@ class PbButton extends StatelessWidget {
               if (haptic ?? filled) Haptics.tap();
               onPressed!();
             },
-      builder: (context, pressed, child) => AnimatedOpacity(
-        duration: const Duration(milliseconds: 100),
-        opacity: pressed && plain && !inactive ? 0.5 : 1,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 100),
-          constraints: BoxConstraints(minHeight: plain ? 0 : height, minWidth: fullWidth ? double.infinity : 0),
-          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: plain ? 4 : 6),
-          decoration: BoxDecoration(
-            color: pressed && !inactive ? pressedBg : bg,
-            borderRadius: BorderRadius.circular(Radii.control),
-            border: Border.all(color: border),
+      // The drawn button keeps its size (32/44/50 pt, or text only); the tap area around it is at least 48 dp tall,
+      // Android's minimum (Apple's is 44 pt), so the stores' accessibility checks pass.
+      builder: (context, pressed, child) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: touchTarget),
+        child: Align(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 100),
+            opacity: pressed && plain && !inactive ? 0.5 : 1,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 100),
+              constraints: BoxConstraints(minHeight: plain ? 0 : height, minWidth: fullWidth ? double.infinity : 0),
+              padding: EdgeInsets.symmetric(horizontal: hPad, vertical: plain ? 4 : 6),
+              decoration: BoxDecoration(
+                color: pressed && !inactive ? pressedBg : bg,
+                borderRadius: BorderRadius.circular(Radii.control),
+                border: Border.all(color: border),
+              ),
+              child: child,
+            ),
           ),
-          child: child,
         ),
       ),
       child: Stack(alignment: Alignment.center, children: [
@@ -334,11 +343,10 @@ class PbSwitch extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? () => _change(!value) : null,
-        // 40 high: Android's native switch is shorter than a two-line label, so a row with one is as tall as Expo's
-        // (a 48 pt box made the shop's "Open for orders" card 7 pt taller).
+        // 48 × 48: Android's minimum tap target (store accessibility checks); the painted switch stays compact.
         child: SizedBox(
-          width: 48,
-          height: 40,
+          width: touchTarget,
+          height: touchTarget,
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: value ? 1 : 0),
             duration: Motion.of(context, Motion.press),
@@ -499,8 +507,9 @@ class SegmentedControl<T> extends StatelessWidget {
     return Semantics(
       label: semanticLabel,
       container: true,
+      // Segments fill the track's height (48 dp tap targets, store checks); the thumb sits 3 dp inside it.
       child: Container(
-        padding: const EdgeInsets.all(3),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
         decoration: BoxDecoration(color: track, borderRadius: BorderRadius.circular(999)),
         child: LayoutBuilder(builder: (context, constraints) {
           final width = (constraints.maxWidth - 2 * (segments.length - 1)) / segments.length;
@@ -510,8 +519,8 @@ class SegmentedControl<T> extends StatelessWidget {
               duration: Motion.of(context, const Duration(milliseconds: 200)),
               curve: Motion.ease,
               left: index * (width + 2),
-              top: 0,
-              bottom: 0,
+              top: 3,
+              bottom: 3,
               width: width,
               child: AnimatedOpacity(
                 duration: Motion.of(context, Motion.press),
@@ -560,8 +569,8 @@ class SegmentedControl<T> extends StatelessWidget {
           onChanged(s.value);
         },
         child: Container(
-          constraints: const BoxConstraints(minHeight: 36),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          constraints: const BoxConstraints(minHeight: touchTarget),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
           alignment: Alignment.center,
           child: Text.rich(
             TextSpan(children: [
@@ -874,7 +883,8 @@ class SearchField extends StatelessWidget {
       textField: true,
       label: placeholder,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 44),
+        // 48 dp: the field itself is the tap target (store accessibility checks).
+        constraints: const BoxConstraints(minHeight: touchTarget),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           color: bg,
@@ -906,7 +916,7 @@ class SearchField extends StatelessWidget {
                   focusedBorder: InputBorder.none,
                   hintText: placeholder,
                   hintStyle: style.copyWith(color: muted),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 13),
                 ),
               ),
             ),

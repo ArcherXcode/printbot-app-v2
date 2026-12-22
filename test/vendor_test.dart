@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -394,6 +395,7 @@ void main() {
   });
 
   screenTests();
+  storeChecks();
 }
 
 // ---------------------------------------------------------------------------------------------- screens render
@@ -582,9 +584,11 @@ final _overrides = [
       ]),
 ];
 
-Future<void> _pump(WidgetTester tester, String path, {Brightness brightness = Brightness.light}) async {
-  tester.view.physicalSize = const Size(1080, 2400);
+Future<void> _pump(WidgetTester tester, String path, {Brightness brightness = Brightness.light, Size logicalSize = const Size(1080 / 2.625, 2400 / 2.625), double textScale = 1}) async {
+  tester.view.physicalSize = logicalSize * 2.625;
   tester.view.devicePixelRatio = 2.625;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   addTearDown(tester.view.reset);
   final router = GoRouter(initialLocation: path, routes: [
     GoRoute(path: '/board', builder: (_, _) => const VendorBoardScreen()),
@@ -824,3 +828,44 @@ void screenTests() {
   });
 }
 
+/// The checks the stores' reviews and pre-launch reports run (Google's Accessibility Scanner, Apple's guidelines):
+/// text contrast, 48 dp Android and 44 pt iOS tap targets, labelled tap targets, in light and dark; 200% text without
+/// overflow; and the tablet layout (side-by-side board and ticket).
+void storeChecks() {
+  group('store checks', () {
+    // The Prices screen looks for this phone's legal-document key; tests have no keychain.
+    setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+    const screens = ['/board', '/earnings', '/vendor-order/order-0000-aaaaaa', '/prices'];
+    for (final brightness in Brightness.values) {
+      for (final path in screens) {
+        testWidgets('$path in ${brightness.name}: contrast, tap targets, labels', (tester) async {
+          final semantics = tester.ensureSemantics();
+          await _pump(tester, path, brightness: brightness);
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          semantics.dispose();
+          await _finish(tester);
+        });
+      }
+    }
+    for (final path in screens) {
+      testWidgets('$path at 200% text: nothing overflows', (tester) async {
+        await _pump(tester, path, textScale: 2);
+        expect(tester.takeException(), isNull);
+        await _finish(tester);
+      });
+    }
+    testWidgets('tablet: the board and the open order side by side', (tester) async {
+      await _pump(tester, '/board', logicalSize: const Size(1280, 800));
+      expect(find.text('Choose an order'), findsOneWidget);
+      expect(find.byType(VerticalDivider), findsOneWidget);
+      await tester.tap(find.text('Asha').first);
+      await _settle(tester);
+      expect(find.text('Print ticket · Documents'), findsOneWidget, reason: 'the ticket opens in the right pane, not as a new screen');
+      expect(find.byType(VendorBoardScreen), findsOneWidget);
+      await _finish(tester);
+    });
+  });
+}

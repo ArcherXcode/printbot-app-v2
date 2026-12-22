@@ -7,6 +7,16 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Order updates and new-order alerts (Android 13+ asks after sign-in; lib/core/push/). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Tablets, foldables and Chromebooks: none of this hardware is required (Play would otherwise hide the app on
+         devices without GPS, a camera or a touchscreen). Without location the customer picks their area by hand;
+         photos come from the photo picker when there is no camera; keyboard and mouse work everywhere. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
     <application
         android:label="${appLabel}"
         android:name="${applicationName}"

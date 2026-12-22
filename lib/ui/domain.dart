@@ -626,7 +626,8 @@ class OrderTimeline extends StatelessWidget {
                         padding: EdgeInsets.only(bottom: last ? 0 : 16),
                         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Expanded(child: PbText(step.label, variant: step.state == 'current' ? TextVariant.subheadStrong : TextVariant.subhead, tone: upcoming ? TextTone.textTertiary : TextTone.text)),
-                          if (time != null) ...[const SizedBox(width: 12), PbText(time, variant: TextVariant.footnote, tone: TextTone.textTertiary, tabular: true)],
+                          // Flexible: with large text the time wraps under itself instead of pushing off the edge.
+                          if (time != null) ...[const SizedBox(width: 12), Flexible(child: PbText(time, variant: TextVariant.footnote, tone: TextTone.textTertiary, tabular: true, align: TextAlign.right))],
                         ]),
                       ),
                     ),

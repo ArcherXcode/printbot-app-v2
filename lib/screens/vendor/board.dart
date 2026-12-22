@@ -13,6 +13,7 @@ import '../../ui/ui.dart';
 import 'data/vendor_api.dart';
 import 'logic/board_logic.dart';
 import 'logic/vendor_format.dart';
+import 'vendor_order.dart';
 import 'widgets/animated_items.dart';
 import 'widgets/reject_sheet.dart';
 import 'widgets/screen_focus.dart';
@@ -45,6 +46,17 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
   DateTime _now = DateTime.now();
   bool _updatingShop = false;
   String? _handledVerify;
+
+  /// The order whose print ticket is open beside the board on wide windows and foldables; phones push it.
+  String? _open;
+
+  void _openOrder(String id) {
+    if (ListDetail.showsBoth(context)) {
+      setState(() => _open = id);
+    } else {
+      context.push('/vendor-order/$id');
+    }
+  }
 
   void _changed() => setState(() {});
 
@@ -269,7 +281,7 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
                   now: _now,
                   highlighted: _highlighted.contains('${order['id']}'),
                   pending: _actions.pendingFor('${order['id']}'),
-                  onOpen: () => context.push('/vendor-order/${order['id']}'),
+                  onOpen: () => _openOrder('${order['id']}'),
                   onAction: () => _act(order, byColumn['READY']!),
                 ),
               ),
@@ -278,7 +290,10 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
       );
     }
 
-    return PbScreen(
+    return ListDetail(
+      detail: _open == null ? null : VendorOrderScreen(key: ValueKey(_open), orderId: _open!),
+      placeholder: const _NoTicketOpen(),
+      list: PbScreen(
       navBar: NavBarStyle.none,
       brandHeader: header,
       gap: 16,
@@ -322,8 +337,19 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
           PbBanner(inset: true, tone: BannerTone.danger, text: "Couldn't load orders. Check your connection.", actionLabel: 'Try again', onAction: () => ref.invalidate(openVendorOrdersProvider)),
         SmoothSwitcher(child: list),
       ],
+      ),
     );
   }
+}
+
+/// The ticket pane before an order is chosen (wide windows and foldables).
+class _NoTicketOpen extends StatelessWidget {
+  const _NoTicketOpen();
+
+  @override
+  Widget build(BuildContext context) => const ListDetailPlaceholder(
+        empty: EmptyState(icon: LucideIcons.receipt_text, title: 'Choose an order', message: 'Its print ticket, files and actions open here.'),
+      );
 }
 
 /// "Open for orders" with the Open/Closed switch, on a brand-overlay panel.

@@ -4,6 +4,7 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
+import 'adaptive.dart';
 import 'brand.dart';
 import 'foundation.dart';
 
@@ -87,7 +88,7 @@ class _PbScreenState extends State<PbScreen> {
     final bottomPad = widget.footer != null ? 24.0 : 40.0;
     Widget content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(children, widget.gap));
     if (widget.padded) content = Padding(padding: gutter, child: content);
-    content = Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: content));
+    content = Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: contentMaxWidth), child: content));
 
     Widget body;
     if (!widget.scroll) {
@@ -161,7 +162,8 @@ class PbNavBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final p = context.pb;
     final canPop = Navigator.of(context).canPop();
-    final back = showBack && (canPop || onBack != null);
+    // In the detail pane of a list–detail layout the list is beside it, so there is nothing to go back to.
+    final back = showBack && !DetailPane.of(context) && (canPop || onBack != null);
     return AppBar(
       backgroundColor: brand ? p.brandSurface : p.canvas,
       surfaceTintColor: Colors.transparent,

@@ -34,6 +34,7 @@ PageOf<Json> page(int count, {int total = 0, int number = 1}) =>
 
 void main() {
   screenTests();
+  storeChecks();
 
   group('formats (expoPrintbotApp lib/format.ts)', () {
     test('dates and times', () {
@@ -443,7 +444,9 @@ Map<String, Object> _routes(RequestOptions options) {
 }
 
 /// Signs in through the fake API, then shows [path] in a small router with the area's screens.
-Future<_FakeHttp> _pumpScreen(WidgetTester tester, String path, {Brightness brightness = Brightness.light}) async {
+Future<_FakeHttp> _pumpScreen(WidgetTester tester, String path, {Brightness brightness = Brightness.light, Size size = const Size(412, 915), double textScale = 1}) async {
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   FlutterSecureStorage.setMockInitialValues({});
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -463,7 +466,12 @@ Future<_FakeHttp> _pumpScreen(WidgetTester tester, String path, {Brightness brig
     GoRoute(path: '/payments', builder: (_, _) => const PaymentsScreen()),
   ]);
   addTearDown(router.dispose);
-  await tester.binding.setSurfaceSize(const Size(412, 915));
+  await tester.binding.setSurfaceSize(size);
+  if (size != const Size(412, 915)) {
+    // Layout reads the window (MediaQuery), not the surface: a tablet test sizes both.
+    tester.view.physicalSize = size * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+  }
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(UncontrolledProviderScope(
     container: container,
@@ -601,6 +609,46 @@ void screenTests() {
       expect(find.text('Refund pending'), findsOneWidget);
       expect(find.text('Failed'), findsWidgets);
       expect(find.text('Photo Point'), findsOneWidget);
+      await _finish(tester);
+    });
+  });
+}
+
+/// Store review checks for the customer's order screens (see vendor_test.dart storeChecks): contrast, 48 dp / 44 pt
+/// tap targets and labels in light and dark, 200% text, and the tablet list–detail layout.
+void storeChecks() {
+  group('store checks', () {
+    final screens = ['/orders', '/orders/${_readyOrder['id']}', '/notifications', '/support', '/payments'];
+    for (final brightness in Brightness.values) {
+      for (final path in screens) {
+        testWidgets('$path in ${brightness.name}: contrast, tap targets, labels', (tester) async {
+          final semantics = tester.ensureSemantics();
+          await _pumpScreen(tester, path, brightness: brightness);
+          await expectLater(tester, meetsGuideline(textContrastGuideline));
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          semantics.dispose();
+          await _finish(tester);
+        });
+      }
+    }
+    for (final path in screens) {
+      testWidgets('$path at 200% text: nothing overflows', (tester) async {
+        await _pumpScreen(tester, path, textScale: 2);
+        expect(tester.takeException(), isNull);
+        await _finish(tester);
+      });
+    }
+    testWidgets('tablet: orders and the open order side by side', (tester) async {
+      await _pumpScreen(tester, '/orders', size: const Size(1280, 800));
+      expect(find.text('Choose an order'), findsOneWidget);
+      await tester.tap(find.text('Photo Point'));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('482913'), findsOneWidget, reason: 'the order opens in the right pane');
+      expect(find.byType(OrdersScreen), findsOneWidget);
       await _finish(tester);
     });
   });

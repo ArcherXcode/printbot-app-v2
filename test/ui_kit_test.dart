@@ -256,7 +256,8 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     expect(await toggles(), isTrue);
     expect(find.byType(Switch), findsNothing);
-    expect(tester.getSize(find.descendant(of: find.byType(PbSwitch), matching: find.byType(CustomPaint)).first), const Size(48, 40));
+    // 48 × 48: Android's minimum tap target (store checks); the painted switch inside stays compact.
+    expect(tester.getSize(find.descendant(of: find.byType(PbSwitch), matching: find.byType(CustomPaint)).first), const Size(48, 48));
 
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     expect(await toggles(), isTrue);

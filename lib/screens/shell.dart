@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show DisplayFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
@@ -27,24 +28,118 @@ const adminTabs = [
   TabSpec('More', LucideIcons.ellipsis),
 ];
 
-/// The role's tab shell: the screens of each tab keep their state; the bar is the Android JS tab bar of the Expo app.
+/// The role's tab shell: the screens of each tab keep their state. Phones get the bottom tab bar; tablets, foldables
+/// opened up and phones in wide landscape get a side rail with the same tabs (lib/ui/adaptive.dart).
 class TabShell extends StatelessWidget {
   const TabShell({super.key, required this.shell, required this.tabs});
   final StatefulNavigationShell shell;
   final List<TabSpec> tabs;
 
+  void _select(int index) {
+    Haptics.select();
+    shell.goBranch(index, initialLocation: index == shell.currentIndex);
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: shell,
-        bottomNavigationBar: PbTabBar(
-          tabs: tabs,
-          index: shell.currentIndex,
-          onSelect: (index) {
-            Haptics.select();
-            shell.goBranch(index, initialLocation: index == shell.currentIndex);
-          },
-        ),
+  Widget build(BuildContext context) {
+    if (windowSizeOf(context) == WindowSize.compact) {
+      return Scaffold(
+        body: HingeSafe(child: shell),
+        bottomNavigationBar: PbTabBar(tabs: tabs, index: shell.currentIndex, onSelect: _select),
       );
+    }
+    final size = MediaQuery.sizeOf(context);
+    final railWidth = PbNavRail.width + MediaQuery.viewPaddingOf(context).left;
+    return Scaffold(
+      body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        PbNavRail(tabs: tabs, index: shell.currentIndex, onSelect: _select),
+        // The rail takes the left inset (a landscape camera cut-out); the screens lay out in what is left.
+        Expanded(
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              size: Size(size.width - railWidth, size.height),
+              padding: MediaQuery.paddingOf(context).copyWith(left: 0),
+              viewPadding: MediaQuery.viewPaddingOf(context).copyWith(left: 0),
+              displayFeatures: [
+                for (final f in MediaQuery.displayFeaturesOf(context)) DisplayFeature(bounds: f.bounds.shift(Offset(-railWidth, 0)), type: f.type, state: f.state),
+              ],
+            ),
+            child: HingeSafe(child: shell),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Side navigation for medium and expanded windows (Material navigation rail): the brand robot on top, then each
+/// tab as a 24 pt icon in a 56 × 32 pill with its label under it; accent when selected. Same semantics as the tab bar.
+class PbNavRail extends StatelessWidget {
+  const PbNavRail({super.key, required this.tabs, required this.index, required this.onSelect});
+  final List<TabSpec> tabs;
+  final int index;
+  final ValueChanged<int> onSelect;
+
+  static const double width = 88;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final insets = MediaQuery.viewPaddingOf(context);
+    return Container(
+      width: width + insets.left,
+      padding: EdgeInsets.only(left: insets.left, top: insets.top + 12, bottom: insets.bottom + 12),
+      decoration: BoxDecoration(color: p.surface, border: Border(right: BorderSide(color: p.border, width: 0.6))),
+      child: Column(children: [
+        ExcludeSemantics(
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
+            alignment: Alignment.center,
+            child: const RobotMark(size: 26),
+          ),
+        ),
+        const SizedBox(height: 20),
+        for (var i = 0; i < tabs.length; i++)
+          Semantics(
+            button: true,
+            selected: i == index,
+            label: '${tabs[i].title}, tab ${i + 1} of ${tabs.length}',
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onSelect(i),
+              child: SizedBox(
+                width: width,
+                height: 72,
+                child: TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(end: i == index ? p.accentText : p.textSecondary),
+                  duration: Motion.of(context, Motion.press),
+                  builder: (context, color, _) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    AnimatedContainer(
+                      duration: Motion.of(context, Motion.press),
+                      width: 56,
+                      height: 32,
+                      decoration: BoxDecoration(color: i == index ? p.accentSubtle : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+                      child: Icon(tabs[i].icon, size: 24, color: color),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      tabs[i].title,
+                      style: TextStyle(fontFamily: 'Inter', fontWeight: i == index ? FontWeight.w600 : FontWeight.w500, fontSize: 12, height: 1.21, color: color),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
 }
 
 /// White bar, hairline top border, 24 pt Lucide icons (stroke 1.75) and 12 pt medium labels; accent when selected,
@@ -79,7 +174,7 @@ class PbTabBar extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onSelect(i),
                   child: TweenAnimationBuilder<Color?>(
-                    tween: ColorTween(end: i == index ? p.accent : p.textTertiary),
+                    tween: ColorTween(end: i == index ? p.link : p.textTertiary),
                     duration: Motion.of(context, Motion.press),
                     builder: (context, color, _) => Padding(
                       padding: const EdgeInsets.only(bottom: 2),

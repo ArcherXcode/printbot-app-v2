@@ -24,6 +24,14 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>PrintBot uses your location while you use the app to show print shops near you and how far away they are.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>PrintBot uses the camera only when you choose to take a photo to print, such as a document or a passport photo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>PrintBot opens your photo library only when you choose photos to print.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock PrintBot with Face ID instead of typing your password.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

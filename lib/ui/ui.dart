@@ -4,6 +4,7 @@ library;
 export '../data/badges.dart';
 export '../data/status.dart';
 export 'action_sheet.dart';
+export 'adaptive.dart';
 export 'brand.dart';
 export 'charts.dart';
 export 'containers.dart';
