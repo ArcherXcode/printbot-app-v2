@@ -36,19 +36,23 @@ class BrandMark extends StatelessWidget {
 /// Painted directly, not from SVG, so it is there on the very first frame: the splash takes over from Android's launch
 /// screen without the robot blinking out while an SVG would decode.
 class RobotMark extends StatelessWidget {
-  const RobotMark({super.key, this.size = 106, this.color = const Color(0xFFFFFFFF)});
+  const RobotMark({super.key, this.size = 106, this.color = const Color(0xFFFFFFFF), this.eyesOpen = 1});
   /// Width of the robot itself (antenna tip to antenna tip).
   final double size;
   final Color color;
 
+  /// 1 open, towards 0 closed (a blink).
+  final double eyesOpen;
+
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(child: CustomPaint(size: Size.square(size), painter: _RobotPainter(color)));
+  Widget build(BuildContext context) => ExcludeSemantics(child: CustomPaint(size: Size.square(size), painter: _RobotPainter(color, eyesOpen)));
 }
 
 /// BrandMark's robot paths (its 1000-unit tile; the robot spans 100…900), as Flutter paths.
 class _RobotPainter extends CustomPainter {
-  const _RobotPainter(this.color);
+  const _RobotPainter(this.color, this.eyesOpen);
   final Color color;
+  final double eyesOpen;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -88,8 +92,8 @@ class _RobotPainter extends CustomPainter {
       ..quadraticBezierTo(250, 735, 250, 665)
       ..quadraticBezierTo(250, 570, 300, 478)
       ..close()
-      ..addOval(Rect.fromCircle(center: const Offset(375, 625), radius: 42))
-      ..addOval(Rect.fromCircle(center: const Offset(625, 625), radius: 42));
+      ..addOval(Rect.fromCenter(center: const Offset(375, 625), width: 84, height: 84 * eyesOpen.clamp(0.08, 1)))
+      ..addOval(Rect.fromCenter(center: const Offset(625, 625), width: 84, height: 84 * eyesOpen.clamp(0.08, 1)));
     canvas
       ..drawPath(antennas, paint)
       ..drawPath(head, paint)
@@ -98,7 +102,7 @@ class _RobotPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RobotPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(_RobotPainter oldDelegate) => oldDelegate.color != color || oldDelegate.eyesOpen != eyesOpen;
 }
 
 /// "PrintBot" wordmark with the logo tile (Inter 700, −0.02 em).

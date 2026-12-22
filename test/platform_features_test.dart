@@ -159,7 +159,7 @@ void main() {
       expect(c.read(sessionProvider).status, SessionStatus.signedOut);
     });
 
-    test('"Sign in with password instead" forgets the stored session', () async {
+    test('clearLocal forgets the stored session', () async {
       final c = await start(prefs: enabled, secure: stored);
       await c.read(sessionProvider.notifier).clearLocal();
       expect(c.read(sessionProvider).status, SessionStatus.signedOut);

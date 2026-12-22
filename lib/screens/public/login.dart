@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/api_error.dart';
 import '../../core/auth/biometrics.dart';
 import '../../core/auth/session.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../ui/ui.dart';
 import 'auth_scaffold.dart';
@@ -107,45 +108,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
-    if (session.status == SessionStatus.locked) {
-      if (!_autoPrompted) {
-        _autoPrompted = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
-      }
-      final name = session.firstName;
-      return AuthScaffold(
-        hero: true,
-        brandTitle: name.isNotEmpty ? 'Welcome back, $name' : 'Welcome back',
-        brandSubtitle: 'Unlock to continue to PrintBot.',
-        children: [
-          if (_formError != null) Shake(trigger: _shake, child: PbBanner(tone: BannerTone.danger, text: _formError!)),
-          PbButton(
-            label: _kind != null ? 'Unlock with ${_kind!.name}' : 'Unlock',
-            icon: _kind?.face ?? false ? LucideIcons.scan_face : LucideIcons.fingerprint_pattern,
-            size: ButtonSize.lg,
-            fullWidth: true,
-            loading: _unlocking,
-            onPressed: _unlock,
-          ),
-          PbButton(
-            label: 'Sign in with password instead',
-            variant: ButtonVariant.plain,
-            fullWidth: true,
-            onPressed: () {
-              setState(() => _formError = null);
-              ref.read(sessionProvider.notifier).clearLocal();
-            },
-          ),
-        ],
-      );
+    final locked = session.status == SessionStatus.locked;
+    if (locked && !_autoPrompted) {
+      // Biometric unlock is on: offer it once at once (cancel leaves the form); its button stays under Sign in.
+      _autoPrompted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
     }
-    return _passwordForm(context);
+    return _passwordForm(context, locked: locked, name: locked ? session.firstName : '');
   }
 
-  Widget _passwordForm(BuildContext context) => AuthScaffold(
+  /// Email or username, password, Sign in; with biometric unlock on (`locked`: a stored session waits behind it) the
+  /// unlock button follows under Sign in, and the header greets the account.
+  Widget _passwordForm(BuildContext context, {required bool locked, required String name}) => AuthScaffold(
         hero: true,
+        brandTitle: locked ? (name.isNotEmpty ? 'Welcome back, $name' : 'Welcome back') : null,
+        brandSubtitle: locked ? 'Sign in to continue to PrintBot.' : null,
         title: 'Sign in',
-        subtitle: 'Welcome back. Use your email or username.',
+        subtitle: locked
+            ? 'Use your password, or ${_kind != null ? 'unlock with ${_kind!.name}' : 'unlock'} below.'
+            : 'Welcome back. Use your email or username.',
         footer: [
           Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
             const PbText('New to PrintBot?', tone: TextTone.textSecondary),
@@ -194,6 +175,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
           PbButton(label: 'Sign in', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _signIn),
+          if (locked) ...[
+            const _OrRule(),
+            PbButton(
+              label: _kind != null ? 'Unlock with ${_kind!.name}' : 'Unlock',
+              icon: _kind?.face ?? false ? LucideIcons.scan_face : LucideIcons.fingerprint_pattern,
+              variant: ButtonVariant.secondary,
+              size: ButtonSize.lg,
+              fullWidth: true,
+              loading: _unlocking,
+              onPressed: _busy ? null : _unlock,
+            ),
+          ],
         ],
       );
+}
+
+/// "or" between two ways in, on a hairline.
+class _OrRule extends StatelessWidget {
+  const _OrRule();
+
+  @override
+  Widget build(BuildContext context) {
+    final line = Expanded(child: Container(height: 1, color: context.pb.border));
+    return ExcludeSemantics(
+      child: Row(children: [
+        line,
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: PbText('or', variant: TextVariant.footnote, tone: TextTone.textTertiary)),
+        line,
+      ]),
+    );
+  }
 }

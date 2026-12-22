@@ -19,6 +19,7 @@ import 'package:printbot/screens/legal/policy.dart';
 import 'package:printbot/screens/public/code_input.dart';
 import 'package:printbot/screens/public/confirm_reset.dart';
 import 'package:printbot/features/fees/fee_widgets.dart';
+import 'package:printbot/screens/public/login.dart';
 import 'package:printbot/screens/public/request_reset.dart';
 import 'package:printbot/screens/public/signup_email.dart';
 import 'package:printbot/screens/public/signup_select.dart';
@@ -605,6 +606,30 @@ void main() {
       expect(find.text('What you receive'), findsNothing);
     });
 
+    testWidgets('biometric unlock on: the password form and Sign in, then the unlock button under them', (tester) async {
+      session.lockedName = 'Sujeev';
+      await pumpScreen(tester, const LoginScreen());
+      expect(find.text('Welcome back, Sujeev'), findsOneWidget);
+      expect(find.text('Email or username'), findsOneWidget);
+      expect(find.text('Password'), findsOneWidget);
+      final signIn = find.text('Sign in').last;
+      final unlock = find.text('Unlock');
+      expect(unlock, findsOneWidget);
+      expect(tester.getTopLeft(unlock).dy, greaterThan(tester.getTopLeft(signIn).dy), reason: 'unlock comes after Sign in');
+      expect(find.text('Sign in with password instead'), findsNothing);
+      expect(session.calls, ['unlock'], reason: 'offered once on arrival; cancelling leaves the form');
+      await tester.tap(unlock);
+      await _settle(tester);
+      expect(session.calls, ['unlock', 'unlock']);
+    });
+
+    testWidgets('biometric unlock off: only the form and Sign in', (tester) async {
+      await pumpScreen(tester, const LoginScreen());
+      expect(find.text('Email or username'), findsOneWidget);
+      expect(find.text('Unlock'), findsNothing);
+      expect(session.calls, isEmpty);
+    });
+
     testWidgets('two-step code: a wrong code shakes and clears, the right one signs in', (tester) async {
       await pumpScreen(tester, const TwoFactorScreen(challenge: TwoFactorRequired(challengeId: 'c1', method: 'authenticator')));
       expect(find.text('Open your authenticator app and type the 6-digit code.'), findsOneWidget);
@@ -743,8 +768,17 @@ const _schedule = FeeSchedule(
 class _FakeSession extends SessionController {
   final calls = <String>[];
 
+  /// Set before pumping: the stored session behind biometric unlock (SessionStatus.locked) of this first name.
+  String? lockedName;
+
   @override
-  SessionState build() => const SessionState.signedOut();
+  SessionState build() => lockedName != null ? SessionState.locked(lockedName) : const SessionState.signedOut();
+
+  @override
+  Future<String?> unlock() async {
+    calls.add('unlock');
+    return '';
+  }
 
   @override
   Future<SignInResult> signIn(String usernameOrEmail, String password) async {

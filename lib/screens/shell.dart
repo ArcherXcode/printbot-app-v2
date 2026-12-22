@@ -146,22 +146,45 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerProviderStateMixin {
   static const _robot = 106.0;
-  /// The still opening frame is held while Android 12+ fades its launch screen out over it: moving sooner would blend
-  /// two robots of different sizes into a ghost.
-  static const _hold = Duration(milliseconds: 350);
+  /// Space between the robot and the printout under it.
+  static const _slotGap = 10.0;
+  /// The still opening frame is held while Android 12+ takes its launch screen away over it (MainActivity removes
+  /// it at once; older Androids swap the window background): moving sooner could blend two robots.
+  static const _hold = Duration(milliseconds: 300);
   Timer? _start;
-  late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 1150));
+  late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 1550));
 
-  // Robot: a hop (up and a little bigger, a small settle), then it moves up to make room for the wordmark.
-  late final Animation<double> _scale = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.1).chain(CurveTween(curve: Curves.easeOutCubic)), weight: 26),
-    TweenSequenceItem(tween: Tween(begin: 1.1, end: 0.97).chain(CurveTween(curve: Curves.easeInOutCubic)), weight: 18),
-    TweenSequenceItem(tween: Tween(begin: 0.97, end: 1.0).chain(CurveTween(curve: Curves.easeOutCubic)), weight: 16),
-    TweenSequenceItem(tween: ConstantTween(1.0), weight: 40),
+  Animation<double> _phase(double begin, double end, [Curve curve = Curves.easeInOutCubic]) =>
+      CurvedAnimation(parent: _intro, curve: Interval(begin, end, curve: curve));
+
+  // 1. The robot crouches, hops and lands (squash and stretch).
+  late final Animation<double> _hop = TweenSequence<double>([
+    TweenSequenceItem(tween: ConstantTween(0.0), weight: 6),
+    TweenSequenceItem(tween: Tween(begin: 0.0, end: -30.0).chain(CurveTween(curve: Curves.easeOutCubic)), weight: 14),
+    TweenSequenceItem(tween: Tween(begin: -30.0, end: 0.0).chain(CurveTween(curve: Curves.easeInCubic)), weight: 11),
+    TweenSequenceItem(tween: ConstantTween(0.0), weight: 69),
   ]).animate(_intro);
-  late final Animation<double> _lift = CurvedAnimation(parent: _intro, curve: const Interval(0.3, 0.8, curve: Curves.easeInOutCubic));
-  late final Animation<double> _ring = CurvedAnimation(parent: _intro, curve: const Interval(0.12, 0.85, curve: Curves.easeOutCubic));
-  late final Animation<double> _word = CurvedAnimation(parent: _intro, curve: const Interval(0.45, 1.0, curve: Curves.easeOutCubic));
+  late final Animation<double> _squash = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.86).chain(CurveTween(curve: Curves.easeOut)), weight: 6),
+    TweenSequenceItem(tween: Tween(begin: 0.86, end: 1.08).chain(CurveTween(curve: Curves.easeOut)), weight: 9),
+    TweenSequenceItem(tween: Tween(begin: 1.08, end: 1.0).chain(CurveTween(curve: Curves.easeIn)), weight: 16),
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.92).chain(CurveTween(curve: Curves.easeOut)), weight: 4),
+    TweenSequenceItem(tween: Tween(begin: 0.92, end: 1.0).chain(CurveTween(curve: Curves.easeOutBack)), weight: 9),
+    TweenSequenceItem(tween: ConstantTween(1.0), weight: 56),
+  ]).animate(_intro);
+  // 2. Signal waves from both antennas while it's in the air.
+  late final Animation<double> _signal = _phase(0.12, 0.6, Curves.easeOut);
+  // 3. A blink after landing.
+  late final Animation<double> _eyes = TweenSequence<double>([
+    TweenSequenceItem(tween: ConstantTween(1.0), weight: 44),
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.08).chain(CurveTween(curve: Curves.easeIn)), weight: 4),
+    TweenSequenceItem(tween: Tween(begin: 0.08, end: 1.0).chain(CurveTween(curve: Curves.easeOut)), weight: 6),
+    TweenSequenceItem(tween: ConstantTween(1.0), weight: 46),
+  ]).animate(_intro);
+  // 4. It prints: a sheet feeds out from under it with the wordmark on it, and the pair moves up to stay centred.
+  late final Animation<double> _feed = _phase(0.5, 0.92, Curves.easeOutCubic);
+  late final Animation<double> _ink = _phase(0.62, 1.0, Curves.easeOut);
+  late final Animation<double> _rise = _phase(0.45, 0.95);
 
   @override
   void initState() {
@@ -195,6 +218,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
     // The phone's light/dark setting, not the app's: it has to match Android's launch screen (res values-night).
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     final background = dark ? Palette.dark.brandSurface : Palette.light.brandSurface;
+    const paperWidth = 168.0, paperHeight = 64.0;
     return AnnotatedRegion(
       value: withNavigationBar(lightStatusBar, darkBottom: true),
       child: Scaffold(
@@ -203,40 +227,119 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
           label: 'PrintBot',
           child: AnimatedBuilder(
             animation: _intro,
-            builder: (context, _) => Center(
-              child: SizedBox(
-                width: 320,
-                height: 320,
-                child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-                  // A soft ring pulses out from behind the robot and fades.
-                  Opacity(
-                    opacity: (1 - _ring.value) * 0.28,
-                    child: Container(
-                      width: _robot + _ring.value * 170,
-                      height: _robot + _ring.value * 170,
-                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-                    ),
-                  ),
-                  Transform.translate(
-                    offset: Offset(0, -26 * _lift.value),
-                    child: Transform.scale(scale: _scale.value, child: const RobotMark(size: _robot)),
-                  ),
-                  Transform.translate(
-                    offset: Offset(0, _robot / 2 + 30 + 14 * (1 - _word.value)),
-                    child: Opacity(
-                      opacity: _word.value,
-                      child: const Text(
-                        'PrintBot',
-                        style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 30, letterSpacing: -0.6, color: Colors.white, height: 1.1),
+            builder: (context, _) {
+              final squash = _squash.value;
+              return Center(
+                child: Transform.translate(
+                  // The robot and its printout end up centred together.
+                  offset: Offset(0, -(paperHeight + _slotGap) / 2 * _rise.value),
+                  child: SizedBox(
+                    width: 260,
+                    height: _robot + 2 * (paperHeight + 40),
+                    child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+                      // The slot it prints from, just under the robot.
+                      Positioned(
+                        top: (_robot + 2 * (paperHeight + 40)) / 2 + _robot / 2 + _slotGap - 3,
+                        child: Opacity(
+                          opacity: (_feed.value * 4).clamp(0.0, 1.0) * 0.35,
+                          child: Container(
+                            width: paperWidth + 16,
+                            height: 4,
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(2)),
+                          ),
+                        ),
                       ),
-                    ),
+                      // The printout, fed out of the slot: revealed from the top down, like a print in progress.
+                      Positioned(
+                        top: (_robot + 2 * (paperHeight + 40)) / 2 + _robot / 2 + _slotGap,
+                        child: ClipRect(
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            heightFactor: _feed.value,
+                            child: Transform.translate(
+                              offset: Offset(0, -paperHeight * (1 - _feed.value)),
+                              child: _Printout(width: paperWidth, height: paperHeight, ink: _ink.value, background: background),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Signal waves from the antennas.
+                      Transform.translate(
+                        offset: Offset(0, _hop.value),
+                        child: CustomPaint(size: const Size.square(_robot), painter: _SignalPainter(_signal.value)),
+                      ),
+                      // The robot: squashed and stretched about its feet, so it lands on the spot.
+                      Transform.translate(
+                        offset: Offset(0, _hop.value),
+                        child: Transform(
+                          alignment: Alignment.bottomCenter,
+                          transform: Matrix4.diagonal3Values(2 - squash, squash, 1),
+                          child: RobotMark(size: _robot, eyesOpen: _eyes.value),
+                        ),
+                      ),
+                    ]),
                   ),
-                ]),
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
     );
   }
+}
+
+/// The sheet the robot prints: white paper with the wordmark inked onto it.
+class _Printout extends StatelessWidget {
+  const _Printout({required this.width, required this.height, required this.ink, required this.background});
+  final double width, height, ink;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: width,
+        height: height,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(10)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 6))],
+        ),
+        child: Opacity(
+          opacity: ink,
+          child: Text(
+            'PrintBot',
+            style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 28, letterSpacing: -0.6, color: background, height: 1.1),
+          ),
+        ),
+      );
+}
+
+/// Two arcs pulsing up from each antenna ball (in the robot's own box), fading as they spread.
+class _SignalPainter extends CustomPainter {
+  const _SignalPainter(this.progress);
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+    final unit = size.width / 800;
+    for (final ball in const [Offset(200, 167), Offset(800, 167)]) {
+      final centre = Offset((ball.dx - 100) * unit, (ball.dy - 100) * unit);
+      for (var i = 0; i < 2; i++) {
+        final t = (progress - i * 0.22).clamp(0.0, 1.0);
+        if (t <= 0) continue;
+        final radius = (67 + 40 + 110 * t) * unit;
+        final paint = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round
+          ..color = Colors.white.withValues(alpha: 0.55 * (1 - t));
+        canvas.drawArc(Rect.fromCircle(center: centre, radius: radius), -2.6, 2.06, false, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SignalPainter oldDelegate) => oldDelegate.progress != progress;
 }
