@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:printbot/core/theme/app_theme.dart';
+import 'package:printbot/core/theme/tokens.dart';
 import 'package:printbot/ui/ui.dart';
 
 Widget _app(Widget child, {bool reduceMotion = false}) => MaterialApp(
@@ -241,7 +244,7 @@ void main() {
     expect(await answer, isTrue);
   });
 
-  testWidgets('PbSwitch: the compact Material switch on Android, the iOS switch on iOS; both toggle with a tap', (tester) async {
+  testWidgets('PbSwitch: the painted Material switch on Android, the iOS switch on iOS; both toggle with a tap', (tester) async {
     Future<bool> toggles() async {
       var value = false;
       await tester.pumpWidget(StatefulBuilder(
@@ -256,7 +259,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     expect(await toggles(), isTrue);
     expect(find.byType(Switch), findsNothing);
-    // 48 × 48: Android's minimum tap target (store checks); the painted switch inside stays compact.
+    // 48 × 48: Android's minimum tap target (store checks); the painted 40 × 24 switch sits at its right edge.
     expect(tester.getSize(find.descendant(of: find.byType(PbSwitch), matching: find.byType(CustomPaint)).first), const Size(48, 48));
 
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -270,5 +273,118 @@ void main() {
     final label = tester.widget<Text>(find.text('Continue'));
     expect(label.style!.color!.a, moreOrLessEquals(0.4, epsilon: 0.01));
     expect(find.descendant(of: find.byType(PbButton), matching: find.byWidgetPredicate((w) => w is AnimatedOpacity && w.opacity < 1)), findsNothing);
+  });
+  group('list rows line up', () {
+    // The test font draws every glyph as a square as wide as the font size, so the window is wide enough for the
+    // titles to fit on one line as they do in Inter: the card spans 16…784, rows end their content 16 dp inside it.
+    Widget rows({bool on = true, double textScale = 1}) => MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: MediaQuery(
+            data: MediaQueryData(size: const Size(800, 1200), textScaler: TextScaler.linear(textScale)),
+            child: Scaffold(
+              body: SizedBox(
+                width: 800,
+                child: ListView(children: [
+                  ListSection(children: [
+                    ListRow(key: const ValueKey('location'), icon: LucideIcons.map_pin, iconTone: TileTone.brand, title: 'Location', value: 'Noida', onPressed: () {}),
+                    ListRow(
+                      key: const ValueKey('notifications'),
+                      icon: LucideIcons.bell,
+                      iconTone: TileTone.brand,
+                      title: 'Notifications',
+                      trailing: PbSwitch(value: on, semanticLabel: 'Notifications', onChanged: (_) {}),
+                    ),
+                    ListRow(key: const ValueKey('password'), icon: LucideIcons.key_round, iconTone: TileTone.success, title: 'Change password', onPressed: () {}),
+                    ListRow(key: const ValueKey('two-step'), icon: LucideIcons.shield_check, iconTone: TileTone.success, title: 'Two-step verification', value: 'Off', onPressed: () {}),
+                    ListRow(key: const ValueKey('version'), icon: LucideIcons.smartphone, iconTone: TileTone.neutral, title: 'App version', value: '1.0.3'),
+                    ListRow(
+                      key: const ValueKey('long'),
+                      icon: LucideIcons.map_pin,
+                      iconTone: TileTone.brand,
+                      title: 'Pickup point',
+                      value: 'Shop 4, Ground Floor, Sector 18 Market, near the metro station, Noida, Uttar Pradesh 201301',
+                      onPressed: () {},
+                    ),
+                    ListRow(key: const ValueKey('offers'), icon: LucideIcons.ticket, iconTone: TileTone.success, title: 'Offers', subtitle: 'Discounts for your customers', value: '2 running', onPressed: () {}),
+                    ListRow(
+                      key: const ValueKey('devices'),
+                      icon: LucideIcons.lock,
+                      iconTone: TileTone.success,
+                      title: 'Secure devices',
+                      subtitle: "For legal documents, end-to-end encrypted. This phone isn't set up yet, so set it up before you start.",
+                      onPressed: () {},
+                    ),
+                  ]),
+                ]),
+              ),
+            ),
+          ),
+        );
+
+    Rect boxOf(WidgetTester tester, Finder finder) => tester.getRect(finder);
+    Finder inRow(String key, Finder matching) => find.descendant(of: find.byKey(ValueKey(key)), matching: matching);
+
+    testWidgets('chevrons, switches and values end at the same right edge', (tester) async {
+      await tester.pumpWidget(rows());
+      const edge = 784.0 - 16;
+      for (final key in ['location', 'password', 'two-step', 'long', 'devices']) {
+        expect(boxOf(tester, inRow(key, find.byType(RowChevron))).right, edge, reason: '$key chevron');
+      }
+      // The switch paints its track flush with the right of its 48 dp tap target.
+      expect(boxOf(tester, inRow('notifications', find.byType(PbSwitch))).right, edge);
+      expect(boxOf(tester, find.text('1.0.3')).right, edge, reason: 'a value without a chevron ends there too');
+      // A value with a chevron sits 8 dp before it, whatever its length.
+      expect(boxOf(tester, find.text('Noida')).right, edge - RowChevron.width - 8);
+      expect(boxOf(tester, find.text('Off')).right, edge - RowChevron.width - 8);
+    });
+
+    testWidgets('the title wins: the value takes what is left, then is cut short', (tester) async {
+      await tester.pumpWidget(rows());
+      final oneLine = boxOf(tester, find.text('Location')).height;
+      expect(boxOf(tester, find.text('Two-step verification')).height, oneLine, reason: 'a short value leaves the title on one line');
+      expect(boxOf(tester, find.text('Pickup point')).height, oneLine, reason: 'a long value gives way before the title wraps');
+      final long = tester.renderObject<RenderParagraph>(find.text('Shop 4, Ground Floor, Sector 18 Market, near the metro station, Noida, Uttar Pradesh 201301'));
+      expect(long.didExceedMaxLines, isTrue, reason: 'the long value is ellipsized');
+      expect(boxOf(tester, find.text('Pickup point')).right, lessThan(boxOf(tester, find.text('Shop 4, Ground Floor, Sector 18 Market, near the metro station, Noida, Uttar Pradesh 201301')).left));
+    });
+
+    testWidgets('one height for one-line rows; icons centred on one line, on the first line of taller rows', (tester) async {
+      await tester.pumpWidget(rows(on: false));
+      final heights = {for (final key in ['location', 'notifications', 'password', 'two-step', 'version']) key: boxOf(tester, find.byKey(ValueKey(key))).height};
+      // 56 dp each (a separator adds 0.6 to all but the last row of the section).
+      for (final height in heights.values) {
+        expect(height, moreOrLessEquals(56.6, epsilon: 0.001), reason: '$heights');
+      }
+      for (final key in ['location', 'notifications', 'two-step']) {
+        final row = boxOf(tester, find.byKey(ValueKey(key)));
+        final tile = boxOf(tester, inRow(key, find.byType(IconTile)));
+        expect(tile.center.dy, moreOrLessEquals(row.top + 28, epsilon: 0.01), reason: '$key icon centred');
+      }
+      final devices = boxOf(tester, find.byKey(const ValueKey('devices')));
+      final title = boxOf(tester, find.text('Secure devices'));
+      final tile = boxOf(tester, inRow('devices', find.byType(IconTile)));
+      expect(devices.height, greaterThan(70));
+      expect(tile.top, lessThan(title.bottom), reason: 'the icon stays level with the first line');
+      expect((tile.center.dy - title.center.dy).abs(), lessThan(5));
+      // Separators start where the text does.
+      final separator = find.descendant(of: find.byKey(const ValueKey('location')), matching: find.byWidgetPredicate((w) => w is ColoredBox && w.color == Palette.light.border));
+      expect(boxOf(tester, separator).left, boxOf(tester, find.text('Location')).left);
+    });
+
+    testWidgets('at 200% text the rows still fit and keep their right edge', (tester) async {
+      await tester.pumpWidget(rows(textScale: 2));
+      expect(tester.takeException(), isNull);
+      const edge = 784.0 - 16;
+      expect(boxOf(tester, inRow('location', find.byType(RowChevron))).right, edge);
+      expect(boxOf(tester, inRow('notifications', find.byType(PbSwitch))).right, edge);
+      expect(boxOf(tester, find.text('1.0.3')).right, edge);
+      final row = boxOf(tester, find.byKey(const ValueKey('location')));
+      final title = boxOf(tester, find.text('Location'));
+      final tile = boxOf(tester, inRow('location', find.byType(IconTile)));
+      expect((tile.center.dy - title.center.dy).abs(), lessThan(1), reason: 'the icon follows the larger first line');
+      expect(row.height, greaterThan(56));
+      // A subtitle doesn't claim width against the value: it wraps, and the short value stays on one line.
+      expect(tester.renderObject<RenderParagraph>(find.text('2 running')).size.height, boxOf(tester, find.text('Location')).height);
+    });
   });
 }

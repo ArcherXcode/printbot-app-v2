@@ -110,6 +110,8 @@ class _AdminTicketsScreenState extends ConsumerState<AdminTicketsScreen> with Ad
       builder: (context, _) {
         final tickets = sortTickets(_query.items);
         return PbScreen(
+          // The filter tabs sit under the header, not across its edge.
+          brandOverlap: false,
           navBar: NavBarStyle.brand,
           title: 'Support tickets',
           brandHeader: hero,
@@ -117,7 +119,7 @@ class _AdminTicketsScreenState extends ConsumerState<AdminTicketsScreen> with Ad
           gap: 12,
           onRefresh: _query.refresh,
           children: [
-            SegmentCard<String>(
+            SegmentBar<String>(
               semanticLabel: 'Ticket status',
               segments: const [Segment('open', 'Open'), Segment('waiting_user', 'Waiting'), Segment('resolved', 'Resolved'), Segment('all', 'All')],
               value: _filter,

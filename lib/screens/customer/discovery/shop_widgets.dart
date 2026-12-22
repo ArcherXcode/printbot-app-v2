@@ -260,9 +260,9 @@ class _OfferCard extends StatelessWidget {
   }
 }
 
-/// Shop page service tile (expoPrintbotApp components/checkout/ShopServiceTile.tsx): tinted with the service colour
-/// (§3.3), icon on a white disc, name, one plain line and the shop's starting price as a pill. A draft in progress
-/// swaps the price for a filled "Continue" pill.
+/// Shop page service tile (expoPrintbotApp components/checkout/ShopServiceTile.tsx, web app v5 colours): a neutral
+/// tile, the service's tinted icon tile, name, one plain line and the shop's starting price as a pill. A draft in
+/// progress swaps the price for a filled "Continue" pill.
 class ShopServiceTile extends StatelessWidget {
   const ShopServiceTile({
     super.key,
@@ -286,7 +286,7 @@ class ShopServiceTile extends StatelessWidget {
   final IconData icon;
   final TileTone tone;
 
-  /// Ring in the service colour (the service the customer picked on Home).
+  /// Accent ring (the service the customer picked on Home).
   final bool selected;
   final VoidCallback onPressed;
 
@@ -294,7 +294,6 @@ class ShopServiceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pb;
     final tint = tileColors(context, tone);
-    final disc = context.isDark ? p.brandOverlay : p.surface;
     final spoken = [label, description, progress != null ? 'In progress, $progress' : price].whereType<String>().join('. ');
     // One accessibility item: name, line, price or progress, and "selected" for the service picked on Home.
     return MergeSemantics(
@@ -311,30 +310,26 @@ class ShopServiceTile extends StatelessWidget {
           child: AnimatedContainer(
             duration: Motion.of(context, Motion.press),
             constraints: const BoxConstraints(minHeight: 176),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(Radii.card), border: Border.all(color: selected ? tint.fg : Colors.transparent, width: 2)),
+            // The 2 dp selection ring replaces the 1 dp hairline: one less dp of padding keeps the content still.
+            padding: EdgeInsets.all(selected ? 13 : 14),
+            decoration: serviceTileDecoration(context, selected: selected),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: disc, borderRadius: BorderRadius.circular(Radii.tile)),
-                  alignment: Alignment.center,
-                  child: Icon(icon, size: 22, color: tint.fg),
-                ),
+                IconTile(icon, tone: tone, size: 44, iconSize: 22),
                 const Spacer(),
                 Container(
                   width: 28,
                   height: 28,
-                  decoration: BoxDecoration(color: disc, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: p.surfaceSunken, shape: BoxShape.circle),
                   alignment: Alignment.center,
-                  child: Icon(LucideIcons.arrow_right, size: 16, color: tint.fg),
+                  child: Icon(LucideIcons.arrow_right, size: 16, color: p.textSecondary),
                 ),
               ]),
               const SizedBox(height: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  PbText(label, variant: TextVariant.headline, color: tint.fg, maxLines: 2),
+                  // Capped at 1.4× so a one-word name fits a half-width tile instead of breaking.
+                  PbText(label, variant: TextVariant.headline, maxLines: 2, maxScale: 1.4),
                   const SizedBox(height: 3),
                   PbText(description, variant: TextVariant.footnote, tone: TextTone.textSecondary, maxLines: 3),
                 ]),
@@ -346,8 +341,8 @@ class ShopServiceTile extends StatelessWidget {
                   child: Container(
                     key: ValueKey(progress ?? price),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(color: progress != null ? tint.fg : disc, borderRadius: BorderRadius.circular(999)),
-                    child: PbText(progress ?? price!, variant: TextVariant.captionStrong, color: progress != null ? tint.bg : tint.fg, tabular: progress == null, maxLines: 1),
+                    decoration: BoxDecoration(color: progress != null ? p.accent : tint.bg, borderRadius: BorderRadius.circular(999)),
+                    child: PbText(progress ?? price!, variant: TextVariant.captionStrong, color: progress != null ? p.onAccent : tint.fg, tabular: progress == null, maxLines: 1),
                   ),
                 ),
               ],

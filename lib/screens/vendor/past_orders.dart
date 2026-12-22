@@ -164,6 +164,8 @@ class _PastOrdersScreenState extends ConsumerState<PastOrdersScreen> {
       title: 'Past orders',
       controller: _scroll,
       gap: 12,
+      // The filter chips sit under the header, not across its edge.
+      brandOverlap: false,
       onRefresh: _load,
       brandHeader: BrandHero(
         icon: LucideIcons.rotate_ccw_clock,
@@ -173,23 +175,22 @@ class _PastOrdersScreenState extends ConsumerState<PastOrdersScreen> {
         children: [SearchField(controller: _search, placeholder: 'Customer or order number', onChanged: _onSearch, onBrand: true)],
       ),
       children: [
-        PbCard(
-          child: Semantics(
-            label: 'Show orders',
-            container: true,
-            child: ChipGroup(children: [
-              for (final option in _filters)
-                PbChip(
-                  label: option.$2,
-                  selected: _filter == option.$1,
-                  onPressed: () {
-                    if (_filter == option.$1) return;
-                    setState(() => _filter = option.$1);
-                    _load();
-                  },
-                ),
-            ]),
-          ),
+        // Filter chips on the canvas under the header (one scrolling row), not in a card across its edge.
+        Semantics(
+          label: 'Show orders',
+          container: true,
+          child: ChipGroup(scroll: true, children: [
+            for (final option in _filters)
+              PbChip(
+                label: option.$2,
+                selected: _filter == option.$1,
+                onPressed: () {
+                  if (_filter == option.$1) return;
+                  setState(() => _filter = option.$1);
+                  _load();
+                },
+              ),
+          ]),
         ),
         if (orders.isNotEmpty)
           Padding(

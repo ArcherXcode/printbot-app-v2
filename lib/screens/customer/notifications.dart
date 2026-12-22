@@ -297,7 +297,7 @@ const _tile = 40.0;
 const _rowPadding = 16.0;
 const _gap = 12.0;
 
-/// One notification inside a day card: kind tile · message (bold when unread) · ref and time · unread dot.
+/// One notification inside a day card: kind tile · title (bold when unread) · message · ref and time · unread dot.
 class _NotificationRow extends StatelessWidget {
   const _NotificationRow({super.key, required this.item, required this.onPressed, required this.separator});
   final Json item;
@@ -345,9 +345,14 @@ class _NotificationRow extends StatelessWidget {
                 const SizedBox(width: _gap),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: spaced([
-                    if (title != null) PbText(title, variant: unread ? TextVariant.subheadStrong : TextVariant.subhead, tone: unread ? TextTone.text : TextTone.textSecondary, maxLines: 2),
-                    PbText(message, variant: unread ? TextVariant.bodyStrong : TextVariant.body),
-                    if (meta.isNotEmpty) PbText(meta, variant: TextVariant.footnote, tone: unread ? TextTone.textSecondary : TextTone.textTertiary, tabular: true, maxLines: 1),
+                    // The title leads (bold while unread) and the message reads under it, the way order rows do.
+                    if (title != null) PbText(title, variant: unread ? TextVariant.bodyStrong : TextVariant.body, maxLines: 2),
+                    PbText(
+                      message,
+                      variant: title != null ? TextVariant.subhead : (unread ? TextVariant.bodyStrong : TextVariant.body),
+                      tone: title != null ? TextTone.textSecondary : TextTone.text,
+                    ),
+                    if (meta.isNotEmpty) PbText(meta, variant: TextVariant.footnote, tone: TextTone.textTertiary, tabular: true, maxLines: 1),
                   ], 3)),
                 ),
                 SizedBox(

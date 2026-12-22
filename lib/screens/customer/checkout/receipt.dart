@@ -96,8 +96,9 @@ class ReceiptHeading extends StatelessWidget {
                 Haptics.select();
                 onAction!();
               },
+              // The same tap area, with the text on the trailing edge the amounts below line up to.
               builder: (context, pressed) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
                 child: Opacity(opacity: pressed ? 0.5 : 1, child: PbText(actionLabel!, variant: TextVariant.subheadStrong, tone: TextTone.link)),
               ),
             ),

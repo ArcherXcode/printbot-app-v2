@@ -69,6 +69,7 @@ class OrderRow extends StatelessWidget {
     this.action,
     this.onPressed,
     this.highlighted = false,
+    this.selected = false,
     this.card = true,
     this.separator = false,
     this.semanticLabel,
@@ -86,6 +87,10 @@ class OrderRow extends StatelessWidget {
   final Widget? action;
   final VoidCallback? onPressed;
   final bool highlighted, card, separator;
+
+  /// The order open beside the list (list–detail on tablets and foldables): an accent outline, so the tinted status
+  /// pill keeps its shape ([highlighted] tints the whole card, for a new order).
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -117,12 +122,13 @@ class OrderRow extends StatelessWidget {
             ],
             if (status != null || time != null) ...[
               const SizedBox(height: 7),
-              // Full width, so the time sits at the content's right edge (RN `justifyContent: "space-between"`); it wraps
-              // under the pill at large text.
+              // Full width, so the time sits at the content's right edge under the amount (RN `justifyContent:
+              // "space-between"`); it wraps under the pill at large text. With an action button (the shop's board) the
+              // content ends wherever the button's width puts it, so there the time follows the pill instead of floating.
               SizedBox(
                 width: double.infinity,
                 child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
+                  alignment: action != null ? WrapAlignment.start : WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 10,
                   runSpacing: 4,
@@ -135,7 +141,7 @@ class OrderRow extends StatelessWidget {
             ],
           ]),
         ),
-        if (action != null) ...[const SizedBox(width: 12), action!] else if (onPressed != null) ...[const SizedBox(width: 12), Icon(LucideIcons.chevron_right, size: 18, color: p.textTertiary)],
+        if (action != null) ...[const SizedBox(width: 12), action!] else if (onPressed != null) ...[const SizedBox(width: 12), const RowChevron()],
       ]),
     );
     final bg = highlighted ? p.accentSubtle : p.surface;
@@ -149,6 +155,10 @@ class OrderRow extends StatelessWidget {
     final decorated = AnimatedContainer(
       duration: Motion.of(context, const Duration(milliseconds: 400)),
       decoration: card ? Depth.raised(context, color: bg) : BoxDecoration(color: bg),
+      // Drawn over the content, so the outline doesn't move it.
+      foregroundDecoration: selected
+          ? BoxDecoration(borderRadius: card ? BorderRadius.circular(Radii.card) : null, border: Border.all(color: p.accent, width: 1.5))
+          : null,
       child: body,
     );
     Widget result = decorated;
@@ -253,8 +263,24 @@ class ShopCard extends StatelessWidget {
   }
 }
 
-/// Service tile (expoPrintbotApp components/ui/ServiceTile.tsx): tinted with the service colour, icon in a white disc,
-/// name and a one-line hint; a ring in the service colour when selected.
+/// The quiet tile behind a service (website/web app v5 `ServiceTile`): on a card, a neutral fill (a hairline in light
+/// mode); on the canvas, a raised card. An accent ring when [selected]. The service colour stays on the icon tile.
+BoxDecoration serviceTileDecoration(BuildContext context, {bool selected = false}) {
+  final p = context.pb;
+  final ring = selected ? Border.all(color: p.accent, width: 2) : null;
+  if (SurfaceScope.of(context) == SurfaceLevel.canvas) {
+    final raised = Depth.raised(context);
+    return raised.copyWith(border: ring ?? raised.border ?? Border.all(color: Colors.transparent));
+  }
+  return BoxDecoration(
+    color: context.isDark ? p.surfaceSunken : p.canvas,
+    borderRadius: BorderRadius.circular(Radii.card),
+    border: ring ?? Border.all(color: context.isDark ? Colors.transparent : p.border),
+  );
+}
+
+/// Service tile (website/web app v5 ServiceTile): a neutral tile with the service's tinted icon tile, the name and a
+/// one-line hint; an accent ring when selected.
 class ServiceTile extends StatelessWidget {
   const ServiceTile({
     super.key,
@@ -279,8 +305,6 @@ class ServiceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pb;
-    final tint = tileColors(context, tone);
     return PressableScale(
       semanticLabel: hint != null ? '$label, $hint' : label,
       semanticHint: semanticHint,
@@ -296,18 +320,15 @@ class ServiceTile extends StatelessWidget {
         opacity: disabled ? 0.5 : 1,
         child: AnimatedContainer(
           duration: Motion.of(context, Motion.press),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(Radii.card), border: Border.all(color: selected ? tint.fg : Colors.transparent, width: 2)),
+          // The 2 dp selection ring replaces the 1 dp hairline: one less dp of padding keeps the content still.
+          padding: EdgeInsets.all(selected ? 11 : 12),
+          constraints: const BoxConstraints(minHeight: 112),
+          decoration: serviceTileDecoration(context, selected: selected),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: context.isDark ? p.brandOverlay : p.surface, borderRadius: BorderRadius.circular(10)),
-              alignment: Alignment.center,
-              child: Icon(icon, size: 18, color: tint.fg),
-            ),
-            const SizedBox(height: 10),
-            PbText(label, variant: TextVariant.headline, color: tint.fg, maxLines: 2),
+            IconTile(icon, tone: tone, size: 36, iconSize: 18),
+            const SizedBox(height: 12),
+            // Capped at 1.4× so a one-word name ("Documents", "Stationery") fits a half-width tile instead of breaking.
+            PbText(label, variant: TextVariant.headline, maxLines: 2, maxScale: 1.4),
             if (hint != null) ...[const SizedBox(height: 2), PbText(hint!, variant: TextVariant.footnote, tone: TextTone.textSecondary, maxLines: 2)],
           ]),
         ),
@@ -412,7 +433,7 @@ class PickupTicket extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (onPressed != null) ...[const SizedBox(width: 8), Icon(LucideIcons.chevron_right, size: 18, color: p.textTertiary)],
+            if (onPressed != null) ...[const SizedBox(width: 12), const RowChevron()],
           ]),
         ),
       ]),
@@ -624,11 +645,12 @@ class OrderTimeline extends StatelessWidget {
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.only(bottom: last ? 0 : 16),
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Expanded(child: PbText(step.label, variant: step.state == 'current' ? TextVariant.subheadStrong : TextVariant.subhead, tone: upcoming ? TextTone.textTertiary : TextTone.text)),
-                          // Flexible: with large text the time wraps under itself instead of pushing off the edge.
-                          if (time != null) ...[const SizedBox(width: 12), Flexible(child: PbText(time, variant: TextVariant.footnote, tone: TextTone.textTertiary, tabular: true, align: TextAlign.right))],
-                        ]),
+                        // The step first, its time at the right edge; with large text the time gives way and wraps.
+                        child: Builder(builder: (context) {
+                          final label = PbText(step.label, variant: step.state == 'current' ? TextVariant.subheadStrong : TextVariant.subhead, tone: upcoming ? TextTone.textTertiary : TextTone.text);
+                          if (time == null) return Align(alignment: AlignmentDirectional.topStart, child: label);
+                          return RowLabels(top: true, label: label, value: PbText(time, variant: TextVariant.footnote, tone: TextTone.textTertiary, tabular: true, align: TextAlign.right));
+                        }),
                       ),
                     ),
                   ]),

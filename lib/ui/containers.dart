@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
 import '../data/status.dart';
+import 'adaptive.dart' show contentMaxWidth;
 import 'controls.dart';
 import 'foundation.dart';
 import 'icons.dart';
@@ -127,6 +129,11 @@ const _iconGap = 12.0;
 const iconInset = _rowPadding + _iconSize + _iconGap;
 const tileInset = _rowPadding + _tileSize + _iconGap;
 
+/// Row heights: 56 dp with a leading tile, avatar or picture, 52 dp otherwise; 13 dp above and below the text.
+const _rowHeight = 52.0, _leadingRowHeight = 56.0, _rowTextPadding = 13.0;
+
+final _hasLetters = RegExp(r'\p{L}', unicode: true);
+
 /// Grouped list section as a v4 card (expoPrintbotApp components/ui/List.tsx `ListSection`): optional title and action,
 /// a radius-16 card whose rows are separated by hairlines inset to the text, optional footer. Null children are skipped.
 class ListSection extends StatelessWidget {
@@ -197,7 +204,15 @@ class RowSeparator extends InheritedWidget {
 }
 
 /// One row (expoPrintbotApp components/ui/List.tsx `ListRow`): icon or icon tile · title/subtitle/detail · value ·
-/// trailing · checkmark · chevron. At least 52 pt; its own accessibility item.
+/// trailing · checkmark · chevron. 52 dp (56 with a leading tile), its own accessibility item.
+///
+/// Alignment rules, so a list reads as one column whatever its rows hold:
+/// * every row's last element (chevron, switch, value, badge) ends at the same right edge, 16 dp in; the chevron and
+///   the switch are drawn flush with it ([RowChevron], [PbSwitch]);
+/// * the title wins over the value: the value takes what the title leaves, down to 30 % of the width, then it is cut
+///   short with an ellipsis before the title has to wrap ([RowLabels]);
+/// * the leading icon is centred on a one-line row and on the first line of a taller one;
+/// * the separator starts where the text does.
 class ListRow extends StatelessWidget {
   const ListRow({
     super.key,
@@ -252,50 +267,81 @@ class ListRow extends StatelessWidget {
                 : null);
     final showSeparator = separator ?? RowSeparator.of(context);
     final badgeTrailing = trailing is Pill || trailing is StatusBadge;
-    final cells = <Widget>[
-      Expanded(
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            PbText(title, variant: monoTitle ? TextVariant.monoStrong : TextVariant.body, tone: titleTone, maxLines: titleLines),
-            if (subtitle != null && subtitle!.isNotEmpty) ...[const SizedBox(height: 2), PbText(subtitle!, variant: TextVariant.footnote, tone: TextTone.textSecondary)],
-            if (detail != null && detail!.isNotEmpty) ...[const SizedBox(height: 2), PbText(detail!, variant: TextVariant.footnote, tone: TextTone.textTertiary, maxLines: 4)],
-          ]),
-        ),
-      ),
-      if (value != null && value!.isNotEmpty) ...[
-        const SizedBox(width: 8),
-        // Flexible: with large text the value gives way (wraps, then ellipsizes) instead of pushing the row off-screen.
-        Flexible(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-            child: PbText(value!, variant: monoValue ? TextVariant.mono : TextVariant.body, tone: linkValue ? TextTone.link : TextTone.textSecondary, tabular: true, maxLines: linkValue || monoValue ? 1 : 2, align: TextAlign.right),
-          ),
-        ),
-      ],
-      if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+    final minHeight = leading != null || tiled ? _leadingRowHeight : _rowHeight;
+    final titleVariant = monoTitle ? TextVariant.monoStrong : TextVariant.body;
+    // The first line's height at the reader's text size (PbText caps body text at 1.8×): the leading icon is centred
+    // on a band this tall plus the padding, which is the whole row when the text fits on one line.
+    final titleStyle = typeScale[titleVariant]!;
+    final lineHeight = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.8).scale(titleStyle.fontSize!) * titleStyle.height!;
+    final firstLineBand = math.max(minHeight, lineHeight + 2 * _rowTextPadding);
+
+    // Only the title claims width against the value: the subtitle and detail wrap in whatever is left.
+    final text = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      PbText(title, variant: titleVariant, tone: titleTone, maxLines: titleLines),
+      if (subtitle != null && subtitle!.isNotEmpty) ...[const SizedBox(height: 2), _WrapsToFit(child: PbText(subtitle!, variant: TextVariant.footnote, tone: TextTone.textSecondary))],
+      if (detail != null && detail!.isNotEmpty) ...[const SizedBox(height: 2), _WrapsToFit(child: PbText(detail!, variant: TextVariant.footnote, tone: TextTone.textTertiary, maxLines: 4))],
+    ]);
+    final labels = Padding(
+      padding: const EdgeInsets.symmetric(vertical: _rowTextPadding),
+      child: value != null && value!.isNotEmpty
+          ? RowLabels(
+              label: text,
+              // Tabular figures line numbers up, but Inter also widens the hyphen with them ("demo - shop" in an email), so
+              // a value with letters keeps its own spacing.
+              value: PbText(value!, variant: monoValue ? TextVariant.mono : TextVariant.body, tone: linkValue ? TextTone.link : TextTone.textSecondary, tabular: !_hasLetters.hasMatch(value!), maxLines: linkValue || monoValue ? 1 : 2, align: TextAlign.right),
+            )
+          : Align(alignment: AlignmentDirectional.centerStart, widthFactor: 1, child: text),
+    );
+    final ends = <Widget>[
+      if (trailing != null) ...[const SizedBox(width: 12), trailing!],
       if (selected == true) ...[const SizedBox(width: 8), Icon(LucideIcons.check, size: 20, color: p.link)],
       if (selected == false) const SizedBox(width: 28),
-      if (showChevron) ...[const SizedBox(width: 8), Icon(LucideIcons.chevron_right, size: 18, color: p.textTertiary)],
+      if (showChevron) ...[const SizedBox(width: 8), const RowChevron()],
     ];
-    final content = Row(children: [
+    final pillOnly = badgeTrailing && (value == null || value!.isEmpty) && selected == null && !showChevron;
+    final Widget main = pillOnly
+        // RN's Badge is `alignSelf: "flex-start"`: a status pill sits at the top, level with the title. It shares only
+        // the title's line, so the subtitle and detail under it run the full width instead of wrapping beside an empty
+        // column (a payout's "41 orders · ₹5,167 sales − ₹360.20 fees" on one line).
+        ? Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: _rowTextPadding),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: PbText(title, variant: titleVariant, tone: titleTone, maxLines: titleLines)),
+                  const SizedBox(width: 12),
+                  trailing!,
+                ]),
+                if (subtitle != null && subtitle!.isNotEmpty) ...[const SizedBox(height: 2), PbText(subtitle!, variant: TextVariant.footnote, tone: TextTone.textSecondary)],
+                if (detail != null && detail!.isNotEmpty) ...[const SizedBox(height: 2), PbText(detail!, variant: TextVariant.footnote, tone: TextTone.textTertiary, maxLines: 4)],
+              ]),
+            ),
+          )
+        : badgeTrailing
+        // A pill next to a value or a chevron: the pill at the top, level with the title, everything else centred.
+        ? IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: labels)),
+              for (final end in ends)
+                Align(
+                  alignment: identical(end, trailing) ? Alignment.topCenter : Alignment.center,
+                  widthFactor: 1,
+                  child: identical(end, trailing) ? Padding(padding: const EdgeInsets.only(top: _rowTextPadding), child: end) : end,
+                ),
+            ]),
+          )
+        : Row(children: [Expanded(child: labels), ...ends]);
+    final content = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SizedBox(width: _rowPadding),
-      if (leadingView != null) ...[leadingView, const SizedBox(width: _iconGap)],
+      if (leadingView != null) ...[
+        SizedBox(height: firstLineBand, child: Center(child: leadingView)),
+        const SizedBox(width: _iconGap),
+      ],
       Expanded(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 13, _rowPadding, 13),
-            child: badgeTrailing
-                // RN's Badge is `alignSelf: "flex-start"`: a status pill sits at the top, level with the title, while
-                // everything else stays centred.
-                ? IntrinsicHeight(
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      for (final cell in cells) cell is Flexible ? cell : Align(alignment: identical(cell, trailing) ? Alignment.topCenter : Alignment.center, widthFactor: 1, child: cell),
-                    ]),
-                  )
-                : Row(children: cells),
-          ),
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Padding(padding: const EdgeInsetsDirectional.only(end: _rowPadding), child: main),
         ),
       ),
     ]);
@@ -325,6 +371,168 @@ class ListRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The row chevron (Lucide chevron-right, 18 dp), in a box only as wide as its stroke: its right edge is where the
+/// values and switches of the neighbouring rows end.
+class RowChevron extends StatelessWidget {
+  const RowChevron({super.key, this.color});
+  final Color? color;
+
+  /// The glyph's stroke spans 6…12 of the 18 dp icon.
+  static const width = 6.0;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: width,
+        height: 18,
+        child: OverflowBox(maxWidth: 18, child: Icon(LucideIcons.chevron_right, size: 18, color: color ?? context.pb.textTertiary)),
+      );
+}
+
+/// Text that takes the width it is given and wraps there: it claims none in a width negotiation (its intrinsic widths
+/// are 0), so a row's value is measured against the title alone.
+class _WrapsToFit extends SingleChildRenderObjectWidget {
+  const _WrapsToFit({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWrapsToFit();
+}
+
+class _RenderWrapsToFit extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => 0;
+}
+
+/// A row's text and its value side by side, the text first: the value keeps its natural width while both fit; when
+/// they don't, it gives way down to [minValueFraction] of the width (ellipsized there) before the text has to wrap.
+/// Both are centred on each other ([top]: level at the top, for a value read against the first line); the value is
+/// right-aligned.
+class RowLabels extends MultiChildRenderObjectWidget {
+  RowLabels({super.key, required Widget label, required Widget value, this.gap = 12, this.minValueFraction = 0.3, this.top = false}) : super(children: [label, value]);
+  final double gap, minValueFraction;
+  final bool top;
+
+  @override
+  RenderRowLabels createRenderObject(BuildContext context) => RenderRowLabels(gap, minValueFraction, Directionality.of(context), top);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderRowLabels renderObject) => renderObject
+    ..gap = gap
+    ..minValueFraction = minValueFraction
+    ..textDirection = Directionality.of(context)
+    ..top = top;
+}
+
+class _RowLabelsParentData extends ContainerBoxParentData<RenderBox> {}
+
+class RenderRowLabels extends RenderBox with ContainerRenderObjectMixin<RenderBox, _RowLabelsParentData>, RenderBoxContainerDefaultsMixin<RenderBox, _RowLabelsParentData> {
+  RenderRowLabels(this._gap, this._minValueFraction, this._textDirection, this._top);
+
+  double _gap, _minValueFraction;
+  TextDirection _textDirection;
+  bool _top;
+
+  bool get top => _top;
+  set top(bool v) {
+    if (v == _top) return;
+    _top = v;
+    markNeedsLayout();
+  }
+
+  double get gap => _gap;
+  set gap(double v) {
+    if (v == _gap) return;
+    _gap = v;
+    markNeedsLayout();
+  }
+
+  double get minValueFraction => _minValueFraction;
+  set minValueFraction(double v) {
+    if (v == _minValueFraction) return;
+    _minValueFraction = v;
+    markNeedsLayout();
+  }
+
+  TextDirection get textDirection => _textDirection;
+  set textDirection(TextDirection v) {
+    if (v == _textDirection) return;
+    _textDirection = v;
+    markNeedsLayout();
+  }
+
+  RenderBox get _label => firstChild!;
+  RenderBox get _value => lastChild!;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _RowLabelsParentData) child.parentData = _RowLabelsParentData();
+  }
+
+  /// The label's and the value's widths for [width].
+  (double, double) split(double width) {
+    final label = _label.getMaxIntrinsicWidth(double.infinity);
+    final value = _value.getMaxIntrinsicWidth(double.infinity);
+    double valueWidth;
+    if (label + gap + value <= width) {
+      valueWidth = value;
+    } else {
+      valueWidth = math.min(value, math.max(width * minValueFraction, width - gap - label));
+    }
+    valueWidth = valueWidth.clamp(0.0, math.max(0.0, width - gap));
+    return (math.max(0.0, width - gap - valueWidth), valueWidth);
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => _label.getMinIntrinsicWidth(height) + gap + _value.getMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => _label.getMaxIntrinsicWidth(height) + gap + _value.getMaxIntrinsicWidth(height);
+
+  double _height(double width, double Function(RenderBox child, double width) measure) {
+    if (!width.isFinite) return math.max(measure(_label, double.infinity), measure(_value, double.infinity));
+    final (labelWidth, valueWidth) = split(width);
+    return math.max(measure(_label, labelWidth), measure(_value, valueWidth));
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _height(width, (child, w) => child.getMinIntrinsicHeight(w));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _height(width, (child, w) => child.getMaxIntrinsicHeight(w));
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final (labelWidth, valueWidth) = split(constraints.maxWidth);
+    final label = _label.getDryLayout(BoxConstraints(maxWidth: labelWidth));
+    final value = _value.getDryLayout(BoxConstraints(maxWidth: valueWidth));
+    return constraints.constrain(Size(constraints.maxWidth, math.max(label.height, value.height)));
+  }
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    final (labelWidth, valueWidth) = split(width);
+    _label.layout(BoxConstraints(maxWidth: labelWidth), parentUsesSize: true);
+    _value.layout(BoxConstraints(maxWidth: valueWidth), parentUsesSize: true);
+    size = constraints.constrain(Size(width, math.max(_label.size.height, _value.size.height)));
+    final rtl = textDirection == TextDirection.rtl;
+    double dy(RenderBox child) => top ? 0 : (size.height - child.size.height) / 2;
+    (_label.parentData! as _RowLabelsParentData).offset = Offset(rtl ? size.width - _label.size.width : 0, dy(_label));
+    (_value.parentData! as _RowLabelsParentData).offset = Offset(rtl ? 0 : size.width - _value.size.width, dy(_value));
+  }
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) => defaultComputeDistanceToFirstActualBaseline(baseline);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) => defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
 }
 
 /// Custom content inside a ListSection (padding and separator handled).
@@ -667,45 +875,54 @@ class BottomBar extends StatelessWidget {
         border: context.isDark ? Border(top: BorderSide(color: p.border), left: BorderSide(color: p.border), right: BorderSide(color: p.border)) : null,
         boxShadow: context.isDark ? null : const [BoxShadow(color: Color(0x14121826), offset: Offset(0, -4), blurRadius: 13)],
       ),
-      child: SurfaceScope(
-        level: SurfaceLevel.surface,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (hint != null) ...[
-            // Left-aligned like RN's hint line (AnimatedSwitcher would centre it).
-            AnimatedSwitcher(
-              duration: Motion.of(context, Motion.press),
-              layoutBuilder: (current, previous) => Stack(alignment: AlignmentDirectional.centerStart, children: [...previous, ?current]),
-              child: PbText(hint!, key: ValueKey(hint), variant: TextVariant.footnote, tone: TextTone.textSecondary),
-            ),
-            const SizedBox(height: 10),
-          ],
-          Row(children: [
-            if (value != null) ...[
-              Semantics(
-                container: true,
-                label: '$valueLabel $value',
-                excludeSemantics: true,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 72),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    PbText(valueLabel, variant: TextVariant.footnote, tone: TextTone.textSecondary),
-                    AnimatedSwitcher(duration: Motion.of(context, Motion.press), child: PbText(value!, key: ValueKey(value), variant: TextVariant.title2, tabular: true)),
-                  ]),
+      // The bar runs edge to edge; its contents line up with the content column (720 dp) on tablets and foldables, as
+      // the cards above it do.
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: contentMaxWidth - 2 * Space.md),
+          child: SurfaceScope(
+            level: SurfaceLevel.surface,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (hint != null) ...[
+                // Left-aligned like RN's hint line (AnimatedSwitcher would centre it).
+                AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.press),
+                  layoutBuilder: (current, previous) => Stack(alignment: AlignmentDirectional.centerStart, children: [...previous, ?current]),
+                  child: PbText(hint!, key: ValueKey(hint), variant: TextVariant.footnote, tone: TextTone.textSecondary),
                 ),
-              ),
-              const SizedBox(width: 16),
-            ],
-            Expanded(
-              child: children.length > 1
-                  ? Row(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: children[i])]])
-                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: children),
-            ),
-          ]),
-          if (note != null) ...[
-            const SizedBox(height: 10),
-            note is String ? PbText(note as String, variant: TextVariant.footnote, tone: TextTone.textTertiary, align: TextAlign.center) : note as Widget,
-          ],
-        ]),
+                const SizedBox(height: 10),
+              ],
+              Row(children: [
+                if (value != null) ...[
+                  Semantics(
+                    container: true,
+                    label: '$valueLabel $value',
+                    excludeSemantics: true,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 72),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        PbText(valueLabel, variant: TextVariant.footnote, tone: TextTone.textSecondary),
+                        AnimatedSwitcher(duration: Motion.of(context, Motion.press), child: PbText(value!, key: ValueKey(value), variant: TextVariant.title2, tabular: true)),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                ],
+                Expanded(
+                  child: children.length > 1
+                      ? Row(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: children[i])]])
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: children),
+                ),
+              ]),
+              if (note != null) ...[
+                const SizedBox(height: 10),
+                note is String ? PbText(note as String, variant: TextVariant.footnote, tone: TextTone.textTertiary, align: TextAlign.center) : note as Widget,
+              ],
+            ]),
+          ),
+        ),
       ),
     );
   }

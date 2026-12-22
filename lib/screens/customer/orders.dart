@@ -196,7 +196,12 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
               StaggeredIn(
                 key: ValueKey(section.items[i]['id']),
                 index: index++,
-                child: _OrderCard(order: section.items[i], onPressed: () => _openOrder('${section.items[i]['id']}')),
+                child: _OrderCard(
+                  order: section.items[i],
+                  // With the order open beside the list, its card stays marked.
+                  selected: _open == '${section.items[i]['id']}' && ListDetail.showsBoth(context),
+                  onPressed: () => _openOrder('${section.items[i]['id']}'),
+                ),
               ),
             ],
           ],
@@ -212,6 +217,8 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       title: 'Orders',
       controller: _scroll,
       gap: 0,
+      // The tabs sit under the header, not across its edge.
+      brandOverlap: false,
       onRefresh: _refresh,
       brandHeader: BrandHeader(
         leading: const Wordmark(onBrand: true),
@@ -236,21 +243,15 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            PbCard(
-              padded: false,
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: SegmentedControl<String>(
-                  semanticLabel: 'Show orders',
-                  segments: [
-                    const Segment('all', 'All'),
-                    Segment('active', 'In progress', count: activeTotal),
-                    Segment('past', 'Past', count: pastTotal),
-                  ],
-                  value: _show,
-                  onChanged: (value) => setState(() => _show = value),
-                ),
-              ),
+            SegmentBar<String>(
+              semanticLabel: 'Show orders',
+              segments: [
+                const Segment('all', 'All'),
+                Segment('active', 'In progress', count: activeTotal),
+                Segment('past', 'Past', count: pastTotal),
+              ],
+              value: _show,
+              onChanged: (value) => setState(() => _show = value),
             ),
             if (loading) ...[const SizedBox(height: 16), const SkeletonRows(count: 5)],
           ]),
@@ -290,8 +291,9 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
 
 /// One order as a card: shop, ref · service · files, status pill, amount, and the pickup state or when it was placed.
 class _OrderCard extends StatelessWidget {
-  const _OrderCard({required this.order, required this.onPressed});
+  const _OrderCard({required this.order, required this.onPressed, this.selected = false});
   final Json order;
+  final bool selected;
   final VoidCallback onPressed;
 
   @override
@@ -311,6 +313,7 @@ class _OrderCard extends StatelessWidget {
       time: time.time,
       timeTone: time.ready ? TextTone.successText : (time.uncollected ? TextTone.warningText : TextTone.textTertiary),
       onPressed: onPressed,
+      selected: selected,
       semanticLabel: '$shop, $amount, $meta, ${orderRef(order['id'])}',
     );
   }

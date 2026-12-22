@@ -125,6 +125,8 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
     return PbScreen(
       navBar: NavBarStyle.brand,
       title: 'Payments and refunds',
+      // The filter tabs sit under the header, not across its edge.
+      brandOverlap: false,
       onRefresh: _refresh,
       brandHeader: const BrandHero(
         icon: LucideIcons.credit_card,
@@ -133,20 +135,14 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
         subtitle: 'What you paid for each order, and any refunds.',
       ),
       children: [
-        PbCard(
-          padded: false,
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: SegmentedControl<String>(
-              semanticLabel: 'Payment status',
-              segments: [for (final (value, label, _) in _filters) Segment(value, label)],
-              value: _filter,
-              onChanged: (value) => setState(() {
-                _filter = value;
-                _pages = 1;
-              }),
-            ),
-          ),
+        SegmentBar<String>(
+          semanticLabel: 'Payment status',
+          segments: [for (final (value, label, _) in _filters) Segment(value, label)],
+          value: _filter,
+          onChanged: (value) => setState(() {
+            _filter = value;
+            _pages = 1;
+          }),
         ),
         SmoothSwitcher(child: content),
         if (hasNext || fetchingNext)
@@ -215,7 +211,7 @@ class _PaymentRow extends StatelessWidget {
                     ]),
                   ]),
                 ),
-                if (onPressed != null) ...[const SizedBox(width: _gap), Icon(LucideIcons.chevron_right, size: 18, color: p.textTertiary)],
+                if (onPressed != null) ...[const SizedBox(width: _gap), const RowChevron()],
               ]),
             ),
             if (separator) Container(height: 0.6, margin: const EdgeInsets.only(left: _rowPadding + _tile + _gap), color: p.border),

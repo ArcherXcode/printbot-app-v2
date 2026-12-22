@@ -235,6 +235,8 @@ class _AdminMoneyScreenState extends ConsumerState<AdminMoneyScreen> with AdminL
         final list = _active;
         final rows = list.items;
         return PbScreen(
+          // The filter tabs sit under the header, not across its edge.
+          brandOverlap: false,
           navBar: NavBarStyle.none,
           title: 'Money',
           brandHeader: header,
@@ -242,7 +244,7 @@ class _AdminMoneyScreenState extends ConsumerState<AdminMoneyScreen> with AdminL
           gap: 12,
           onRefresh: list.refresh,
           children: [
-            SegmentCard<String>(
+            SegmentBar<String>(
               semanticLabel: 'Money',
               segments: const [Segment('payments', 'Payments'), Segment('refunds', 'Refunds'), Segment('payouts', 'Payouts')],
               value: _tab,
@@ -404,7 +406,7 @@ class MoneyRow extends StatelessWidget {
               ]),
             ]),
           ),
-          if (onPressed != null && navigates) ...[const SizedBox(width: 12), Icon(LucideIcons.chevron_right, size: 18, color: p.textTertiary)],
+          if (onPressed != null && navigates) ...[const SizedBox(width: 12), const RowChevron()],
         ]),
       ),
     );

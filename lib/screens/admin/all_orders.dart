@@ -215,6 +215,8 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Admi
           ],
         );
         return PbScreen(
+          // The filter tabs sit under the header, not across its edge.
+          brandOverlap: false,
           navBar: NavBarStyle.none,
           title: 'Orders',
           brandHeader: header,
@@ -222,7 +224,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Admi
           gap: 12,
           onRefresh: _query.refresh,
           children: [
-            SegmentCard<String>(
+            SegmentBar<String>(
               semanticLabel: 'Order status',
               segments: [for (final value in _statusSegments) Segment(value, _statusLabels[value]!)],
               value: f.status,

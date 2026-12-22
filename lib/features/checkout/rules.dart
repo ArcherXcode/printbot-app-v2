@@ -325,6 +325,19 @@ String? formatShopTime(String? time) {
   return '$display:${match.group(2)} ${hours >= 12 ? 'PM' : 'AM'}';
 }
 
+/// A shop that opens and closes at the same time is open all day ([isWithinShopHours]'s rule).
+bool isAllDayHours(String? opening, String? closing) {
+  final from = formatShopTime(opening);
+  return from != null && from == formatShopTime(closing);
+}
+
+/// "9:00 am – 9:30 pm", "All day" ([isAllDayHours]), or null without hours.
+String? formatShopHours(String? opening, String? closing) {
+  final from = formatShopTime(opening), to = formatShopTime(closing);
+  if (from == null || to == null) return null;
+  return from == to ? 'All day' : '${from.toLowerCase()} – ${to.toLowerCase()}';
+}
+
 /// Whether it's within a shop's opening hours (India time) at [now]. No hours, or the same time twice, means all day;
 /// closing before opening means overnight. The server has the same rule and refuses payments outside it.
 bool isWithinShopHours(String? opening, String? closing, {DateTime? now}) {

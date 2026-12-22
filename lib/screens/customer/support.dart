@@ -7,7 +7,6 @@ import '../../core/api/json.dart';
 import '../../core/auth/jwt.dart';
 import '../../core/auth/session.dart';
 import '../../core/format.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/orders/common.dart';
 import '../../features/device/contact.dart';
@@ -137,8 +136,8 @@ class _GetHelpCard extends StatelessWidget {
                 ),
               ]),
             ),
-            const SizedBox(width: 14),
-            Icon(LucideIcons.chevron_right, size: 20, color: context.pb.textTertiary),
+            const SizedBox(width: 12),
+            const RowChevron(),
           ]),
         ),
         if (!isShop) ...[

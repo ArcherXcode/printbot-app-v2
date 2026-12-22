@@ -223,18 +223,23 @@ class _AdminShopScreenState extends ConsumerState<AdminShopScreen> {
           chevron: false,
           onPressed: pan != null ? () => setState(() => _revealTax = !_revealTax) : null,
         ),
-        ListRow(title: 'Hours', value: opening != null && closing != null ? '${clip(opening)}–${clip(closing)}' : 'Not set'),
+        ListRow(
+          title: 'Hours',
+          value: opening == null || closing == null ? 'Not set' : (clip(opening) == clip(closing) ? 'All day' : '${clip(opening)}–${clip(closing)}'),
+        ),
         ListRow(title: 'Open for orders', value: asBool(shop['is_open']) == true ? 'Yes' : 'No'),
       ])),
       enter(ListSection(header: 'Contact', children: [
+        // Every contact row has its icon, so the titles line up in one column.
         ListRow(
+          icon: LucideIcons.user_round,
           title: 'Owner',
           value: ownerName,
           onPressed: ownerId != null ? () => AdminNav.openCustomer(context, ownerId) : null,
           semanticHint: ownerId != null ? "Opens the owner's account" : null,
         ),
         if (asString(owner?['status']) != null)
-          ListRow(title: 'Owner account', trailing: Builder(builder: (context) {
+          ListRow(icon: LucideIcons.user_round_check, title: 'Owner account', trailing: Builder(builder: (context) {
             final spec = accountBadge(owner!['status']);
             return Pill(label: spec.label, tone: spec.tone);
           })),

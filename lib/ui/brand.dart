@@ -127,51 +127,105 @@ class Wordmark extends StatelessWidget {
 /// How far the first card below a brand header overlaps its bottom edge (§4: 24–32).
 const brandOverlap = 28.0;
 
+/// Set by PbScreen: false when nothing is pulled up over the brand header (`brandOverlap: false`), so the header
+/// drops the room it keeps for an overlapping card.
+class BrandOverlap extends InheritedWidget {
+  const BrandOverlap({super.key, required this.overlapped, required super.child});
+  final bool overlapped;
+
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<BrandOverlap>()?.overlapped ?? true;
+
+  @override
+  bool updateShouldNotify(BrandOverlap oldWidget) => oldWidget.overlapped != overlapped;
+}
+
 /// Brand header (expoPrintbotApp components/ui/BrandHeader.tsx): the cobalt block at the top of root screens —
-/// wordmark and actions, greeting, headline, and a search pill or chips. Content below overlaps its bottom edge.
+/// wordmark and actions, greeting, headline, and a search pill or chips. Content below overlaps its bottom edge. In
+/// dark mode the band is a neutral grey a step above the canvas that fades into it over its last [_darkFade] dp, so
+/// it has no hard bottom edge behind the first card.
 class BrandHeader extends StatelessWidget {
-  const BrandHeader({super.key, required this.title, this.greeting, this.subtitle, this.leading, this.actions = const [], this.children = const [], this.overlap = true, this.topPadding});
+  const BrandHeader({
+    super.key,
+    required this.title,
+    this.greeting,
+    this.subtitle,
+    this.leading,
+    this.actions = const [],
+    this.children = const [],
+    this.overlap = true,
+    this.topPadding,
+    this.rowGap = 6,
+  });
   final String title;
   final String? greeting, subtitle;
   final Widget? leading;
   final List<Widget> actions, children;
   final bool overlap;
 
-  /// Defaults to the status bar height + 4 (the screen draws edge to edge).
+  /// Defaults to the status bar height + 12 (the screen draws edge to edge), so the wordmark row has room under the
+  /// status bar.
   final double? topPadding;
+
+  /// Between the wordmark/actions row and the greeting. The row's 48 dp tap targets already hold 4–10 dp of air, so
+  /// 6 makes the wordmark, the greeting and the headline read as one group.
+  final double rowGap;
+
+  static const _darkFade = 88.0;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
-    return Container(
-      color: p.brandSurface,
-      padding: EdgeInsets.fromLTRB(20, topPadding ?? MediaQuery.viewPaddingOf(context).top + 4, 20, overlap ? brandOverlap + 20 : 20),
+    final overlapped = overlap && BrandOverlap.of(context);
+    final body = Padding(
+      padding: EdgeInsets.fromLTRB(20, topPadding ?? MediaQuery.viewPaddingOf(context).top + 12, 20, overlapped ? brandOverlap + 20 : 20),
       // The band runs edge to edge; its content lines up with the screen's 720 dp column on tablets and foldables.
-      alignment: Alignment.topCenter,
-      child: SurfaceScope(
-        level: SurfaceLevel.brand,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: contentMaxWidth - 2 * Space.md),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (leading != null || actions.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.only(right: 0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: Row(children: [Expanded(child: Align(alignment: Alignment.centerLeft, child: leading ?? const SizedBox())), ...actions]),
-              ),
-            ),
-            const SizedBox(height: 14),
-          ],
-          if (greeting != null) ...[PbText(greeting!, variant: TextVariant.subheadStrong, tone: TextTone.onBrandSecondary, maxLines: 2), const SizedBox(height: 4)],
-          Semantics(header: true, child: PbText(title, variant: TextVariant.brandHeadline, tone: TextTone.onBrand)),
-          if (subtitle != null) ...[const SizedBox(height: 4), PbText(subtitle!, variant: TextVariant.subhead, tone: TextTone.onBrandSecondary)],
-          if (children.isNotEmpty) ...[const SizedBox(height: 14), ...spaced(children, 12)],
-        ]),
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1,
+        child: SurfaceScope(
+          level: SurfaceLevel.brand,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: contentMaxWidth - 2 * Space.md),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (leading != null || actions.isNotEmpty) ...[
+                // As tall as the 48 dp action buttons whether or not a tab has one, so the wordmark doesn't move
+                // between tabs (Orders has the bell, Earnings has none).
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(children: [Expanded(child: Align(alignment: Alignment.centerLeft, child: leading ?? const SizedBox())), ...actions]),
+                ),
+                SizedBox(height: rowGap),
+              ],
+              if (greeting != null) ...[PbText(greeting!, variant: TextVariant.subheadStrong, tone: TextTone.onBrandSecondary, maxLines: 2), const SizedBox(height: 4)],
+              Semantics(header: true, child: PbText(title, variant: TextVariant.brandHeadline, tone: TextTone.onBrand)),
+              if (subtitle != null) ...[const SizedBox(height: 4), PbText(subtitle!, variant: TextVariant.subhead, tone: TextTone.onBrandSecondary)],
+              if (children.isNotEmpty) ...[const SizedBox(height: 16), ...spaced(children, 12)],
+            ]),
+          ),
         ),
       ),
     );
+    if (!context.isDark) return ColoredBox(color: p.brandSurface, child: body);
+    return CustomPaint(painter: _FadingBandPainter(band: p.brandSurface, canvas: p.canvas, fade: overlapped ? _darkFade : _darkFade / 2), child: body);
   }
+}
+
+/// The dark header band: [band], then a fade to [canvas] over the last [fade] dp.
+class _FadingBandPainter extends CustomPainter {
+  const _FadingBandPainter({required this.band, required this.canvas, required this.fade});
+  final Color band, canvas;
+  final double fade;
+
+  @override
+  void paint(Canvas c, Size size) {
+    final start = (size.height - fade).clamp(0.0, size.height);
+    c.drawRect(Rect.fromLTWH(0, 0, size.width, start), Paint()..color = band);
+    final rect = Rect.fromLTWH(0, start, size.width, size.height - start);
+    c.drawRect(rect, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [band, canvas]).createShader(rect));
+  }
+
+  @override
+  bool shouldRepaint(_FadingBandPainter old) => old.band != band || old.canvas != canvas || old.fade != fade;
 }
 
 /// Pill on a brand surface (location chip, stat chip "3 New", filter): white text on `brandOverlay`; selected chips are
@@ -250,6 +304,7 @@ class BrandHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BrandHeader(
         topPadding: 4,
+        rowGap: 14,
         overlap: overlap,
         leading: leading ?? (icon != null ? IconTile(icon!, tone: TileTone.onBrand, size: 52, iconSize: 26) : null),
         actions: actions,

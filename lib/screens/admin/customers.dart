@@ -81,6 +81,8 @@ class _AdminCustomersScreenState extends ConsumerState<AdminCustomersScreen> {
         final customers = _query.items;
         final total = _query.total;
         return PbScreen(
+          // The filter tabs sit under the header, not across its edge.
+          brandOverlap: false,
           navBar: NavBarStyle.brand,
           title: 'Customers',
           brandHeader: hero,
@@ -88,7 +90,7 @@ class _AdminCustomersScreenState extends ConsumerState<AdminCustomersScreen> {
           gap: 12,
           onRefresh: _query.refresh,
           children: [
-            SegmentCard<String>(
+            SegmentBar<String>(
               semanticLabel: 'Account status',
               segments: const [Segment('all', 'All'), Segment('active', 'Active'), Segment('suspended', 'Suspended')],
               value: _filter,

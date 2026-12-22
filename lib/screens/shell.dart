@@ -88,55 +88,64 @@ class PbNavRail extends StatelessWidget {
     final insets = MediaQuery.viewPaddingOf(context);
     return Container(
       width: width + insets.left,
-      padding: EdgeInsets.only(left: insets.left, top: insets.top + 12, bottom: insets.bottom + 12),
       decoration: BoxDecoration(color: p.surface, border: Border(right: BorderSide(color: p.border, width: 0.6))),
       child: Column(children: [
-        ExcludeSemantics(
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
-            alignment: Alignment.center,
-            child: const RobotMark(size: 26),
-          ),
-        ),
-        const SizedBox(height: 20),
-        for (var i = 0; i < tabs.length; i++)
-          Semantics(
-            button: true,
-            selected: i == index,
-            label: '${tabs[i].title}, tab ${i + 1} of ${tabs.length}',
-            excludeSemantics: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onSelect(i),
-              child: SizedBox(
-                width: width,
-                height: 72,
-                child: TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(end: i == index ? p.accentText : p.textSecondary),
-                  duration: Motion.of(context, Motion.press),
-                  builder: (context, color, _) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    AnimatedContainer(
-                      duration: Motion.of(context, Motion.press),
-                      width: 56,
-                      height: 32,
-                      decoration: BoxDecoration(color: i == index ? p.accentSubtle : Colors.transparent, borderRadius: BorderRadius.circular(16)),
-                      child: Icon(tabs[i].icon, size: 24, color: color),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      tabs[i].title,
-                      style: TextStyle(fontFamily: 'Inter', fontWeight: i == index ? FontWeight.w600 : FontWeight.w500, fontSize: 12, height: 1.21, color: color),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-                    ),
-                  ]),
+        // Under the status bar, the header colour: the tabs' brand headers make its icons light, and the clock sits over
+        // the rail (white on white without this). ListDetailPlaceholder does the same for the detail pane.
+        Container(height: insets.top, color: p.brandSurface),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(left: insets.left, top: 12, bottom: insets.bottom + 12),
+            child: Column(children: [
+              ExcludeSemantics(
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
+                  alignment: Alignment.center,
+                  child: const RobotMark(size: 26),
                 ),
               ),
-            ),
+              const SizedBox(height: 20),
+              for (var i = 0; i < tabs.length; i++)
+                Semantics(
+                  button: true,
+                  selected: i == index,
+                  label: '${tabs[i].title}, tab ${i + 1} of ${tabs.length}',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelect(i),
+                    child: SizedBox(
+                      width: width,
+                      height: 72,
+                      child: TweenAnimationBuilder<Color?>(
+                        tween: ColorTween(end: i == index ? p.accentText : p.textSecondary),
+                        duration: Motion.of(context, Motion.press),
+                        builder: (context, color, _) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          AnimatedContainer(
+                            duration: Motion.of(context, Motion.press),
+                            width: 56,
+                            height: 32,
+                            decoration: BoxDecoration(color: i == index ? p.accentSubtle : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+                            child: Icon(tabs[i].icon, size: 24, color: color),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            tabs[i].title,
+                            style: TextStyle(fontFamily: 'Inter', fontWeight: i == index ? FontWeight.w600 : FontWeight.w500, fontSize: 12, height: 1.21, color: color),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
           ),
+        ),
       ]),
     );
   }

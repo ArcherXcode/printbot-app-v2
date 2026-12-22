@@ -78,10 +78,11 @@ Future<void> reloadProfile(WidgetRef ref) async {
 // ---------------------------------------------------------------------------------------------------------------
 
 
-/// "09:00–21:00", or "Not set".
+/// "09:00–21:00", "All day" (the same time twice), or "Not set".
 String shopHoursLabel(Json vendor) {
   final opening = asString(vendor['opening_time']), closing = asString(vendor['closing_time']);
   if (opening == null || closing == null) return 'Not set';
   String five(String value) => value.length < 5 ? value : value.substring(0, 5);
+  if (five(opening) == five(closing)) return 'All day';
   return '${five(opening)}–${five(closing)}';
 }

@@ -32,7 +32,7 @@ class ShortcutCard extends StatelessWidget {
                 ]),
               ),
               const SizedBox(width: 12),
-              Icon(LucideIcons.chevron_right, size: 18, color: context.pb.textTertiary),
+              const RowChevron(),
             ]),
           ),
         ),

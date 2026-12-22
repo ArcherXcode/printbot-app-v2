@@ -357,8 +357,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               const PbText('Pick what you need, then a shop near you.', variant: TextVariant.footnote, tone: TextTone.textSecondary),
             ]),
           ),
+          // The tiles line up with the card's title (16 dp in).
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: ServiceTileGrid(inset: false, children: [
               for (final service in homeServices)
                 Builder(builder: (context) {

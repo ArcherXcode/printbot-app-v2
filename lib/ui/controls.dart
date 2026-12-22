@@ -294,11 +294,12 @@ class ChipGroup extends StatelessWidget {
       : Wrap(spacing: 8, runSpacing: 8, children: children);
 }
 
-/// Switch tinted with the brand colour; off track `borderStrong` (expoPrintbotApp components/ui/Switch.tsx, RN's native
-/// Switch with `trackColor` and a `surface` thumb on Android). On a brand surface the on state is green and off is
-/// `brandOverlay`. Android draws the compact Material switch (a 36 × 14 track, a 20 pt thumb that overhangs its ends
-/// with a soft shadow and slides 16 pt in 150 ms, 48 pt wide); iOS keeps the large iOS-style switch. Disabled fades to
-/// 40 %, like RN.
+/// Switch tinted with the brand colour (Material 3 proportions, compact). On: a brand track with a white thumb at
+/// the end. Off: a sunken track with a tertiary-text outline and a smaller thumb of the same colour, so both states
+/// read clearly in light and dark (the outline and the on track are at least 3:1 on the card). On a brand surface the
+/// on track is green and off is `brandOverlay` with a light outline. Android paints a 40 × 24 track at the right edge
+/// of a 48 × 48 tap target, so it lines up with the chevrons and values of the rows above and below it; iOS keeps the
+/// large iOS-style switch. Disabled fades to 40 %, like RN.
 class PbSwitch extends StatelessWidget {
   const PbSwitch({super.key, required this.value, required this.onChanged, required this.semanticLabel, this.onBrand = false});
   final bool value;
@@ -315,7 +316,8 @@ class PbSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pb;
     final on = onBrand ? p.success : p.accent;
-    final off = onBrand ? p.brandOverlay : p.borderStrong;
+    final offTrack = onBrand ? p.brandOverlay : p.surfaceSunken;
+    final offOutline = onBrand ? p.onBrandSecondary : p.textTertiary;
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       return Semantics(
         label: semanticLabel,
@@ -323,9 +325,9 @@ class PbSwitch extends StatelessWidget {
           value: value,
           onChanged: onChanged == null ? null : _change,
           activeTrackColor: on,
-          activeThumbColor: p.surface,
-          inactiveTrackColor: off,
-          inactiveThumbColor: p.surface,
+          activeThumbColor: Colors.white,
+          inactiveTrackColor: onBrand ? p.brandOverlay : p.borderStrong,
+          inactiveThumbColor: Colors.white,
           trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
           thumbIcon: const WidgetStatePropertyAll(null),
           materialTapTargetSize: MaterialTapTargetSize.padded,
@@ -351,7 +353,9 @@ class PbSwitch extends StatelessWidget {
             tween: Tween(end: value ? 1 : 0),
             duration: Motion.of(context, Motion.press),
             curve: Motion.ease,
-            builder: (context, t, _) => CustomPaint(painter: _CompactSwitchPainter(t: t, on: on, off: off, thumb: p.surface, alpha: enabled ? 1 : 0.4)),
+            builder: (context, t, _) => CustomPaint(
+              painter: _SwitchPainter(t: t, on: on, offTrack: offTrack, offOutline: offOutline, onThumb: onBrand ? p.onBrand : p.onAccent, alpha: enabled ? 1 : 0.4),
+            ),
           ),
         ),
       ),
@@ -359,30 +363,41 @@ class PbSwitch extends StatelessWidget {
   }
 }
 
-/// The compact Material switch: track 34–36 × 14 (radius 7) in the middle of its box, the thumb's centre 8 pt
-/// either side of the middle.
-class _CompactSwitchPainter extends CustomPainter {
-  _CompactSwitchPainter({required this.t, required this.on, required this.off, required this.thumb, required this.alpha});
+/// The Android switch: a 40 × 24 pill flush with the right edge of its box. Off: [offTrack] with a 2 dp [offOutline]
+/// ring and a 12 dp thumb in the outline colour; on: an [on] track and an 18 dp [onThumb], 3 dp inside the end. The
+/// colours, the thumb's size and its place move together as [t] goes from 0 to 1.
+class _SwitchPainter extends CustomPainter {
+  _SwitchPainter({required this.t, required this.on, required this.offTrack, required this.offOutline, required this.onThumb, required this.alpha});
   final double t, alpha;
-  final Color on, off, thumb;
+  final Color on, offTrack, offOutline, onThumb;
+
+  static const trackWidth = 40.0, trackHeight = 24.0, outline = 2.0, offThumb = 12.0, onThumbSize = 18.0;
 
   Color _faded(Color c) => c.withValues(alpha: c.a * alpha);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final centre = size.center(Offset.zero);
-    const trackWidth = 34.0, trackHeight = 14.0, thumbRadius = 10.0, travel = 16.0;
-    final track = RRect.fromRectAndRadius(Rect.fromCenter(center: centre, width: trackWidth, height: trackHeight), const Radius.circular(7));
-    canvas.drawRRect(track, Paint()..color = _faded(Color.lerp(off, on, t)!));
-    final thumbCentre = Offset(centre.dx - travel / 2 + travel * t, centre.dy);
-    canvas.drawCircle(thumbCentre.translate(0, 1), thumbRadius, Paint()
-      ..color = _faded(const Color(0x42000000))
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5));
-    canvas.drawCircle(thumbCentre, thumbRadius, Paint()..color = _faded(thumb));
+    final track = Rect.fromLTWH(size.width - trackWidth, (size.height - trackHeight) / 2, trackWidth, trackHeight);
+    final pill = RRect.fromRectAndRadius(track, const Radius.circular(trackHeight / 2));
+    canvas.drawRRect(pill, Paint()..color = _faded(Color.lerp(offTrack, on, t)!));
+    // The outline fades out as the track fills.
+    final ring = Color.lerp(offOutline, on, t)!;
+    canvas.drawRRect(
+      pill.deflate(outline / 2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = outline
+        ..color = _faded(ring),
+    );
+    final diameter = offThumb + (onThumbSize - offThumb) * t;
+    final inset = trackHeight / 2;
+    final centre = Offset(track.left + inset + (trackWidth - 2 * inset) * t, track.center.dy);
+    canvas.drawCircle(centre, diameter / 2, Paint()..color = _faded(Color.lerp(offOutline, onThumb, t)!));
   }
 
   @override
-  bool shouldRepaint(_CompactSwitchPainter old) => old.t != t || old.on != on || old.off != off || old.thumb != thumb || old.alpha != alpha;
+  bool shouldRepaint(_SwitchPainter old) =>
+      old.t != t || old.on != on || old.offTrack != offTrack || old.offOutline != offOutline || old.onThumb != onThumb || old.alpha != alpha;
 }
 
 /// − value + stepper with long-press repeat (expoPrintbotApp components/ui/Stepper.tsx).
@@ -572,24 +587,45 @@ class SegmentedControl<T> extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: touchTarget),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
           alignment: Alignment.center,
-          child: Text.rich(
-            TextSpan(children: [
-              TextSpan(text: s.label),
-              if (s.count != null)
-                TextSpan(
-                  text: ' ${s.count}',
-                  style: PbText.styleOf(context, dense ? TextVariant.footnoteStrong : TextVariant.subheadStrong, color: active ? p.textSecondary : p.textTertiary, tabular: true),
-                ),
-            ]),
-            style: PbText.styleOf(context, base, color: active ? p.text : p.textSecondary),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+          // Large text: a label that doesn't fit shrinks to the segment's width (iOS's adjustsFontSizeToFitWidth)
+          // instead of being cut short ("Accept…") or broken inside a word.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: s.label),
+                if (s.count != null)
+                  TextSpan(
+                    text: ' ${s.count}',
+                    style: PbText.styleOf(context, dense ? TextVariant.footnoteStrong : TextVariant.subheadStrong, color: active ? p.textSecondary : p.textTertiary, tabular: true),
+                  ),
+              ]),
+              style: PbText.styleOf(context, base, color: active ? p.text : p.textSecondary),
+              maxLines: 1,
+              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A list screen's tabs (All · In progress · Past, New · Accepted · Printing · Ready): the segmented control on the
+/// canvas in the 16 dp gutter, with no card around it. Put it first under a brand header with
+/// `PbScreen(brandOverlap: false)`, so it sits below the header instead of across its bottom edge.
+class SegmentBar<T> extends StatelessWidget {
+  const SegmentBar({super.key, required this.segments, required this.value, required this.onChanged, this.semanticLabel});
+  final List<Segment<T>> segments;
+  final T value;
+  final ValueChanged<T> onChanged;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: gutter,
+        child: SegmentedControl<T>(segments: segments, value: value, onChanged: onChanged, semanticLabel: semanticLabel),
+      );
 }
 
 /// Filled input (expoPrintbotApp components/ui/TextField.tsx): label above, 44 pt, radius 10, `surfaceSunken` fill with

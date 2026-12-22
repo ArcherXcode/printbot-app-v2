@@ -148,6 +148,8 @@ class _AdminAuditScreenState extends ConsumerState<AdminAuditScreen> {
       builder: (context, _) {
         final entries = _entries;
         return PbScreen(
+          // The filter tabs sit under the header, not across its edge.
+          brandOverlap: false,
           navBar: NavBarStyle.brand,
           title: 'Audit log',
           brandHeader: hero,
@@ -155,7 +157,7 @@ class _AdminAuditScreenState extends ConsumerState<AdminAuditScreen> {
           gap: 12,
           onRefresh: _query.refresh,
           children: [
-            SegmentCard<String>(
+            SegmentBar<String>(
               semanticLabel: 'Target',
               segments: const [Segment('all', 'All'), Segment('vendor', 'Shops'), Segment('user', 'Customers'), Segment('money', 'Money')],
               value: _filter,

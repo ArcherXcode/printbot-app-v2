@@ -8,13 +8,13 @@ import '../../core/api/api_error.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
 import '../../core/format.dart' show joinAddress, toFiniteNumber;
-import '../checkout/rules.dart' show formatShopTime, formatTurnaround, toBool;
+import '../checkout/rules.dart' show formatShopTime, formatTurnaround, isAllDayHours, toBool;
 import 'location.dart';
 import 'places.dart';
 
 // Shared with checkout (expoPrintbotApp lib/checkout/vendorFormat.ts) and core formats.
 export '../../core/format.dart' show joinAddress, toFiniteNumber;
-export '../checkout/rules.dart' show formatShopTime, formatTurnaround, toBool;
+export '../checkout/rules.dart' show formatShopHours, formatShopTime, formatTurnaround, isAllDayHours, toBool;
 export '../device/contact.dart' show callPhone, openDirections;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -136,7 +136,9 @@ ShopRowData toShopRow(Json item, [Coords? origin]) {
     address: address.isEmpty ? 'Address not shared' : address,
     openLabel: open.label,
     isOpen: open.tone == OpenTone.open,
-    opensAt: open.tone == OpenTone.open ? null : (opening != null ? 'Opens $opening' : 'Closed'),
+    opensAt: open.tone == OpenTone.open
+        ? null
+        : (opening != null && !isAllDayHours(asString(item['opening_time']), asString(item['closing_time'])) ? 'Opens $opening' : 'Closed'),
     rating: toFiniteNumber(item['rating']),
     ratingCount: toFiniteNumber(item['rating_count'])?.round() ?? 0,
     distance: formatDistance(distanceKm),

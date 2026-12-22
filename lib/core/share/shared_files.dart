@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -127,13 +128,21 @@ class SharedFilesController extends Notifier<SharedFilesState> {
 
 final sharedFilesProvider = NotifierProvider<SharedFilesController, SharedFilesState>(SharedFilesController.new);
 
+/// Android's MainActivity counts shared files the app isn't allowed to read and leaves them out of the share, then
+/// calls `unreadable`; the app takes the count with `takeUnreadable` (also once at start, for a cold-start share).
+@visibleForTesting
+const unreadableSharesChannel = MethodChannel('cloud.printbot.app/share');
+
 /// Takes what another app shared to PrintBot (an Android share intent), keeps the printable files and opens
 /// "Print shared files" (/share) once a customer is signed in (expoPrintbotApp components/share/ShareIntentBridge.tsx).
 /// Signed out, the files wait for sign-in; shops and admins are told sharing is for customer accounts.
 class ShareIntentBridge extends ConsumerStatefulWidget {
-  const ShareIntentBridge({super.key, required this.router, required this.child});
+  const ShareIntentBridge({super.key, required this.router, required this.child, this.listen});
   final GoRouter router;
   final Widget child;
+
+  /// Whether to take shares: on Android and iOS unless a test says otherwise.
+  final bool? listen;
 
   @override
   ConsumerState<ShareIntentBridge> createState() => _ShareIntentBridgeState();
@@ -146,21 +155,43 @@ class _ShareIntentBridgeState extends ConsumerState<ShareIntentBridge> {
   @override
   void initState() {
     super.initState();
-    if (!Platform.isAndroid && !Platform.isIOS) return;
+    if (!(widget.listen ?? (Platform.isAndroid || Platform.isIOS))) return;
     _subscription = ReceiveSharingIntent.instance.getMediaStream().listen(_receive, onError: (_) => _failed());
     ReceiveSharingIntent.instance.getInitialMedia().then((media) {
       _receive(media);
       ReceiveSharingIntent.instance.reset();
     }, onError: (_) => _failed());
+    unreadableSharesChannel.setMethodCallHandler((call) async {
+      if (call.method == 'unreadable') await _takeUnreadable();
+    });
+    _takeUnreadable();
   }
 
   @override
   void dispose() {
     _subscription?.cancel();
+    unreadableSharesChannel.setMethodCallHandler(null);
     super.dispose();
   }
 
-  void _failed() => Toasts.error("Couldn't open what you shared", description: 'Please try sharing it again.');
+  void _failed() => Toasts.error("Couldn't open what you shared", description: 'Try sharing it again, or add it from inside PrintBot.');
+
+  /// Files the app wasn't allowed to read (Android's MainActivity keeps them from the share plugin, which would crash).
+  Future<void> _takeUnreadable() async {
+    final int files;
+    try {
+      files = await unreadableSharesChannel.invokeMethod<int>('takeUnreadable') ?? 0;
+    } on MissingPluginException {
+      return; // iOS: its share extension hands over copies the app can read.
+    } on PlatformException {
+      return;
+    }
+    if (files <= 0 || !mounted) return;
+    Toasts.error(
+      files == 1 ? "Couldn't open that file" : "Couldn't open $files files",
+      description: files == 1 ? 'Try sharing it again, or add it from inside PrintBot.' : 'Try sharing them again, or add them from inside PrintBot.',
+    );
+  }
 
   void _receive(List<SharedMediaFile> media) {
     if (media.isEmpty) return;

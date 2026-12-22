@@ -131,12 +131,14 @@ class _AdminCouponsScreenState extends ConsumerState<AdminCouponsScreen> {
         final coupons = _query.items;
         final totals = _totals;
         return PbScreen(
+          // The filter tabs sit under the header, not across its edge.
+          brandOverlap: false,
           navBar: NavBarStyle.brand,
           title: 'Coupons',
           brandHeader: hero,
           onRefresh: _query.refresh,
           children: [
-            SegmentCard<String>(
+            SegmentBar<String>(
               semanticLabel: 'Whose coupons',
               segments: const [Segment('platform', 'PrintBot'), Segment('shop', 'Shops')],
               value: _owner,

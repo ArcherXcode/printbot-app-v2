@@ -280,6 +280,8 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
                   order: order,
                   now: _now,
                   highlighted: _highlighted.contains('${order['id']}'),
+                  // With the ticket open beside the board, its row stays marked.
+                  selected: _open == '${order['id']}' && ListDetail.showsBoth(context),
                   pending: _actions.pendingFor('${order['id']}'),
                   onOpen: () => _openOrder('${order['id']}'),
                   onAction: () => _act(order, byColumn['READY']!),
@@ -296,20 +298,16 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
       list: PbScreen(
       navBar: NavBarStyle.none,
       brandHeader: header,
+      // The stage tabs sit under the header, not across its edge.
+      brandOverlap: false,
       gap: 16,
       onRefresh: _refresh,
       children: [
-        PbCard(
-          padded: false,
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: SegmentedControl<String>(
-              semanticLabel: 'Order stage',
-              segments: [for (final column in boardColumns) Segment(column.$1, column.$2, count: byColumn[column.$1]!.length)],
-              value: _column,
-              onChanged: (next) => setState(() => _column = next),
-            ),
-          ),
+        SegmentBar<String>(
+          semanticLabel: 'Order stage',
+          segments: [for (final column in boardColumns) Segment(column.$1, column.$2, count: byColumn[column.$1]!.length)],
+          value: _column,
+          onChanged: (next) => setState(() => _column = next),
         ),
         if (status == 'pending')
           const PbBanner(inset: true, tone: BannerTone.warning, title: 'Waiting for approval', text: "We're checking your shop details. Orders start once the shop is approved."),
@@ -383,10 +381,10 @@ class _OpenRow extends StatelessWidget {
 /// One order on the board: the customer, ref, what to print and the total, the status and the time left (amber under
 /// 6 h, red under 1 h), and its one action.
 class BoardRow extends StatelessWidget {
-  const BoardRow({super.key, required this.order, required this.now, required this.highlighted, required this.pending, required this.onOpen, required this.onAction});
+  const BoardRow({super.key, required this.order, required this.now, required this.highlighted, required this.pending, required this.onOpen, required this.onAction, this.selected = false});
   final Json order;
   final DateTime now;
-  final bool highlighted, pending;
+  final bool highlighted, pending, selected;
   final VoidCallback onOpen, onAction;
 
   @override
@@ -406,6 +404,7 @@ class BoardRow extends StatelessWidget {
       time: time.text,
       timeTone: switch (time.tone) { DeadlineTone.danger => TextTone.dangerText, DeadlineTone.warning => TextTone.warningText, DeadlineTone.neutral => TextTone.textTertiary },
       highlighted: highlighted,
+      selected: selected,
       onPressed: onOpen,
       semanticLabel: 'Order $ref from $customer, $what, ${time.text}',
       semanticHint: 'Opens the print ticket',

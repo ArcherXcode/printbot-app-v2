@@ -4,15 +4,25 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.DocumentsContract
+import android.os.Parcelable
 import android.provider.OpenableColumns
+import android.util.Log
+import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileNotFoundException
 
 // A FragmentActivity: local_auth's biometric prompt needs one.
 class MainActivity : FlutterFragmentActivity() {
+    /** Shared files the app wasn't allowed to read, until Flutter takes the count (lib/core/share/shared_files.dart). */
+    private var unreadableFiles = 0
+    private var shareChannel: MethodChannel? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        prepareShare(intent)
+        // An activity Android re-creates gets the same share again: it is made safe again, but not reported twice.
+        prepareShare(intent, report = savedInstanceState == null)
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Android 12+ would fade its launch screen out over Flutter's first frame. That frame is the same picture
@@ -22,52 +32,129 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        prepareShare(intent)
-        super.onNewIntent(intent)
-    }
-
-    /**
-     * Files shared to PrintBot (SEND / SEND_MULTIPLE), before Flutter and receive_sharing_intent see them:
-     * - the shared file's address is not a link to a screen: Flutter would open it as a route (React Native only reads
-     *   the address of VIEW intents), so it is dropped; the files stay in EXTRA_STREAM;
-     * - a file from the Files app (a document URI) is copied into the app's cache first: the plugin turns those into
-     *   paths in shared storage (/storage/emulated/0/...) that the app isn't allowed to read, so the upload failed.
-     */
-    private fun prepareShare(intent: Intent?) {
-        if (intent == null || (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE)) return
-        if (intent.data != null) intent.setDataAndType(null, intent.type)
-        clearOldCopies()
-        try {
-            if (intent.action == Intent.ACTION_SEND) {
-                val uri = streamOf(intent) ?: return
-                intent.putExtra(Intent.EXTRA_STREAM, readable(uri))
-            } else {
-                val uris = streamsOf(intent) ?: return
-                intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris.map { readable(it) }))
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHARE_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "takeUnreadable") {
+                    result.success(unreadableFiles)
+                    unreadableFiles = 0
+                } else {
+                    result.notImplemented()
+                }
             }
-        } catch (_: Exception) {
-            // Leave the share as it came: the app says it couldn't open it.
         }
     }
 
-    @Suppress("DEPRECATION")
-    private fun streamOf(intent: Intent): Uri? =
-        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableExtra(Intent.EXTRA_STREAM)
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        shareChannel?.setMethodCallHandler(null)
+        shareChannel = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        val sharedFiles = prepareShare(intent, report = true)
+        try {
+            super.onNewIntent(intent)
+        } catch (error: RuntimeException) {
+            // receive_sharing_intent reads the share on this thread and lets any error through, which would close the
+            // app. prepareShare leaves it nothing that should fail; if it still does, the share is lost, not the app.
+            if (sharedFiles == 0) throw error
+            Log.w(TAG, "Couldn't take a share", error)
+            reportUnreadable(sharedFiles)
+        }
+    }
+
+    /**
+     * Files shared to PrintBot (SEND / SEND_MULTIPLE), before Flutter and receive_sharing_intent see them. Returns how
+     * many files the share holds (0: not a share of files).
+     * - the shared file's address is not a link to a screen: Flutter would open it as a route (React Native only reads
+     *   the address of VIEW intents), so it is dropped; the files stay in EXTRA_STREAM;
+     * - every shared file is copied into the app's cache, and the plugin gets the copy: it turns a document URI from the
+     *   Files app into a path in shared storage that the app isn't allowed to read (the upload failed), and it reads any
+     *   other content URI on the main thread with nothing to catch an error, so a file the app wasn't allowed to read
+     *   (a SecurityException) closed the app;
+     * - a file the app can't read is left out and counted for Flutter, which says so; when none is left, the plugin
+     *   doesn't see the share at all.
+     */
+    private fun prepareShare(intent: Intent?, report: Boolean): Int {
+        if (intent == null || (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE)) return 0
+        if (intent.data != null) intent.setDataAndType(null, intent.type)
+        clearOldCopies()
+        val shared = try {
+            streamsOf(intent)
+        } catch (error: RuntimeException) {
+            // Extras that can't be read (a bad parcel, not a URI): nothing in it can be opened.
+            Log.w(TAG, "Couldn't read a share", error)
+            hideFromPlugin(intent)
+            if (report) reportUnreadable(1)
+            return 1
+        }
+        if (shared.isEmpty()) return 0 // Text or a link: no file to read.
+        val copies = shared.mapNotNull { readable(it) }
+        if (report && copies.size < shared.size) reportUnreadable(shared.size - copies.size)
+        when {
+            copies.isEmpty() -> hideFromPlugin(intent)
+            intent.action == Intent.ACTION_SEND -> intent.putExtra(Intent.EXTRA_STREAM, copies.first())
+            else -> intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(copies))
+        }
+        return shared.size
+    }
+
+    /** The plugin takes SEND intents that have a type; without one it leaves the share alone. */
+    private fun hideFromPlugin(intent: Intent) {
+        intent.removeExtra(Intent.EXTRA_STREAM)
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        intent.setDataAndType(null, null)
+    }
+
+    private fun reportUnreadable(files: Int) {
+        unreadableFiles += files
+        // Flutter takes the count now if it's running; at a cold start it asks once it is (ShareIntentBridge).
+        shareChannel?.invokeMethod("unreadable", null)
+    }
 
     @Suppress("DEPRECATION")
-    private fun streamsOf(intent: Intent): List<Uri>? =
-        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+    private fun streamsOf(intent: Intent): List<Uri> = when {
+        intent.action == Intent.ACTION_SEND && Build.VERSION.SDK_INT >= 33 ->
+            listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
+        intent.action == Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Parcelable>(Intent.EXTRA_STREAM) as? Uri)
+        Build.VERSION.SDK_INT >= 33 -> intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+        else -> intent.getParcelableArrayListExtra<Parcelable>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<Uri>()
+    }
 
-    /** A document URI copied to cache/shared/<time>/<its name>; any other URI as it is. */
-    private fun readable(uri: Uri): Uri {
-        if (uri.scheme != "content" || !DocumentsContract.isDocumentUri(this, uri)) return uri
-        val name = displayName(uri)?.replace('/', '_')?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: "Shared file"
+    /** A content URI copied to cache/shared/<time>/<its name>; a file the app can read as it is; null if it can't be read. */
+    private fun readable(uri: Uri): Uri? = try {
+        when (uri.scheme?.lowercase()) {
+            "content" -> copyToCache(uri)
+            "file", null -> uri.takeIf { uri.path?.let { File(it).canRead() } == true }
+            else -> null
+        }
+    } catch (error: Exception) {
+        // A SecurityException (another app's private file, or a share whose permission has run out), a file that's gone.
+        Log.w(TAG, "Couldn't read a shared file", error)
+        null
+    }
+
+    private fun copyToCache(uri: Uri): Uri {
+        val name = runCatching { displayName(uri) }.getOrNull()?.replace('/', '_')?.takeIf { it.isNotBlank() && it != "." && it != ".." }
+            ?: fallbackName(uri)
         val folder = File(cacheDir, "shared/${System.nanoTime()}").apply { mkdirs() }
-        val target = File(folder, name)
-        val input = contentResolver.openInputStream(uri) ?: return uri
-        input.use { source -> target.outputStream().use { source.copyTo(it) } }
-        return Uri.fromFile(target)
+        try {
+            val target = File(folder, name)
+            val input = contentResolver.openInputStream(uri) ?: throw FileNotFoundException("No stream for a shared file")
+            input.use { source -> target.outputStream().use { source.copyTo(it) } }
+            return Uri.fromFile(target)
+        } catch (error: Exception) {
+            folder.deleteRecursively()
+            throw error
+        }
+    }
+
+    /** "Shared file" with the extension of its type, so Flutter can still tell a PDF or a photo by its name. */
+    private fun fallbackName(uri: Uri): String {
+        val extension = runCatching { MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri)) }.getOrNull()
+        return if (extension.isNullOrBlank()) "Shared file" else "Shared file.$extension"
     }
 
     /** Copies from earlier shares, once they're a day old (the upload is long done by then). */
@@ -80,4 +167,9 @@ class MainActivity : FlutterFragmentActivity() {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
+
+    private companion object {
+        const val TAG = "PrintBotShare"
+        const val SHARE_CHANNEL = "cloud.printbot.app/share"
+    }
 }

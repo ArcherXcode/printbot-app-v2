@@ -115,6 +115,8 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen> with AdminL
         final shops = _query.items;
         final total = _query.total;
         return PbScreen(
+          // The filter tabs sit under the header, not across its edge.
+          brandOverlap: false,
           navBar: NavBarStyle.none,
           title: 'Shops',
           brandHeader: header,
@@ -122,7 +124,7 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen> with AdminL
           gap: 12,
           onRefresh: _query.refresh,
           children: [
-            SegmentCard<String>(semanticLabel: 'Shop status', segments: _filters, value: _filter, onChanged: (next) => setState(() {
+            SegmentBar<String>(semanticLabel: 'Shop status', segments: _filters, value: _filter, onChanged: (next) => setState(() {
                   _filter = next;
                   _reload();
                 })),

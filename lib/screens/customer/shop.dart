@@ -160,7 +160,6 @@ class _ShopBody extends ConsumerWidget {
     final isOpen = open.tone == OpenTone.open;
     WidgetsBinding.instance.addPostFrameCallback((_) => onPoll(!isOpen));
     final opening = formatShopTime(asString(v['opening_time']));
-    final closing = formatShopTime(asString(v['closing_time']));
     final rating = toFiniteNumber(v['rating']);
     final ratingCount = toFiniteNumber(v['rating_count'])?.round() ?? 0;
     final distance = formatDistance(v['distance_km'], v['distance_meters']);
@@ -172,9 +171,10 @@ class _ShopBody extends ConsumerWidget {
     final missing = missingType != null ? serviceInfo(missingType).label : null;
 
     final address = joinAddress([v['address_line_1'], v['address_line_2'], v['city']]);
-    final hours = opening != null && closing != null ? '${opening.toLowerCase()} – ${closing.toLowerCase()}' : null;
+    final hours = formatShopHours(asString(v['opening_time']), asString(v['closing_time']));
     final statusPill = isOpen ? 'Open' : (opening != null ? 'Closed' : open.label);
-    final hoursLine = isOpen ? hours : (opening != null ? 'Opens ${opening.toLowerCase()}' : null);
+    // Closed all the same with all-day hours: the shop paused orders, so there's no opening time to give.
+    final hoursLine = isOpen ? hours : (opening != null && hours != 'All day' ? 'Opens ${opening.toLowerCase()}' : null);
     final rated = ratingCount > 0 && rating != null;
     final ready = eta != null && isOpen ? '~$eta' : null;
 

@@ -1,15 +1,20 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:printbot/core/auth/biometrics.dart';
+import 'package:printbot/core/auth/jwt.dart';
 import 'package:printbot/core/auth/session.dart';
 import 'package:printbot/core/preferences.dart';
 import 'package:printbot/core/share/shared_files.dart';
+import 'package:printbot/core/theme/app_theme.dart';
+import 'package:printbot/ui/feedback.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -55,6 +60,56 @@ class FakeApi implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+/// A session that stays as given (no restore from storage).
+class _FixedSession extends SessionController {
+  _FixedSession(this.fixed);
+  final SessionState fixed;
+
+  @override
+  SessionState build() => fixed;
+}
+
+/// Android's side of a share, faked on the channels the app really uses: MainActivity's count of files the app wasn't
+/// allowed to read (cloud.printbot.app/share) and receive_sharing_intent's initial share.
+class _AndroidShare {
+  _AndroidShare(this.tester, {this.unreadable = 0, this.initialMedia, this.initialError});
+  final WidgetTester tester;
+  int unreadable;
+  final String? initialMedia;
+  final PlatformException? initialError;
+
+  static const _plugin = MethodChannel('receive_sharing_intent/messages');
+  static const _pluginEvents = EventChannel('receive_sharing_intent/events-media');
+
+  TestDefaultBinaryMessenger get _messenger => tester.binding.defaultBinaryMessenger;
+
+  void install() {
+    _messenger.setMockMethodCallHandler(unreadableSharesChannel, (call) async {
+      if (call.method != 'takeUnreadable') return null;
+      final files = unreadable;
+      unreadable = 0;
+      return files;
+    });
+    _messenger.setMockMethodCallHandler(_plugin, (call) async {
+      if (call.method == 'getInitialMedia' && initialError != null) throw initialError!;
+      return call.method == 'getInitialMedia' ? initialMedia : null;
+    });
+    _messenger.setMockStreamHandler(_pluginEvents, MockStreamHandler.inline(onListen: (_, _) {}));
+    addTearDown(() {
+      _messenger.setMockMethodCallHandler(unreadableSharesChannel, null);
+      _messenger.setMockMethodCallHandler(_plugin, null);
+      _messenger.setMockStreamHandler(_pluginEvents, null);
+    });
+  }
+
+  /// MainActivity.onNewIntent with the app running: it counted [files] more and tells Flutter.
+  Future<void> shareWhileRunning(int files) async {
+    unreadable += files;
+    await _messenger.handlePlatformMessage(
+        unreadableSharesChannel.name, unreadableSharesChannel.codec.encodeMethodCall(const MethodCall('unreadable')), (_) {});
+  }
 }
 
 void main() {
@@ -103,6 +158,76 @@ void main() {
       final result = classifySharedFiles([for (var i = 1; i <= 12; i++) (path: '/c/p$i.png', mimeType: 'image/png')]);
       expect(result.files.length, 10);
       expect(result.skipped, ['p11.png: 10 files at a time', 'p12.png: 10 files at a time']);
+    });
+  });
+
+  group('a shared file the app may not read (Android SecurityException) does not crash it', () {
+    late ProviderContainer container;
+
+    Future<void> pumpBridge(WidgetTester tester, {SessionState session = const SessionState.signedOut()}) async {
+      Toasts.queue.value = const [];
+      final router = GoRouter(routes: [
+        GoRoute(path: '/', builder: (_, _) => const Text('Home')),
+        GoRoute(path: '/share', builder: (_, _) => const Text('Print shared files')),
+      ]);
+      addTearDown(router.dispose);
+      container = ProviderContainer(overrides: [sessionProvider.overrideWith(() => _FixedSession(session))]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: buildTheme(Brightness.light),
+          routerConfig: router,
+          builder: (context, child) => ShareIntentBridge(router: router, listen: true, child: ToastHost(child: child!)),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    List<(String, String?)> toasts() => [for (final t in Toasts.queue.value) (t.title, t.description)];
+
+    testWidgets('shared at start: a friendly error, nothing waiting to print', (tester) async {
+      _AndroidShare(tester, unreadable: 1).install();
+      await pumpBridge(tester);
+      expect(toasts(), [("Couldn't open that file", 'Try sharing it again, or add it from inside PrintBot.')]);
+      expect(find.text("Couldn't open that file"), findsOne);
+      expect(container.read(sharedFilesProvider).pending, isFalse);
+      // Taken once: the count isn't shown again.
+      await tester.pump(const Duration(seconds: 6));
+      expect(toasts(), isEmpty);
+    });
+
+    testWidgets('shared while the app is open: the same error, the app keeps running', (tester) async {
+      final android = _AndroidShare(tester)..install();
+      await pumpBridge(tester);
+      expect(toasts(), isEmpty);
+      await android.shareWhileRunning(2);
+      await tester.pump();
+      expect(toasts(), [("Couldn't open 2 files", 'Try sharing them again, or add them from inside PrintBot.')]);
+      expect(find.text('Home'), findsOne);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('the readable files of the share still open; the error names the one left out', (tester) async {
+      _AndroidShare(tester,
+              unreadable: 1,
+              initialMedia: '[{"path":"/data/cache/shared/1/lease.pdf","type":"file","mimeType":"application/pdf"}]')
+          .install();
+      await pumpBridge(tester, session: const SessionState(status: SessionStatus.signedIn, accessToken: 't', role: Role.user));
+      await tester.pump();
+      expect(container.read(sharedFilesProvider).files.map((f) => f.name), ['lease.pdf']);
+      expect(find.text('Print shared files'), findsOne);
+      expect(toasts(), [("Couldn't open that file", 'Try sharing it again, or add it from inside PrintBot.')]);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('the share plugin itself failing: a friendly error too', (tester) async {
+      _AndroidShare(tester, initialError: PlatformException(code: 'SecurityException', message: 'Permission Denial')).install();
+      await pumpBridge(tester);
+      expect(toasts(), [("Couldn't open what you shared", 'Try sharing it again, or add it from inside PrintBot.')]);
+      expect(container.read(sharedFilesProvider).pending, isFalse);
+      await tester.pump(const Duration(seconds: 6));
     });
   });
 

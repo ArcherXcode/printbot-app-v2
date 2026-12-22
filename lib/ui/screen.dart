@@ -100,11 +100,12 @@ class _PbScreenState extends State<PbScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (hasBrand) KeyedSubtree(key: _heroKey, child: widget.brandHeader!),
+          if (hasBrand) KeyedSubtree(key: _heroKey, child: BrandOverlap(overlapped: overlap, child: widget.brandHeader!)),
           // The first card overlaps the brand header's bottom edge (layout keeps the space; the bottom padding gives it back).
+          // Without the overlap (tabs, a section title first) the content starts 16 dp under the header.
           Transform.translate(
             offset: Offset(0, overlap ? -brandOverlap : 0),
-            child: Padding(padding: EdgeInsets.only(top: hasBrand ? 0 : widget.topPadding), child: content),
+            child: Padding(padding: EdgeInsets.only(top: hasBrand ? (overlap ? 0 : Space.md) : widget.topPadding), child: content),
           ),
           SizedBox(height: overlap ? (bottomPad - brandOverlap).clamp(0, 99) : bottomPad),
         ]),

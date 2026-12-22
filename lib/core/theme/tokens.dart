@@ -91,46 +91,47 @@ class Palette {
     skeleton: Color(0xFFEEF1F6),
   );
 
-  /// Dark (website/web app v5): a neutral near-black, not blue-tinted, with hairline borders. Brand headers are a
-  /// neutral band one step above the surface instead of deep blue; cobalt stays for actions, a light tint for text.
-  /// Every text colour is at least 5.5:1 on every dark background (test/accessibility_test.dart checks the screens).
+  /// Dark: a calm Material-style dark grey (canvas #121620, cards one step up, raised fills and inputs one more), not
+  /// near-black, with hairline borders. Brand headers are a neutral band a step above the canvas that fades into it;
+  /// cobalt stays for actions, a light tint for text. Every text colour is at least 5:1 on every dark background, the
+  /// tertiary text included (the store checks in test/{discovery,orders,vendor}_test.dart run both themes).
   static const dark = Palette(
-    canvas: Color(0xFF080B13),
-    surface: Color(0xFF10151F),
-    surfaceSunken: Color(0xFF161C2B),
-    fill: Color(0xFF161C2B),
-    border: Color(0xFF212838),
-    borderStrong: Color(0xFF323B4F),
+    canvas: Color(0xFF121620),
+    surface: Color(0xFF1A1F2A),
+    surfaceSunken: Color(0xFF232937),
+    fill: Color(0xFF232937),
+    border: Color(0xFF2A3140),
+    borderStrong: Color(0xFF3A4254),
     text: Color(0xFFEDF0F5),
     textSecondary: Color(0xFFA8B1C2),
-    textTertiary: Color(0xFF8A93A6),
+    textTertiary: Color(0xFF959EB1),
     accent: Color(0xFF3F67DB),
     accentHover: Color(0xFF4A70E0),
     accentPressed: Color(0xFF3459C9),
-    accentSubtle: Color(0xFF172036),
+    accentSubtle: Color(0xFF202B46),
     accentText: Color(0xFFA9BFFA),
     link: Color(0xFFA9BFFA),
-    brandSurface: Color(0xFF131A28),
+    brandSurface: Color(0xFF1D2330),
     onBrand: Color(0xFFFFFFFF),
     onBrandSecondary: Color(0xFFA8B1C2),
     brandOverlay: Color(0x1FFFFFFF),
     success: Color(0xFF16A34A),
     successPressed: Color(0xFF166534),
-    successSubtle: Color(0xFF10281A),
+    successSubtle: Color(0xFF19312E),
     successText: Color(0xFF6FD69A),
     warning: Color(0xFFD97706),
-    warningSubtle: Color(0xFF2E2210),
+    warningSubtle: Color(0xFF352B25),
     warningText: Color(0xFFF2C36B),
     danger: Color(0xFFDC2626),
     dangerPressed: Color(0xFF991B1B),
-    dangerSubtle: Color(0xFF2F1515),
+    dangerSubtle: Color(0xFF352029),
     dangerText: Color(0xFFF59A92),
-    neutralSubtle: Color(0xFF161C2B),
+    neutralSubtle: Color(0xFF232937),
     neutralText: Color(0xFFA8B1C2),
     onAccent: Color(0xFFFFFFFF),
     overlay: Color(0x99000000),
     shadow: Color(0xFF000000),
-    skeleton: Color(0xFF161C2B),
+    skeleton: Color(0xFF232937),
   );
 }
 
@@ -151,15 +152,15 @@ const Map<Brightness, Map<ServiceKey, ServiceColors>> servicePalettes = {
     ServiceKey.stationery: ServiceColors(Color(0xFFF1E9FB), Color(0xFF4C1D95)),
     ServiceKey.legal: ServiceColors(Color(0xFFFCE8F0), Color(0xFF801842)),
   },
-  // Dark: each glyph colour at 12% over the surface, so the tiles stay quiet (no saturated blocks) and the glyph
-  // keeps at least 7.9:1.
+  // Dark: each glyph colour at 14% over the surface: icon tiles stay quiet (no saturated blocks) and the glyph keeps
+  // at least 6.6:1.
   Brightness.dark: {
-    ServiceKey.documents: ServiceColors(Color(0xFF232A3A), Color(0xFFAFC4FF)),
-    ServiceKey.photos: ServiceColors(Color(0xFF2B2A2A), Color(0xFFF5C77E)),
-    ServiceKey.binding: ServiceColors(Color(0xFF1F2D30), Color(0xFF8FDBAE)),
-    ServiceKey.largeFormat: ServiceColors(Color(0xFF1E2D35), Color(0xFF86DCD6)),
-    ServiceKey.stationery: ServiceColors(Color(0xFF272839), Color(0xFFCDB4F5)),
-    ServiceKey.legal: ServiceColors(Color(0xFF2C2734), Color(0xFFF6ACCA)),
+    ServiceKey.documents: ServiceColors(Color(0xFF2F3648), Color(0xFFAFC4FF)),
+    ServiceKey.photos: ServiceColors(Color(0xFF393736), Color(0xFFF5C77E)),
+    ServiceKey.binding: ServiceColors(Color(0xFF2A393C), Color(0xFF8FDBAE)),
+    ServiceKey.largeFormat: ServiceColors(Color(0xFF293942), Color(0xFF86DCD6)),
+    ServiceKey.stationery: ServiceColors(Color(0xFF333446), Color(0xFFCDB4F5)),
+    ServiceKey.legal: ServiceColors(Color(0xFF393340), Color(0xFFF6ACCA)),
   },
 };
 

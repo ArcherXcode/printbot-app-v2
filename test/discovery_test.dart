@@ -101,6 +101,9 @@ void main() {
       expect(formatShopTime('09:00:00'), '9:00 AM');
       expect(formatShopTime('22:30:00'), '10:30 PM');
       expect(formatShopTime('00:15'), '12:15 AM');
+      expect(formatShopHours('09:00:00', '22:30:00'), '9:00 am – 10:30 pm');
+      expect(formatShopHours('00:00:00', '00:00'), 'All day', reason: 'the same time twice is open all day, as the server reads it');
+      expect(formatShopHours('09:00:00', null), isNull);
       expect(vendorOpenState(null, null).tone, OpenTone.open);
       expect(vendorOpenState('1', '0').label, 'Closed now');
       expect(vendorOpenState(0, null).label, 'Closed');
@@ -115,6 +118,8 @@ void main() {
       expect(row.address, '12 MG Road, Bengaluru');
       expect(row.isOpen, isFalse);
       expect(row.opensAt, 'Opens 9:00 AM');
+      final paused = toShopRow({..._vendor('c', open: false), 'opening_time': '00:00:00', 'closing_time': '00:00:00'});
+      expect(paused.opensAt, 'Closed', reason: 'open all day but paused: there is no opening time to give');
       expect(row.distance, '1.6 km', reason: 'from the exact position, not the server’s rounded one');
       expect(row.offer, '10% off');
       expect(row.rating, 4.5);

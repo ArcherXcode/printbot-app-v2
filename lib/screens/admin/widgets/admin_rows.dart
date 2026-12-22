@@ -108,21 +108,6 @@ class SectionTitle extends StatelessWidget {
       );
 }
 
-/// The segmented control on its card overlapping a brand header (RN `<Card padded={false} style={{ padding: 6 }}>`).
-class SegmentCard<T> extends StatelessWidget {
-  const SegmentCard({super.key, required this.segments, required this.value, required this.onChanged, this.semanticLabel});
-  final List<Segment<T>> segments;
-  final T value;
-  final ValueChanged<T> onChanged;
-  final String? semanticLabel;
-
-  @override
-  Widget build(BuildContext context) => PbCard(
-        padded: false,
-        child: Padding(padding: const EdgeInsets.all(6), child: SegmentedControl<T>(segments: segments, value: value, onChanged: onChanged, semanticLabel: semanticLabel)),
-      );
-}
-
 /// "12 shops" under the filter, cross-fading when the count changes.
 class ListCount extends StatelessWidget {
   const ListCount(this.text, {super.key});

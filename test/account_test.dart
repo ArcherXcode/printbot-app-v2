@@ -124,6 +124,7 @@ void main() {
       expect(formatShopTime('later'), 'later');
       expect(shopHoursLabel({'opening_time': '09:00:00', 'closing_time': '21:30:00'}), '09:00–21:30');
       expect(shopHoursLabel({'opening_time': '09:00:00'}), 'Not set');
+      expect(shopHoursLabel({'opening_time': '00:00:00', 'closing_time': '00:00'}), 'All day');
     });
 
     test('24-hour times for the hours sheet', () {

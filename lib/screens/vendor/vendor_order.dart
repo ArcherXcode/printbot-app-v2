@@ -486,6 +486,7 @@ class _ItemCard extends StatelessWidget {
             label: 'Open',
             icon: LucideIcons.eye,
             variant: ButtonVariant.tinted,
+            fullWidth: true,
             semanticLabel: 'Open $name',
             onPressed: () => context.push('/order-file/${Uri.encodeComponent(fileId)}?orderId=${Uri.encodeQueryComponent(orderId)}'),
           )
