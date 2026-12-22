@@ -115,9 +115,9 @@ Not testable with the demo data: payout holds and marking a payout paid (there a
   The version shown in Account comes from `flutter build --build-name` (`appVersion` in `lib/core/format.dart`).
 - **Store identity**: release builds use `cloud.printbot.app` (nothing is in the stores yet). Debug builds are
   `cloud.printbot.app.flutter` ("PrintBot (Flutter)").
-- **Before the store build**: a real Android upload key (release builds still sign with the debug key), the real app
-  icon (it still has Flutter's) and `android/app/google-services.json` for push. Steps:
-  `../nestPrintbotBackend/docs/production-checklist.md` (Mobile).
+- **Release build** (22 December 2026): signed with the release key kept outside the repository, the PrintBot icon from
+  the Expo app (adaptive + themed, legacy square and round), and Firebase per build type (git-ignored). How: README,
+  "Release build". The 1.0.0 APK is published on `https://downloads.printbot.cloud`; nothing is in the stores yet.
 
 ## Tests
 
@@ -128,5 +128,5 @@ faked API and walk through the main actions.
 ## Still to do
 
 1. Live Activity (iOS, needs a Mac).
-2. Release build: signing, icon and name, R8, then the deploy rehearsal's emulator run on the release APK.
+2. Play Store listing (an app bundle with `flutter build appbundle`, the same key as upload key) when wanted.
 3. iOS on a Mac.

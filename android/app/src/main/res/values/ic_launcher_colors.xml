@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand blue behind the adaptive app icon (Expo app.config.ts adaptiveIcon.backgroundColor). -->
+    <color name="ic_launcher_background">#2E5BDA</color>
+</resources>

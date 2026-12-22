@@ -10,7 +10,8 @@
     <application
         android:label="${appLabel}"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round">
         <!-- Pushes Android shows by itself (app in the background), as the Expo app's expo-notifications plugin sets
              them: the robot as a white silhouette, the brand accent, and the customers' "orders" channel by default. -->
         <meta-data

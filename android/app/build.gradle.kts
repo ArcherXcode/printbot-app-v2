@@ -1,16 +1,31 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Push notifications (FCM) only when the Firebase config has been put in this folder by hand (no build fetches it), as
-// the Expo app only sets `googleServicesFile` when google-services.json exists. Without it the app starts Firebase-less:
-// push registration is skipped, local notifications and their channels still work (lib/core/push/). The file needs a
-// client for the debug ID (cloud.printbot.app.flutter) too, or debug builds stop at "No matching client found".
-if (file("google-services.json").exists()) {
+// Push notifications (FCM) only when the Firebase config has been put here by hand (git ignores it; no build fetches it),
+// as the Expo app only set `googleServicesFile` when google-services.json existed. Without it the app starts
+// Firebase-less: push registration is skipped, local notifications and their channels still work (lib/core/push/).
+// One file per build type: src/release/ and src/profile/ (cloud.printbot.app) and src/debug/ (cloud.printbot.app.flutter),
+// or a single app-level file with clients for both IDs. A build type without one stops at "google-services.json is missing".
+val googleServicesFiles = listOf("google-services.json", "src/release/google-services.json", "src/debug/google-services.json")
+if (googleServicesFiles.any { file(it).exists() }) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+// Release signing key, kept outside the repository: PRINTBOT_SIGNING_PROPERTIES points at its key.properties
+// (storeFile, storePassword, keyAlias, keyPassword), or android/key.properties (git-ignored). Without one, release
+// builds are signed with the debug key so `flutter run --release` still works, and Gradle says so: never publish those.
+val signingProperties = Properties().apply {
+    val path = System.getenv("PRINTBOT_SIGNING_PROPERTIES") ?: rootProject.file("key.properties").path
+    val propertiesFile = file(path)
+    if (propertiesFile.exists()) FileInputStream(propertiesFile).use { load(it) }
+}
+val hasReleaseKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all { !signingProperties.getProperty(it).isNullOrBlank() }
 
 android {
     namespace = "cloud.printbot.app"
@@ -42,15 +57,29 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(signingProperties.getProperty("storeFile"))
+                storePassword = signingProperties.getProperty("storePassword")
+                keyAlias = signingProperties.getProperty("keyAlias")
+                keyPassword = signingProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".flutter"
             manifestPlaceholders["appLabel"] = "PrintBot (Flutter)"
         }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("PrintBot: no release key (PRINTBOT_SIGNING_PROPERTIES / android/key.properties): signing release with the DEBUG key. Don't publish this build.")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

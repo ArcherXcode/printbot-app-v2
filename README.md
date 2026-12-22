@@ -62,3 +62,24 @@ The mock checkout script is used only in debug builds; release builds always loa
 - `test/`: unit and widget tests; `test/fixtures/sealed_vectors.json` and `tool/sealed_interop.ts` check the
   encryption against the TypeScript library (`bun --no-env-file tool/sealed_interop.ts`)
 - `PORTING_RULES.md`: how a screen is ported (Expo → kit mapping, motion rules)
+
+## Release build
+
+Release builds are `cloud.printbot.app` and talk to `https://api.printbot.cloud` (the defaults in `lib/core/config.dart`;
+no `--dart-define` needed). Two things live outside git:
+
+- **Firebase** (push): `android/app/src/release/google-services.json` and `src/profile/` (app `cloud.printbot.app`),
+  `android/app/src/debug/google-services.json` (app `cloud.printbot.app.flutter`), from the Firebase project
+  `printbot-b2fc5` (Project settings → General). Without them the app runs, but without push.
+- **The release key**: `PRINTBOT_SIGNING_PROPERTIES` points at its `key.properties` (`storeFile`, `storePassword`,
+  `keyAlias`, `keyPassword`). Without it, release builds are signed with the debug key and Gradle warns: never publish
+  those. Every update must be signed with the same key, or phones won't install it over the app they have.
+
+```bash
+PRINTBOT_SIGNING_PROPERTIES="$HOME/Documents/Printbot Cloud/android-release/key.properties" flutter build apk --release
+```
+
+Bump `version:` in `pubspec.yaml` first (the name is shown in Account; the build number must grow with every release),
+then publish with `nestPrintbotBackend/infra/oracle/deploy/publish-apk.sh <apk> <version>` and update the website's
+`ANDROID_APK`.
+
