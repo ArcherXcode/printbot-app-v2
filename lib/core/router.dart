@@ -71,6 +71,7 @@ class _SessionListenable extends ChangeNotifier {
       if (previous?.status != next.status || previous?.role != next.role) notifyListeners();
     });
     ref.listen(welcomeSeenProvider, (_, _) => notifyListeners());
+    ref.listen(splashIntroDoneProvider, (_, _) => notifyListeners());
   }
 }
 
@@ -125,6 +126,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
       final session = ref.read(sessionProvider);
       final path = state.uri.path;
+      // A cold start stays on the splash until its opening animation has played (SplashScreen).
+      if (path == '/splash' && !ref.read(splashIntroDoneProvider)) return null;
       if (path.startsWith('/legal/') && session.status != SessionStatus.restoring) return null;
       switch (session.status) {
         case SessionStatus.restoring:

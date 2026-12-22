@@ -62,7 +62,7 @@ class _SuccessFrameState extends State<_SuccessFrame> with SingleTickerProviderS
         child: Opacity(opacity: (_fadeIn.value * (1 - _fadeOut.value)).clamp(0.0, 1.0), child: child),
       ),
       child: AnnotatedRegion(
-        value: lightStatusBar,
+        value: brandStatusBar(context, darkBottom: true),
         child: ColoredBox(
           color: p.brandSurface,
           child: Center(

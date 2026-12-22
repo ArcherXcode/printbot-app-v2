@@ -18,7 +18,7 @@ import '../../secure/legal/devices.dart' show forgetThisDevice, legalKeystorePro
 import 'account_data.dart';
 
 /// The Account sheets (expoPrintbotApp components/account/AccountSheets.tsx): profile, password, two-step
-/// verification, delete account, GST details and shop hours. Each opens over the Account screen with its form; a
+/// verification, delete account and shop hours. Each opens over the Account screen with its form; a
 /// refused save shows why above the form and shakes it.
 
 /// A titled group of fields inside a sheet (17 pt title, like ListSection headers).
@@ -36,16 +36,15 @@ class _FieldGroup extends StatelessWidget {
 
 /// Icon tile and a line of text, at the top of a sheet.
 class _HeadRow extends StatelessWidget {
-  const _HeadRow({this.icon, this.glyph, required this.tone, required this.text, this.variant = TextVariant.callout});
-  final IconData? icon;
-  final IconGlyph? glyph;
+  const _HeadRow({required this.icon, required this.tone, required this.text, this.variant = TextVariant.callout});
+  final IconData icon;
   final TileTone tone;
   final String text;
   final TextVariant variant;
 
   @override
   Widget build(BuildContext context) => Row(children: [
-        glyph != null ? IconTile.glyph(glyph!, tone: tone, size: 44, iconSize: 22) : IconTile(icon!, tone: tone, size: 44, iconSize: 22),
+        IconTile(icon, tone: tone, size: 44, iconSize: 22),
         const SizedBox(width: 14),
         Expanded(child: PbText(text, variant: variant, tone: TextTone.textSecondary)),
       ]);
@@ -98,8 +97,10 @@ class _ProfileForm extends SheetForm {
   }
 }
 
-/// Profile: name, phone, address.
-Future<void> showProfileSheet(BuildContext context, WidgetRef ref, Json profile) {
+/// Profile: name, phone, address, and at the bottom the way to delete the account (`closeAccountLabel`, e.g. "Delete
+/// account"): tapping it closes this sheet, then `onCloseAccount` asks for confirmation. Without one, no button.
+Future<void> showProfileSheet(BuildContext context, WidgetRef ref, Json profile, {String? closeAccountLabel, VoidCallback? onCloseAccount}) async {
+  const closeAccount = 'close-account';
   final form = _ProfileForm(profile);
   final email = asString(profile['email']);
   Future<void> save(BuildContext sheetContext) async {
@@ -120,7 +121,7 @@ Future<void> showProfileSheet(BuildContext context, WidgetRef ref, Json profile)
     }
   }
 
-  return showPbSheet<void>(
+  final choice = await showPbSheet<String>(
     context,
     title: 'Profile',
     listenable: form,
@@ -160,9 +161,20 @@ Future<void> showProfileSheet(BuildContext context, WidgetRef ref, Json profile)
         ),
         PbTextField(label: 'State', controller: form.state, textCapitalization: TextCapitalization.words, textInputAction: TextInputAction.done),
       ]),
+      if (closeAccountLabel != null && onCloseAccount != null)
+        _FieldGroup(title: 'Account', children: [
+          PbButton(
+            label: closeAccountLabel,
+            icon: LucideIcons.trash,
+            variant: ButtonVariant.destructiveSecondary,
+            fullWidth: true,
+            onPressed: form.saving ? null : () => Navigator.of(context).pop(closeAccount),
+          ),
+        ]),
     ]),
     footer: (context) => PbButton(size: ButtonSize.lg, label: 'Save', onPressed: () => save(context), loading: form.saving, fullWidth: true),
   ).whenComplete(form.disposeLater);
+  if (choice == closeAccount) onCloseAccount?.call();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -505,136 +517,6 @@ Future<void> showDeleteAccountSheet(BuildContext context, WidgetRef ref) {
       fullWidth: true,
       onPressed: form.password.text.isEmpty ? null : remove,
     ),
-  ).whenComplete(form.disposeLater);
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// GST details
-// ---------------------------------------------------------------------------------------------------------------
-
-class _GstForm extends SheetForm {
-  _GstForm(Json profile)
-      : gstin = TextEditingController(text: asString(profile['gstin']) ?? ''),
-        legalName = TextEditingController(text: asString(profile['gst_legal_name']) ?? '');
-  final TextEditingController gstin, legalName;
-  String? gstinError, legalNameError;
-  bool removing = false;
-
-  @override
-  void dispose() {
-    gstin.dispose();
-    legalName.dispose();
-    super.dispose();
-  }
-}
-
-/// GSTIN input: capitals and digits only, at most 15.
-class _GstinFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    final text = newValue.text.toUpperCase().replaceAll(RegExp('[^0-9A-Z]'), '');
-    final clipped = text.length > 15 ? text.substring(0, 15) : text;
-    return TextEditingValue(text: clipped, selection: TextSelection.collapsed(offset: clipped.length));
-  }
-}
-
-/// Customers: GSTIN and legal name for tax invoices in the business's name. Server errors show on their field.
-Future<void> showGstDetailsSheet(BuildContext context, WidgetRef ref, Json profile) {
-  final form = _GstForm(profile);
-  final saved = asString(profile['gstin']) != null;
-  void fail(ApiError error) {
-    form.update(() {
-      if (error.reason == 'INVALID_GSTIN') {
-        form.gstinError = error.message;
-      } else if (error.reason == 'LEGAL_NAME_REQUIRED') {
-        form.legalNameError = error.message;
-      } else {
-        form.error = error.message;
-      }
-      form.shake++;
-    });
-  }
-
-  Future<void> submit(BuildContext sheetContext) async {
-    if (form.gstin.text.length != 15) {
-      form.update(() {
-        form.gstinError = 'A GSTIN has 15 characters.';
-        form.error = null;
-        form.legalNameError = null;
-        form.shake++;
-      });
-      return;
-    }
-    form.update(() {
-      form.gstinError = form.legalNameError = form.error = null;
-      form.saving = true;
-    });
-    try {
-      await updateMyGst(ref.read(apiClientProvider), gstin: form.gstin.text, legalName: form.legalName.text.trim());
-      unawaited(reloadProfile(ref));
-      Toasts.success('GST details saved');
-      if (sheetContext.mounted) Navigator.of(sheetContext).pop();
-    } on ApiError catch (error) {
-      fail(error);
-    } finally {
-      form.update(() => form.saving = false);
-    }
-  }
-
-  Future<void> remove(BuildContext sheetContext) async {
-    final ok = await confirmAction(
-      sheetContext,
-      title: 'Remove your GST details?',
-      message: "Invoices of orders you collect from now on won't show a GSTIN.",
-      confirmLabel: 'Remove',
-      destructive: true,
-    );
-    if (!ok) return;
-    form.update(() => form.removing = true);
-    try {
-      await updateMyGst(ref.read(apiClientProvider));
-      unawaited(reloadProfile(ref));
-      Toasts.success('GST details removed');
-      if (sheetContext.mounted) Navigator.of(sheetContext).pop();
-    } on ApiError catch (error) {
-      fail(error);
-    } finally {
-      form.update(() => form.removing = false);
-    }
-  }
-
-  return showPbSheet<void>(
-    context,
-    title: 'GST details',
-    listenable: form,
-    builder: (context) => _body(form, children: [
-      const _HeadRow(glyph: building2Glyph, tone: TileTone.brand, text: "For tax invoices in your business's name. Used on invoices of orders you collect from now on."),
-      if (form.error != null) PbBanner(tone: BannerTone.danger, text: form.error!),
-      PbTextField(
-        label: 'GSTIN',
-        mono: true,
-        controller: form.gstin,
-        placeholder: '27AAPFU0939F1ZV',
-        textCapitalization: TextCapitalization.characters,
-        inputFormatters: [_GstinFormatter()],
-        error: form.gstinError,
-        hint: '15 characters, as on your GST registration.',
-        onChanged: (_) => form.gstinError == null ? null : form.update(() => form.gstinError = null),
-      ),
-      PbTextField(
-        label: 'Legal name',
-        controller: form.legalName,
-        placeholder: 'As registered with this GSTIN',
-        autofillHints: const [AutofillHints.organizationName],
-        textCapitalization: TextCapitalization.words,
-        error: form.legalNameError,
-        onChanged: (_) => form.legalNameError == null ? null : form.update(() => form.legalNameError = null),
-      ),
-    ]),
-    footer: (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-      PbButton(size: ButtonSize.lg, label: 'Save', onPressed: () => submit(context), loading: form.saving, fullWidth: true),
-      if (saved) PbButton(size: ButtonSize.lg, label: 'Remove GST details', variant: ButtonVariant.destructiveSecondary, onPressed: () => remove(context), loading: form.removing, fullWidth: true),
-    ], 12)),
   ).whenComplete(form.disposeLater);
 }
 

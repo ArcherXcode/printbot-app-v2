@@ -16,6 +16,7 @@ import '../../ui/ui.dart';
 import 'auth_motion.dart';
 import 'auth_scaffold.dart';
 import 'auth_success.dart';
+import 'signup_email.dart';
 
 const _stepTitles = ['About you', 'Your shop', 'Payouts & tax'];
 
@@ -153,7 +154,12 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
     final payload = vendorSignupPayload(_form, legalDifferent: _legalDifferent, payoutCycle: _payoutCycle, latitude: location.latitude, longitude: location.longitude);
     setState(() => _busy = true);
     try {
-      await ref.read(authApiProvider).signupVendor(payload);
+      // The email is proven first (a code sent to it): no account is created without that.
+      final email = payload['email']! as String;
+      final token = await verifySignupEmail(context, ref, email);
+      if (token == null || !mounted) return;
+      await ref.read(authApiProvider).signupVendor({...payload, 'email_verification_token': token});
+      forgetVerifiedSignupEmail(email);
       if (!mounted) return;
       await signInAfterSignup(
         context,

@@ -48,11 +48,15 @@ class SignedIn extends SignInResult {
 }
 
 class TwoFactorRequired extends SignInResult {
-  const TwoFactorRequired({required this.challengeId, required this.method});
+  const TwoFactorRequired({required this.challengeId, required this.method, this.emailHint});
   final String challengeId;
 
-  /// `email` (a code sent by mail) or `authenticator` (an app).
+  /// `email_totp` (a code sent by mail), `authenticator` (an app), or `email_verification`: an account from before
+  /// email verification confirming its address once (a code sent there; then its authenticator, if it has one).
   final String method;
+
+  /// "co…@gmail.com": where an email_verification code went.
+  final String? emailHint;
 }
 
 final tokenStoreProvider = Provider<TokenStore>((ref) => TokenStore());
@@ -133,6 +137,7 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
       return TwoFactorRequired(
         challengeId: data['challenge_id'] as String,
         method: asString(data['method']) ?? asString(data['two_factor_method']) ?? 'email',
+        emailHint: asString(data['email_hint']),
       );
     }
     final token = asString(data['access_token']);

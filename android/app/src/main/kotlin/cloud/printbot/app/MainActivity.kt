@@ -14,6 +14,12 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         prepareShare(intent)
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android 12+ would fade its launch screen out over Flutter's first frame. That frame is the same picture
+            // (the robot on brand blue, lib/screens/shell.dart SplashScreen), so remove it at once: a fade overlaps the
+            // opening animation and ghosts two robots.
+            splashScreen.setOnExitAnimationListener { view -> view.remove() }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

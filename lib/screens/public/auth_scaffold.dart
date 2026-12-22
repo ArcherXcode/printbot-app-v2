@@ -204,7 +204,7 @@ class _AuthScaffoldState extends State<AuthScaffold> {
         );
 
     return AnnotatedRegion(
-      value: lightStatusBar,
+      value: brandStatusBar(context),
       child: Scaffold(
         backgroundColor: p.surface,
         // The card fills the rest of the screen on short forms and scrolls with the brand top on tall ones. It rises

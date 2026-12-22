@@ -20,6 +20,7 @@ import 'package:printbot/screens/public/code_input.dart';
 import 'package:printbot/screens/public/confirm_reset.dart';
 import 'package:printbot/features/fees/fee_widgets.dart';
 import 'package:printbot/screens/public/request_reset.dart';
+import 'package:printbot/screens/public/signup_email.dart';
 import 'package:printbot/screens/public/signup_select.dart';
 import 'package:printbot/screens/public/signup_user.dart';
 import 'package:printbot/screens/public/signup_vendor.dart';
@@ -363,6 +364,7 @@ void main() {
     setUp(() {
       session = _FakeSession();
       api = _FakeAuthApi();
+      resetVerifiedSignupEmails();
     });
 
     Future<void> pumpScreen(WidgetTester tester, Widget screen) async {
@@ -423,8 +425,20 @@ void main() {
       await tester.enterText(_field('Pincode'), '560001');
       await tester.enterText(_field('State'), 'Karnataka');
       await _tapButton(tester, 'Create account');
-      await tester.pump();
-      expect(api.calls, ['user asha.k']);
+      await _settle(tester);
+      // The email is proven before the account exists: a code sheet, a wrong code, then the right one.
+      expect(find.text('Check your email'), findsOneWidget);
+      expect(find.textContaining('Asha.K@example.in'), findsOneWidget);
+      final code = find.descendant(of: find.byType(CodeInput), matching: find.byType(TextField));
+      await tester.enterText(code, '111111');
+      await _settle(tester);
+      expect(find.text('That code is wrong or has expired.'), findsOneWidget);
+      expect(api.calls, ['code Asha.K@example.in', 'check 111111'], reason: 'no account yet');
+      await tester.enterText(code, '123456');
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+      expect(api.calls, ['code Asha.K@example.in', 'check 111111', 'check 123456', 'user asha.k token-1']);
       expect(session.calls, ['signIn asha.k']);
       expect(find.text('Welcome, Asha'), findsOneWidget);
       expect(find.byType(SuccessCheck), findsOneWidget);
@@ -503,8 +517,17 @@ void main() {
       await tester.enterText(_field('Pincode'), '560001');
       await tester.enterText(_field('State'), 'Karnataka');
       await _tapButton(tester, 'Create account');
+      await _settle(tester);
+      await tester.enterText(find.descendant(of: find.byType(CodeInput), matching: find.byType(TextField)), '123456');
+      await _settle(tester);
       expect(find.text('That username is taken.'), findsOneWidget);
       expect(session.calls, isEmpty);
+      // Sending it again reuses the proven email: no second code.
+      await _tapButton(tester, 'Create account');
+      await _settle(tester);
+      expect(find.text('Check your email'), findsNothing);
+      expect(api.calls.where((call) => call.startsWith('code ')).length, 1);
+      expect(api.calls.where((call) => call.startsWith('user ')).length, 2);
     });
 
     testWidgets('shop sign-up: owner, then shop with contact defaults, legal toggle and the location rule', (tester) async {
@@ -597,6 +620,24 @@ void main() {
       expect(find.byType(SuccessCheck), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 1300));
       expect(find.byType(SuccessCheck), findsNothing);
+    });
+
+    testWidgets('an older account confirms its email, then its authenticator, on the same screen', (tester) async {
+      await pumpScreen(tester, const TwoFactorScreen(challenge: TwoFactorRequired(challengeId: 'verify-email', method: 'email_verification', emailHint: 'as…@example.in')));
+      expect(find.text('Confirm your email'), findsOneWidget);
+      expect(find.textContaining('as…@example.in'), findsOneWidget);
+      final input = find.descendant(of: find.byType(CodeInput), matching: find.byType(TextField));
+      await tester.enterText(input, '123456');
+      await _settle(tester);
+      expect(find.text('Email confirmed. Now enter the code from your authenticator app.'), findsOneWidget);
+      expect(find.text('Open your authenticator app and type the 6-digit code.'), findsOneWidget);
+      expect(find.byType(SuccessCheck), findsNothing, reason: 'not signed in yet');
+      expect(tester.widget<TextField>(input).controller!.text, '');
+      await tester.enterText(input, '123456');
+      await tester.pump();
+      expect(session.calls, ['verify 123456', 'verify 123456']);
+      expect(find.byType(SuccessCheck), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1300));
     });
 
     testWidgets('two-step code without its challenge: says the sign-in has expired', (tester) async {
@@ -716,6 +757,8 @@ class _FakeSession extends SessionController {
   Future<SignInResult> verifyTwoFactor(String challengeId, String code) async {
     calls.add('verify $code');
     if (code != '123456') throw const ApiError(code: 'HTTP_401', message: 'That code is not right.', status: 401);
+    // An older account's email check, for an account that also has an authenticator: the next challenge.
+    if (challengeId == 'verify-email') return const TwoFactorRequired(challengeId: 'c2', method: 'authenticator');
     state = const SessionState(status: SessionStatus.signedIn);
     return const SignedIn();
   }
@@ -731,10 +774,23 @@ class _FakeAuthApi implements AuthApi {
   }
 
   @override
-  Future<void> signupUser(Map<String, Object> payload) => _record('user ${payload['username']}');
+  Future<SignupEmailCode> sendSignupEmailCode(String email) async {
+    calls.add('code $email');
+    return const SignupEmailCode(verificationId: 'v1', resendAfter: Duration(seconds: 60));
+  }
 
   @override
-  Future<void> signupVendor(Map<String, Object> payload) => _record('vendor ${payload['username']}');
+  Future<String> verifySignupEmailCode(String verificationId, String code) async {
+    calls.add('check $code');
+    if (code != '123456') throw const ApiError(code: 'HTTP_400', message: 'That code is wrong or has expired.', status: 400);
+    return 'token-1';
+  }
+
+  @override
+  Future<void> signupUser(Map<String, Object> payload) => _record('user ${payload['username']} ${payload['email_verification_token']}');
+
+  @override
+  Future<void> signupVendor(Map<String, Object> payload) => _record('vendor ${payload['username']} ${payload['email_verification_token']}');
 
   @override
   Future<void> requestPasswordReset(String email) => _record('reset $email');

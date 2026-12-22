@@ -305,7 +305,7 @@ void accountScreenTests() {
       final (container, _) = await _pumpAccount(tester, 'USER');
       expect(find.text('Ananya Rao'), findsOneWidget);
       expect(find.text('Profile, preferences and security.'), findsOneWidget);
-      expect(find.text('27AAPFU0939F1ZV'), findsOneWidget);
+      expect(find.text('27AAPFU0939F1ZV'), findsNothing, reason: 'a customer GSTIN on file is no longer shown or used');
       expect(find.text('Current location'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Appearance'), 200, scrollable: _scrollable());
       await tester.tap(find.text('Appearance'));
@@ -318,10 +318,22 @@ void accountScreenTests() {
       await _settle(tester);
       await tester.scrollUntilVisible(find.text('Secure devices'), 200, scrollable: _scrollable());
       expect(find.text("For legal documents. This phone isn't set up."), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Delete account'), 200, scrollable: _scrollable());
+      await tester.scrollUntilVisible(find.text('Sign out'), 200, scrollable: _scrollable());
       expect(find.text('Payments and refunds'), findsOneWidget);
       expect(find.text('Help and support'), findsOneWidget);
-      expect(find.text('Sign out'), findsOneWidget);
+      expect(find.text('Delete account'), findsNothing, reason: 'it is inside Edit profile');
+      await _finish(tester);
+    });
+
+    testWidgets('customer: Delete account is at the bottom of Edit profile and opens its confirmation', (tester) async {
+      await _pumpAccount(tester, 'USER');
+      await tester.tap(find.text('Edit profile'));
+      await _settle(tester);
+      await tester.scrollUntilVisible(find.text('Delete account'), 200, scrollable: find.byType(Scrollable).last);
+      await tester.tap(find.text('Delete account'));
+      await _settle(tester);
+      expect(find.text('Profile'), findsNothing, reason: 'the profile sheet closed');
+      expect(find.text('Delete your account?'), findsOneWidget);
       await _finish(tester);
     });
 
@@ -371,17 +383,9 @@ void accountScreenTests() {
       await _finish(tester);
     });
 
-    testWidgets('customer: GST details and two-step sheets open', (tester) async {
+    testWidgets('customer: no GST details (always a regular invoice); the two-step sheet opens', (tester) async {
       await _pumpAccount(tester, 'USER');
-      await tester.tap(find.text('GST details'));
-      await _settle(tester);
-      expect(find.text('Remove GST details'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).first, '27aap');
-      await tester.tap(find.text('Save'));
-      await _settle(tester);
-      expect(find.text('A GSTIN has 15 characters.'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await _settle(tester);
+      expect(find.text('GST details'), findsNothing);
       await tester.scrollUntilVisible(find.text('Two-step verification'), 200, scrollable: _scrollable());
       await tester.tap(find.text('Two-step verification'));
       await _settle(tester);
@@ -429,6 +433,10 @@ void accountScreenTests() {
       expect(find.text('Help and support'), findsNothing);
       expect(find.text('Delete account'), findsNothing);
       expect(find.textContaining('Unlock with'), findsNothing, reason: 'no biometrics on this phone');
+      await tester.scrollUntilVisible(find.text('Edit profile'), -200, scrollable: _scrollable());
+      await tester.tap(find.text('Edit profile'));
+      await _settle(tester);
+      expect(find.text('Delete account'), findsNothing, reason: 'an admin account has no delete button');
       await _finish(tester);
     });
   });

@@ -140,7 +140,7 @@ class _PbScreenState extends State<PbScreen> {
       bottomNavigationBar: widget.footer,
     );
     final light = hasBrand || widget.navBar == NavBarStyle.brand;
-    return AnnotatedRegion<SystemUiOverlayStyle>(value: light ? lightStatusBar : canvasStatusBar(context), child: scaffold);
+    return AnnotatedRegion<SystemUiOverlayStyle>(value: light ? brandStatusBar(context) : canvasStatusBar(context), child: scaffold);
   }
 }
 
@@ -168,7 +168,7 @@ class PbNavBar extends StatelessWidget implements PreferredSizeWidget {
       elevation: brand ? 0 : 0,
       scrolledUnderElevation: brand ? 0 : 2,
       shadowColor: const Color(0x33121826),
-      systemOverlayStyle: brand ? lightStatusBar : canvasStatusBar(context),
+      systemOverlayStyle: brand ? brandStatusBar(context) : canvasStatusBar(context),
       automaticallyImplyLeading: false,
       titleSpacing: back ? 0 : 16,
       leading: back

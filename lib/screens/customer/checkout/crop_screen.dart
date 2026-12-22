@@ -191,7 +191,7 @@ class _CropScreenState extends State<CropScreen> with SingleTickerProviderStateM
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
     final ratio = '${widget.aspect.$1}:${widget.aspect.$2}';
     return AnnotatedRegion(
-      value: lightStatusBar,
+      value: brandStatusBar(context, darkBottom: true),
       child: Scaffold(
         backgroundColor: _d.canvas,
         body: Column(children: [

@@ -12,7 +12,8 @@ import 'code_input.dart';
 
 /// The two-step code at sign-in (expoPrintbotApp app/(public)/twoFactor.tsx): six digit boxes that send the code as the
 /// last digit goes in. A wrong code shakes the boxes, clears them and says why; a right one plays the success frame
-/// while the router takes the account home.
+/// while the router takes the account home. Also the one-time email check of accounts from before email verification
+/// (method `email_verification`), which may be followed by the authenticator code on this same screen.
 class TwoFactorScreen extends ConsumerStatefulWidget {
   const TwoFactorScreen({super.key, required this.challenge});
   final TwoFactorRequired challenge;
@@ -28,6 +29,7 @@ class TwoFactorScreen extends ConsumerStatefulWidget {
 class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
   String _code = '';
   String? _error;
+  String? _note;
   bool _busy = false;
   int _shake = 0;
   // Kept when the route is rebuilt without its challenge, so the screen doesn't change on its way out.
@@ -55,7 +57,19 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     final reduced = Motion.reduced(context);
     try {
-      await session.verifyTwoFactor(_challenge.challengeId, code);
+      final result = await session.verifyTwoFactor(_challenge.challengeId, code);
+      if (result is TwoFactorRequired) {
+        // The email is confirmed; this account also has an authenticator, asked for next.
+        Haptics.success();
+        if (mounted) {
+          setState(() {
+            _challenge = result;
+            _code = '';
+            _note = 'Email confirmed. Now enter the code from your authenticator app.';
+          });
+        }
+        return;
+      }
       Haptics.success();
       showSuccessFrame(overlay, reduced: reduced);
       // Signed in: the router sends the account to its home.
@@ -74,11 +88,15 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
   @override
   Widget build(BuildContext context) => AuthScaffold(
         back: true,
-        title: 'Enter your code',
-        subtitle: _challenge.method == 'authenticator'
-            ? 'Open your authenticator app and type the 6-digit code.'
-            : "We've emailed you a 6-digit code. It expires in a few minutes.",
+        title: _challenge.method == 'email_verification' ? 'Confirm your email' : 'Enter your code',
+        subtitle: switch (_challenge.method) {
+          'authenticator' => 'Open your authenticator app and type the 6-digit code.',
+          'email_verification' =>
+            "We've sent a 6-digit code to ${_challenge.emailHint ?? 'your email'}. Enter it to confirm the address; you only need to do this once.",
+          _ => "We've emailed you a 6-digit code. It expires in a few minutes.",
+        },
         children: [
+          if (_note != null && _error == null) PbBanner(tone: BannerTone.success, text: _note!),
           Shake(
             trigger: _shake,
             child: CodeInput(value: _code, onChanged: (value) => setState(() => _code = value), onComplete: _submit, error: _error != null, autofocus: true),

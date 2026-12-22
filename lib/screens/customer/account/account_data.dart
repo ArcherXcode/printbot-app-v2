@@ -17,8 +17,6 @@ final meProvider = FutureProvider.autoDispose<Json>((ref) async => asJson(await 
 /// `PUT /users/me` (multipart, like the Expo app): name, phone and address.
 Future<void> updateMe(ApiClient api, Map<String, String> fields) => api.put('/users/me', FormData.fromMap(fields));
 
-/// `PUT /users/me/gst` (customers). Nulls remove them. Errors: `INVALID_GSTIN`, `LEGAL_NAME_REQUIRED`.
-Future<void> updateMyGst(ApiClient api, {String? gstin, String? legalName}) => api.put('/users/me/gst', {'gstin': gstin, 'legal_name': legalName});
 
 /// `DELETE /users/me`: deletes (anonymises) the account; asks for the password.
 Future<void> deleteMe(ApiClient api, String password) => api.delete('/users/me', {'password': password});

@@ -491,7 +491,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     final topInset = MediaQuery.viewPaddingOf(context).top;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: lightStatusBar,
+      value: brandStatusBar(context),
       child: Scaffold(
         backgroundColor: p.canvas,
         body: Stack(children: [

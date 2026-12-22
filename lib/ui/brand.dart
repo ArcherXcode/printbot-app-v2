@@ -32,6 +32,75 @@ class BrandMark extends StatelessWidget {
   }
 }
 
+/// The robot alone (no tile) in one colour: the launch screen's mark (android splash_robot.png is the same drawing).
+/// Painted directly, not from SVG, so it is there on the very first frame: the splash takes over from Android's launch
+/// screen without the robot blinking out while an SVG would decode.
+class RobotMark extends StatelessWidget {
+  const RobotMark({super.key, this.size = 106, this.color = const Color(0xFFFFFFFF)});
+  /// Width of the robot itself (antenna tip to antenna tip).
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(child: CustomPaint(size: Size.square(size), painter: _RobotPainter(color)));
+}
+
+/// BrandMark's robot paths (its 1000-unit tile; the robot spans 100…900), as Flutter paths.
+class _RobotPainter extends CustomPainter {
+  const _RobotPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..scale(size.width / 800)
+      ..translate(-100, -100);
+    final paint = Paint()
+      ..color = color
+      ..isAntiAlias = true;
+    // Antennas: balls and sticks.
+    final antennas = Path()
+      ..addOval(Rect.fromCircle(center: const Offset(200, 167), radius: 67))
+      ..addOval(Rect.fromCircle(center: const Offset(800, 167), radius: 67))
+      ..addRect(const Rect.fromLTWH(175, 190, 50, 240))
+      ..addRect(const Rect.fromLTWH(775, 190, 50, 240));
+    // Head outline: a ring of two half-ellipses each, outer and inner.
+    final head = Path()
+      ..fillType = PathFillType.evenOdd
+      ..moveTo(100, 660)
+      ..arcToPoint(const Offset(900, 660), radius: const Radius.elliptical(400, 427))
+      ..arcToPoint(const Offset(100, 660), radius: const Radius.elliptical(400, 240))
+      ..close()
+      ..moveTo(166, 660)
+      ..arcToPoint(const Offset(834, 660), radius: const Radius.elliptical(334, 361))
+      ..arcToPoint(const Offset(166, 660), radius: const Radius.elliptical(334, 174))
+      ..close();
+    // Visor with the two eyes cut out.
+    final face = Path()
+      ..fillType = PathFillType.evenOdd
+      ..moveTo(300, 478)
+      ..quadraticBezierTo(315, 465, 330, 470)
+      ..quadraticBezierTo(500, 520, 670, 470)
+      ..quadraticBezierTo(685, 465, 700, 478)
+      ..quadraticBezierTo(750, 570, 750, 665)
+      ..quadraticBezierTo(750, 735, 500, 735)
+      ..quadraticBezierTo(250, 735, 250, 665)
+      ..quadraticBezierTo(250, 570, 300, 478)
+      ..close()
+      ..addOval(Rect.fromCircle(center: const Offset(375, 625), radius: 42))
+      ..addOval(Rect.fromCircle(center: const Offset(625, 625), radius: 42));
+    canvas
+      ..drawPath(antennas, paint)
+      ..drawPath(head, paint)
+      ..drawPath(face, paint)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_RobotPainter oldDelegate) => oldDelegate.color != color;
+}
+
 /// "PrintBot" wordmark with the logo tile (Inter 700, −0.02 em).
 class Wordmark extends StatelessWidget {
   const Wordmark({super.key, this.large = false, this.onBrand = false});
@@ -182,6 +251,23 @@ class BrandHero extends StatelessWidget {
 /// Light status-bar icons (screens with a brand header or a cobalt nav bar).
 const lightStatusBar = SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, statusBarBrightness: Brightness.dark);
 
-SystemUiOverlayStyle canvasStatusBar(BuildContext context) => context.isDark
-    ? lightStatusBar
-    : const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light);
+/// The app draws behind Android's navigation bar (edge to edge, main.dart): keep that bar transparent without the
+/// contrast scrim, and its buttons and gesture handle light over a dark or brand bottom, dark over a light one.
+SystemUiOverlayStyle withNavigationBar(SystemUiOverlayStyle style, {required bool darkBottom}) => style.copyWith(
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
+      systemNavigationBarIconBrightness: darkBottom ? Brightness.light : Brightness.dark,
+    );
+
+/// A brand (cobalt) header: light status-bar icons. The bottom follows the theme unless the whole screen is brand or
+/// dark (`darkBottom`).
+SystemUiOverlayStyle brandStatusBar(BuildContext context, {bool darkBottom = false}) =>
+    withNavigationBar(lightStatusBar, darkBottom: darkBottom || context.isDark);
+
+SystemUiOverlayStyle canvasStatusBar(BuildContext context) => withNavigationBar(
+      context.isDark
+          ? lightStatusBar
+          : const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light),
+      darkBottom: context.isDark,
+    );

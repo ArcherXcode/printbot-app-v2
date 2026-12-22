@@ -170,7 +170,7 @@ class _SuccessScreenState extends ConsumerState<SuccessScreen> {
         if (!didPop) _goHome();
       },
       child: AnnotatedRegion(
-        value: lightStatusBar,
+        value: brandStatusBar(context),
         child: Scaffold(
           backgroundColor: p.canvas,
           body: Stack(children: [

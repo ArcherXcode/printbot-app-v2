@@ -198,7 +198,7 @@ class _AdminTicketScreenState extends ConsumerState<AdminTicketScreen> {
 
     final open = ticket != null && ticket['status'] != 'closed';
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: lightStatusBar,
+      value: brandStatusBar(context),
       child: Scaffold(
         backgroundColor: p.canvas,
         resizeToAvoidBottomInset: true,

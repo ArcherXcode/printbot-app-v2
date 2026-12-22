@@ -210,7 +210,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final locationLabel = manualLocation != null ? manualLocation.label : (deviceAreaLabel != null ? 'Near $deviceAreaLabel' : 'Current location');
     final appearance = ref.watch(appearanceProvider);
     final biometricsEnabled = ref.watch(biometricsProvider).enabled;
-    final gstin = asString(profile['gstin']);
     final contact = asString(profile['email']) ?? asString(sessionUser['email']) ?? asString(profile['phone']) ?? asString(sessionUser['phone']) ?? '';
     final greetingName = firstName(givenName);
     final headerLine = isVendor ? 'Your shop, payouts and security.' : (isCustomer ? 'Profile, preferences and security.' : 'Profile and security.');
@@ -234,7 +233,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       children: [
         PbCard(
           padded: false,
-          onPressed: () => showProfileSheet(context, ref, profile),
+          onPressed: () => showProfileSheet(
+            context,
+            ref,
+            profile,
+            closeAccountLabel: isCustomer ? 'Delete account' : (isVendor ? "Close your shop's account" : null),
+            onCloseAccount: isCustomer ? () => showDeleteAccountSheet(context, ref) : (isVendor ? _closeShop : null),
+          ),
           semanticLabel: '$fullName. Edit profile',
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -324,17 +329,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
         ListSection(header: 'Preferences', children: [
           if (isCustomer) ListRow(icon: LucideIcons.map_pin, iconTone: TileTone.brand, title: 'Location', value: locationLabel, onPressed: () => _locationSheet(manualLocation?.label ?? deviceAreaLabel)),
-          if (isCustomer)
-            ListRow(
-              // Lucide Building2, drawn (flutter_lucide lacks it).
-              leading: const IconTile.glyph(building2Glyph, size: 36, iconSize: 18),
-              leadingWidth: 36,
-              title: 'GST details',
-              subtitle: gstin != null ? asString(profile['gst_legal_name']) : 'Add for business invoices',
-              value: gstin,
-              monoValue: true,
-              onPressed: () => showGstDetailsSheet(context, ref, profile),
-            ),
           const NotificationsRow(),
           ListRow(icon: LucideIcons.sun_moon, iconTone: TileTone.brand, title: 'Appearance', value: appearance.label, onPressed: _appearanceSheet),
         ]),
@@ -385,9 +379,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         ]),
 
         ListSection(children: [
+          // Deleting the account (or closing the shop's) is at the bottom of Edit profile.
           ListRow(icon: LucideIcons.log_out, iconTone: TileTone.danger, title: 'Sign out', destructive: true, chevron: false, onPressed: _signOut),
-          if (isCustomer) ListRow(icon: LucideIcons.trash, iconTone: TileTone.danger, title: 'Delete account', destructive: true, chevron: false, onPressed: () => showDeleteAccountSheet(context, ref)),
-          if (isVendor) ListRow(icon: LucideIcons.trash, iconTone: TileTone.danger, title: "Close your shop's account", destructive: true, chevron: false, onPressed: _closeShop),
         ]),
       ],
     );

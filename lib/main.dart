@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,6 +16,16 @@ import 'ui/feedback.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Draw behind the status and navigation bars on every Android version (15+ does it anyway): screens pad themselves
+  // with the system insets (the tab bar sits above the gesture handle), and the bars stay transparent, without the
+  // grey scrim Android otherwise puts behind three-button navigation.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
+  ));
   final preferences = await SharedPreferences.getInstance();
   runApp(ProviderScope(
     overrides: [preferencesProvider.overrideWithValue(preferences)],
