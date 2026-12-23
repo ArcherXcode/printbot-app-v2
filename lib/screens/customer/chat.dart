@@ -10,6 +10,8 @@ import '../../core/api/api_error.dart';
 import '../../core/auth/jwt.dart';
 import '../../core/auth/session.dart';
 import '../../core/format.dart';
+import '../../core/offline/network_status.dart';
+import '../../core/offline/offline_store.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/chat/chat_api.dart';
@@ -18,6 +20,7 @@ import '../../features/chat/chat_connection.dart';
 import '../../features/chat/chat_labels.dart';
 import '../../features/chat/chat_models.dart';
 import '../../features/chat/chat_session.dart';
+import '../../features/offline/offline.dart';
 import '../../ui/ui.dart';
 import 'chat/chat_widgets.dart';
 import 'support/tickets.dart' show supportEmail;
@@ -71,6 +74,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       api: ref.read(chatApiProvider),
       config: availability.config ?? const ChatConfig(enabled: true),
       connect: (listener) => connect(listener, () => _session.config),
+      // The active chat's latest messages stay readable offline (docs/offline.md).
+      cache: StoredChatHistory(ref.read(offlineStoreProvider)),
     );
     _session.addListener(_onSession);
     _scroll.addListener(_onScroll);
@@ -173,6 +178,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _end() async {
+    if (refuseOffline(ref.read(networkStatusProvider), 'Ending the chat')) return;
     final ok = await confirmAction(
       context,
       title: 'End this chat?',
@@ -295,8 +301,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ));
     } else if (current != null) {
       final resolved = current.resolved;
+      final network = ref.watch(networkStatusProvider);
+      final savedAt = session.savedCopyAt;
+      // Offline with the saved copy: when it was saved, and that messages written now go once the connection is back.
+      final showSaved = savedAt != null && network.offline && !resolved;
       body = Column(children: [
-        if (!resolved && session.status == ChatLinkStatus.reconnecting) const ConnectionBanner(),
+        if (showSaved)
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 4),
+            child: OfflineBanner(headline: offlineHeadline(network, savedAt), note: "Messages you write are sent when you're back online."),
+          )
+        else if (!resolved && session.status == ChatLinkStatus.reconnecting)
+          const ConnectionBanner(),
         Expanded(
           child: session.loadingConversation && session.messages.isEmpty
               ? const _Loading()

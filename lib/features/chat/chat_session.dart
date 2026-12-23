@@ -14,6 +14,21 @@ import 'chat_thread.dart';
 /// or a past chat opened from the list ([history], read-only).
 enum ChatMode { auto, fresh, history }
 
+/// The active chat as last seen, from the phone's saved copy.
+class SavedChat {
+  const SavedChat({required this.conversation, required this.messages, required this.savedAt});
+  final ChatConversation conversation;
+  final List<ChatMessage> messages;
+  final DateTime savedAt;
+}
+
+/// Where the active chat's latest messages are kept (the offline store; nothing in tests unless they give one).
+abstract interface class ChatHistoryCache {
+  Future<SavedChat?> read();
+  Future<void> write(ChatConversation conversation, List<ChatMessage> messages);
+  Future<void> clear();
+}
+
 /// One chat screen's state (the web app's useChatSession): the conversation on screen and its messages, unsent
 /// messages, typing and read receipts, a block, and the live connection, which is open only while the screen is.
 /// The contract's rules live here: send with a `client_id`, `ack`/error, `CHAT_RATE_LIMITED` waits `retry_after`,
@@ -27,6 +42,7 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
     required ChatConnection Function(ChatConnectionListener listener) connect,
     DateTime Function()? now,
     String Function()? newClientId,
+    this.cache,
   })  : _now = now ?? DateTime.now,
         _newClientId = newClientId ?? (() => const Uuid().v4()) {
     _config = config;
@@ -34,6 +50,9 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
   }
 
   final ChatApi api;
+
+  /// The active chat's saved copy: written as it changes, shown when PrintBot can't be reached.
+  final ChatHistoryCache? cache;
   late final ChatConnection connection;
   final DateTime Function() _now;
   final String Function() _newClientId;
@@ -70,6 +89,10 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
 
   /// PrintBot's newest message that arrived live (not from a page), for screen readers to announce.
   ChatMessage? lastIncoming;
+
+  /// The conversation on screen is the phone's saved copy, saved then (PrintBot couldn't be reached).
+  DateTime? savedCopyAt;
+  Timer? _saveTimer;
 
   /// The screen is the one in front and the app is in the foreground (read receipts only go out then).
   bool _visible = false;
@@ -117,6 +140,7 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
     _typingTimer?.cancel();
     _readTimer?.cancel();
     _backgroundTimer?.cancel();
+    _saveTimer?.cancel();
     for (final timer in [..._ackTimers.values, ..._retryTimers.values]) {
       timer.cancel();
     }
@@ -134,14 +158,42 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
       overview = next;
       overviewError = null;
       blocked = next.blocked;
+      savedCopyAt = null;
+      // No active chat any more: its saved copy goes.
+      if (next.active == null) unawaited(cache?.clear());
       if (mode == ChatMode.auto && current == null && next.active != null) adopt(next.active!);
     } catch (error) {
       if (_disposed) return;
       overviewError = error;
+      if (error is ApiError && error.isOffline && mode == ChatMode.auto && current == null) await _showSaved();
     } finally {
       overviewLoading = false;
       _notify();
     }
+  }
+
+  /// Offline: the active chat as last saved, with its messages (new ones are sent once the connection is back).
+  Future<void> _showSaved() async {
+    final saved = await cache?.read();
+    if (saved == null || _disposed || current != null) return;
+    overview ??= ChatOverview(items: [saved.conversation], active: saved.conversation);
+    overviewError = null;
+    savedCopyAt = saved.savedAt;
+    adopt(saved.conversation, initial: saved.messages);
+  }
+
+  /// Keeps the active chat's latest messages on the phone (a second after the last change).
+  void _save() {
+    final store = cache;
+    final conversation = current;
+    if (store == null || conversation == null || mode != ChatMode.auto || savedCopyAt != null) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(seconds: 1), () {
+      _saveTimer = null;
+      final shown = current;
+      if (_disposed || shown == null || shown.id != conversation.id) return;
+      unawaited(shown.resolved ? store.clear() : store.write(shown, thread.messages));
+    });
   }
 
   /// The list behind the entry and "Earlier chats" (silently: a failure keeps what there is).
@@ -178,13 +230,26 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
       final shown = current;
       current = shown != null && shown.id == page.conversation.id ? shown.mergedWith(page.conversation) : page.conversation;
       thread.add(page.conversation.id, page.messages);
+      savedCopyAt = null;
       loadingConversation = false;
       connection.nudge();
       // Anything that arrived between this page and the socket's own sync.
       if (connection.live && !current!.resolved) connection.sync(page.conversation.id, thread.newestSeq);
       _afterChange();
-    }, onError: (Object _) {
+    }, onError: (Object error) async {
       if (token != _loadToken || _disposed) return;
+      // Offline: the saved messages of this conversation, when the phone has them.
+      if (error is ApiError && error.isOffline && mode == ChatMode.auto && thread.isEmpty) {
+        final saved = await cache?.read();
+        if (token != _loadToken || _disposed) return;
+        if (saved != null && saved.conversation.id == conversation.id) {
+          thread.add(conversation.id, saved.messages);
+          savedCopyAt = saved.savedAt;
+          loadingConversation = false;
+          _notify();
+          return;
+        }
+      }
       loadingConversation = false;
       loadError = true;
       _notify();
@@ -223,6 +288,7 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
   void _afterChange() {
     _checkGaps();
     _scheduleRead();
+    _save();
     _notify();
   }
 
@@ -448,6 +514,8 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
   void onChatReady(ChatReady ready) {
     blocked = ready.blocked;
     _syncRequestedAfter = null;
+    // Connected: what is missing since the saved copy arrives through the sync; the copy is current again.
+    savedCopyAt = null;
     if (ready.openNow != null || ready.staffOnline != null) {
       final c = _config;
       _config = ChatConfig(

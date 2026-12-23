@@ -26,7 +26,10 @@ class ChatApi implements ChatHttp {
 
   /// Public: whether there is a chat here at all, office hours, limits and topics. A 404 (the route group is off, so
   /// Node answers) throws like any error: the caller hides the chat.
-  Future<ChatConfig> config() async => ChatConfig.fromJson(asJson(await client.get('/chat/config')));
+  Future<ChatConfig> config() async => ChatConfig.fromJson(await configJson());
+
+  /// The same, as the server sent it (kept as the phone's saved copy).
+  Future<Json> configJson() async => asJson(await client.get('/chat/config'));
 
   Future<ChatOverview> conversations({int limit = 20}) async => ChatOverview.fromJson(asJson(await client.get('/chat/conversations', query: {'limit': limit})));
 

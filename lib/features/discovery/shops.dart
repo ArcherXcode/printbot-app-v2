@@ -8,6 +8,10 @@ import '../../core/api/api_error.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
 import '../../core/format.dart' show joinAddress, toFiniteNumber;
+import '../../core/offline/cache_policy.dart';
+import '../../core/offline/network_status.dart';
+import '../../core/offline/offline_store.dart';
+import '../../core/offline/read_through.dart';
 import '../checkout/rules.dart' show formatShopTime, formatTurnaround, isAllDayHours, toBool;
 import 'location.dart';
 import 'places.dart';
@@ -308,8 +312,11 @@ class _CachedShops {
   final DateTime at;
 }
 
+/// Where the first page of a shop list is kept offline (one per service filter; searches aren't kept).
+CacheSlot? shopListSlot(ShopQuery? query) => query == null || (query.q ?? '').isNotEmpty ? null : CacheSlot(CacheKind.shopList, query.service ?? 'all');
+
 /// Pages of shops for the query in [shopQueryProvider]. Screens read [ShopListState] and call [fetchNextPage] /
-/// [refetch].
+/// [refetch]. The first page is kept offline: without a connection the last one shown comes back (docs/offline.md).
 class ShopListController extends Notifier<ShopListState> {
   static const staleAfter = Duration(seconds: 60);
   static const keepFor = Duration(minutes: 5);
@@ -322,8 +329,30 @@ class ShopListController extends Notifier<ShopListState> {
   @override
   ShopListState build() {
     ref.listen(shopQueryProvider, (_, next) => Future.microtask(() => _onQuery(next)), fireImmediately: true);
+    // Back online: the list again (it may be the saved one, or none).
+    ref.listen(networkStatusProvider.select((network) => network.online), (was, online) {
+      if (was == false && online) unawaited(refetch());
+    });
     ref.onDispose(() => _token++);
     return const ShopListState();
+  }
+
+  void _keep(ShopQuery query, ShopPage first) {
+    final slot = shopListSlot(query);
+    if (slot == null) return;
+    unawaited(ref.read(offlineStoreProvider).write(slot, {'items': first.items, 'page': first.page, 'limit': first.limit, 'total': first.total}));
+    ref.read(dataAsOfProvider.notifier).mark(slot, DateTime.now());
+  }
+
+  /// The saved first page for [query] when the network can't be reached, or null.
+  Future<ShopPage?> _saved(ShopQuery query, Object error) async {
+    final slot = shopListSlot(query);
+    if (slot == null || error is! ApiError || !error.isOffline) return null;
+    final saved = await ref.read(offlineStoreProvider).read(slot);
+    if (saved == null || !ref.mounted) return null;
+    final page = PageOf<Json>.fromJson(saved.json, (j) => j);
+    ref.read(dataAsOfProvider.notifier).mark(slot, saved.savedAt);
+    return ShopPage(items: page.items, page: 1, limit: page.limit, total: page.total);
   }
 
   void _remember(ShopQuery query, List<ShopPage> pages) {
@@ -356,10 +385,13 @@ class ShopListController extends Notifier<ShopListState> {
       final page = await withRetryOnce(() => loadShopPage(_fetch, query, 1));
       if (!ref.mounted || token != _token) return;
       _remember(query, [page]);
+      _keep(query, page);
       state = ShopListState(query: query, pages: [page]);
-    } catch (_) {
+    } catch (error) {
       if (!ref.mounted || token != _token) return;
-      state = ShopListState(query: query, error: true);
+      final saved = await _saved(query, error);
+      if (!ref.mounted || token != _token) return;
+      state = saved != null ? ShopListState(query: query, pages: [saved]) : ShopListState(query: query, error: true);
     }
   }
 
@@ -395,11 +427,18 @@ class ShopListController extends Notifier<ShopListState> {
       }
       if (!ref.mounted || token != _token) return;
       _remember(query, pages);
+      if (pages.isNotEmpty) _keep(query, pages.first);
       state = ShopListState(query: query, pages: pages);
-    } catch (_) {
+    } catch (error) {
       if (!ref.mounted || token != _token) return;
-      // Shops already on screen stay; with none, the error state shows.
-      state = state.placeholder ? ShopListState(query: query, error: true) : state.copyWith(error: true, loading: false);
+      // Shops already on screen stay; with none, the saved ones or the error state show.
+      if (state.hasData && !state.placeholder) {
+        state = state.copyWith(error: true, loading: false);
+        return;
+      }
+      final saved = await _saved(query, error);
+      if (!ref.mounted || token != _token) return;
+      state = saved != null ? ShopListState(query: query, pages: [saved]) : ShopListState(query: query, error: true);
     }
   }
 

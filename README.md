@@ -52,7 +52,8 @@ The mock checkout script is used only in debug builds; release builds always loa
 ## Layout
 
 - `lib/core/`: config, theme (design tokens), API client, session and biometric unlock, router, share intake,
-  formatting, and `sealed/` (the end-to-end encryption library for legal documents)
+  formatting, `sealed/` (the end-to-end encryption library for legal documents) and `offline/` (the encrypted offline
+  copy and the network state: [docs/offline.md](docs/offline.md))
 - `lib/data/`: models and endpoints
 - `lib/ui/`: the kit, a file-by-file translation of `expoPrintbotApp/components/ui` (text, buttons, fields, lists,
   cards, sheets, dialogs, brand header, pickup ticket, timeline, toasts, motion); import `lib/ui/ui.dart`

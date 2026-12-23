@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/session.dart';
+import '../../../core/offline/cache_policy.dart';
+import '../../../core/offline/offline_store.dart';
+import '../../../core/offline/read_through.dart';
 import '../../../features/auth/methods_api.dart' show signInMethodsProvider;
 import '../../../features/orders/common.dart';
 
@@ -13,7 +16,13 @@ export '../../../features/checkout/rules.dart' show formatShopTime, isWithinShop
 /// coupons and cataloge: only the calls Account uses).
 
 /// `GET /users/me`: name, contact, address, two-step state, GST details, and `vendor` for shop accounts.
-final meProvider = FutureProvider.autoDispose<Json>((ref) async => asJson(await ref.watch(apiClientProvider).get('/users/me')), retry: queryRetry);
+final meProvider = FutureProvider.autoDispose<Json>((ref) {
+  final api = ref.watch(apiClientProvider);
+  return readThrough(ref, profileSlot, () async => asJson(await api.get('/users/me')), encode: encodeJson, decode: decodeJson);
+}, retry: queryRetry);
+
+/// The profile's saved copy (the session saves it too, at every sign-in and refresh).
+const profileSlot = CacheSlot(CacheKind.profile, 'me');
 
 /// `PUT /users/me` (multipart, like the Expo app): name, phone and address.
 Future<void> updateMe(ApiClient api, Map<String, String> fields) => api.put('/users/me', FormData.fromMap(fields));
@@ -61,6 +70,8 @@ Future<void> disableTwoFactor(ApiClient api, String password) async {
 /// too. The router then shows sign-in.
 Future<void> endLocalSession(WidgetRef ref) async {
   await ref.read(tokenStoreProvider).clear();
+  // The account's saved copy is gone before the next screen shows.
+  await ref.read(offlineStoreProvider).wipe();
   ref.read(sessionProvider.notifier).onSessionExpired();
 }
 

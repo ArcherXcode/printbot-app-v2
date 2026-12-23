@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart' show HttpClientAdapter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
 import '../api/api_error.dart';
 import '../api/json.dart';
+import '../offline/cache_policy.dart';
+import '../offline/network_status.dart';
+import '../offline/offline_store.dart';
 import 'biometrics.dart';
 import 'jwt.dart';
 import 'token_store.dart';
@@ -13,7 +18,7 @@ import 'token_store.dart';
 enum SessionStatus { restoring, locked, signedOut, signedIn }
 
 class SessionState {
-  const SessionState({required this.status, this.accessToken, this.role, this.user = const {}});
+  const SessionState({required this.status, this.accessToken, this.role, this.user = const {}, this.offline = false});
 
   const SessionState.restoring() : this(status: SessionStatus.restoring);
   const SessionState.signedOut() : this(status: SessionStatus.signedOut);
@@ -26,15 +31,20 @@ class SessionState {
   /// `GET /users/me`: name, email, phone, and `vendor` for shop accounts.
   final Json user;
 
+  /// Signed in from this phone's saved copy because PrintBot couldn't be reached when the app opened (docs/offline.md):
+  /// no access token yet and [user] is the saved profile. Both come as soon as the connection is back.
+  final bool offline;
+
   String get firstName => asString(user['first_name']) ?? '';
   Json get vendor => asJson(user['vendor']);
   String? get userId => asString(user['id']) ?? JwtClaims.tryParse(accessToken)?.subject;
 
-  SessionState copyWith({SessionStatus? status, String? accessToken, Role? role, Json? user}) => SessionState(
+  SessionState copyWith({SessionStatus? status, String? accessToken, Role? role, Json? user, bool? offline}) => SessionState(
         status: status ?? this.status,
         accessToken: accessToken ?? this.accessToken,
         role: role ?? this.role,
         user: user ?? this.user,
+        offline: offline ?? this.offline,
       );
 }
 
@@ -86,12 +96,23 @@ final apiClientProvider = Provider<ApiClient>(
 class SessionController extends Notifier<SessionState> implements SessionHooks {
   @override
   SessionState build() {
+    // Signed in from the saved copy: the real session (token, fresh profile) as soon as PrintBot answers again.
+    ref.listen(networkStatusProvider.select((network) => network.online), (was, online) {
+      if (was == false && online && state.offline && state.status == SessionStatus.signedIn) unawaited(_reconnect());
+    });
     Future.microtask(restore);
     return const SessionState.restoring();
   }
 
-  late final ApiClient client = ApiClient(tokens: ref.read(tokenStoreProvider), session: this, adapter: ref.read(httpAdapterProvider));
+  late final ApiClient client = ApiClient(
+    tokens: ref.read(tokenStoreProvider),
+    session: this,
+    adapter: ref.read(httpAdapterProvider),
+    onReachability: (reachable) => ref.read(networkStatusProvider.notifier).report(reachable),
+    awaitingToken: () => state.offline && state.status == SessionStatus.signedIn,
+  );
   ApiClient get _api => client;
+  OfflineStore get _offline => ref.read(offlineStoreProvider);
 
   // ---- SessionHooks (called by the API client) ----
   @override
@@ -105,15 +126,19 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
   @override
   void onSessionExpired() {
     state = const SessionState.signedOut();
+    unawaited(_offline.wipe());
   }
 
   /// At startup: the stored refresh cookie gets a new access token, then the profile. No cookie or a refused one means
-  /// signed out; being offline also lands on sign-in, but keeps the cookie for the next try. With biometric unlock on,
-  /// the session stays locked until it is passed (`unlock`).
+  /// signed out (and any saved copy is deleted). Offline, a customer or shop with a saved copy opens on it (`offline`);
+  /// otherwise (an admin, nothing saved) it lands on sign-in, keeping the cookie for the next try. With biometric unlock
+  /// on, the session stays locked until it is passed (`unlock`).
   Future<void> restore() async {
     final refresh = await ref.read(tokenStoreProvider).readRefreshToken();
     if (refresh == null || refresh.isEmpty) {
       state = const SessionState.signedOut();
+      // A copy left behind (the app stopped during a sign-out) goes too; a sign-in waits for this.
+      unawaited(_offline.wipe());
       return;
     }
     final biometrics = ref.read(biometricsProvider);
@@ -128,9 +153,40 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
     try {
       await _api.refreshSession();
       await _loadProfile();
-    } on ApiError {
-      state = const SessionState.signedOut();
+    } on ApiError catch (error) {
+      if (error.isOffline && await _openOffline()) return;
+      if (ref.mounted) state = const SessionState.signedOut();
     }
+  }
+
+  /// Opens the account whose copy is on the phone, from that copy (customers and shops; admins keep nothing).
+  Future<bool> _openOffline() async {
+    final account = await _offline.lastAccount();
+    if (account == null || !cachesFor(account.role)) return false;
+    if (!await _offline.openFor(account.id, account.role)) return false;
+    final saved = await _offline.read(const CacheSlot(CacheKind.profile, 'me'));
+    final profile = saved?.json;
+    if (!ref.mounted || profile is! Map || asString(profile['id']) != account.id) return false;
+    state = SessionState(status: SessionStatus.signedIn, role: account.role, user: asJson(profile), offline: true);
+    return true;
+  }
+
+  /// Back online after opening from the saved copy: a token from the stored cookie, then the profile. A refused cookie
+  /// signs out (the API client ends the session); no answer yet waits for the next time the connection comes back.
+  Future<void> _reconnect() async {
+    try {
+      await _api.refreshSession();
+      await _loadProfile();
+    } on ApiError {
+      // Still offline, or signed out by the client.
+    }
+  }
+
+  /// This account's offline copy: opened (or created) for it, with its profile saved. Admins: none.
+  Future<void> _keepOffline(Json me) async {
+    final id = asString(me['id']) ?? JwtClaims.tryParse(state.accessToken)?.subject;
+    if (id == null) return;
+    if (await _offline.openFor(id, state.role)) await _offline.write(const CacheSlot(CacheKind.profile, 'me'), me);
   }
 
   Future<SignInResult> signIn(String usernameOrEmail, String password) async {
@@ -185,6 +241,7 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
     if (token == null) throw const ApiError(code: 'UNKNOWN', message: "Couldn't sign you in. Please try again.");
     onAccessToken(token);
     final me = asJson(await _api.get('/users/me'));
+    await _keepOffline(me);
     // The biometric offer comes before the account's home opens (the Expo app keeps the sign-in screen up meanwhile).
     await ref.read(biometricsProvider.notifier).afterSignIn(account: asString(me['id']) ?? JwtClaims.tryParse(token)?.subject, firstName: asString(me['first_name']) ?? '');
     state = state.copyWith(status: SessionStatus.signedIn, user: me);
@@ -193,7 +250,8 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
 
   Future<void> _loadProfile() async {
     final me = asJson(await _api.get('/users/me'));
-    state = state.copyWith(status: SessionStatus.signedIn, user: me);
+    await _keepOffline(me);
+    state = state.copyWith(status: SessionStatus.signedIn, user: me, offline: false);
   }
 
   Future<void> refreshProfile() => _loadProfile();
@@ -220,6 +278,8 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
         await clearLocal();
         return 'Your session has expired. Please sign in with your password.';
       }
+      // Offline: the saved copy, behind the same biometric check.
+      if (error.isOffline && await _openOffline()) return null;
       return error.message;
     }
   }
@@ -227,6 +287,7 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
   /// "Sign in with password instead" (expoPrintbotApp `clearSession`): forgets the stored session on this phone.
   Future<void> clearLocal() async {
     await ref.read(tokenStoreProvider).clear();
+    await _offline.wipe();
     state = const SessionState.signedOut();
   }
 
@@ -239,6 +300,8 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
       // Signed out here anyway; the refresh token is cleared below.
     }
     await ref.read(tokenStoreProvider).clear();
+    // This account's saved copy goes with the session.
+    await _offline.wipe();
     state = const SessionState.signedOut();
   }
 }

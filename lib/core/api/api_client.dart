@@ -21,9 +21,12 @@ abstract interface class SessionHooks {
 ///  - every answer is `{ success, data }` or `{ success: false, error: { code, message } }`; this returns `data`;
 ///  - a 401 from anything but `/auth/*` refreshes the access token once (one refresh at a time) and retries;
 ///  - a refresh that is refused (401/403) ends the session; a network failure doesn't (the user may be offline);
-///  - the refresh cookie is carried by [TokenStore].
+///  - the refresh cookie is carried by [TokenStore];
+///  - every answer, and every request that got none, is reported to [onReachability] (the offline banner);
+///  - while [awaitingToken] says so (signed in from the phone's saved copy, without an access token yet), a request
+///    first gets one with the stored refresh cookie.
 class ApiClient {
-  ApiClient({required this.tokens, required this.session, Dio? dio, HttpClientAdapter? adapter})
+  ApiClient({required this.tokens, required this.session, Dio? dio, HttpClientAdapter? adapter, this.onReachability, this.awaitingToken})
       : _dio = dio ??
             Dio(BaseOptions(
               baseUrl: AppConfig.apiBaseUrl,
@@ -38,6 +41,8 @@ class ApiClient {
 
   final TokenStore tokens;
   final SessionHooks session;
+  final void Function(bool reachable)? onReachability;
+  final bool Function()? awaitingToken;
   final Dio _dio;
   Future<void>? _refreshing;
 
@@ -91,6 +96,7 @@ class ApiClient {
     CancelToken? cancelToken,
   }) async {
     final authPath = isAuthEndpoint(path);
+    if (!authPath && session.accessToken == null && (awaitingToken?.call() ?? false)) await refreshSession();
     final token = session.accessToken;
     final requestHeaders = <String, Object>{...?headers};
     if (token != null) requestHeaders[HttpHeaders.authorizationHeader] = 'Bearer $token';
@@ -118,8 +124,11 @@ class ApiClient {
         ),
       );
     } on DioException catch (error) {
-      throw _transportError(error);
+      final mapped = _transportError(error);
+      if (mapped.isOffline) onReachability?.call(false);
+      throw mapped;
     }
+    onReachability?.call(true);
 
     if (authPath) {
       final refresh = TokenStore.refreshTokenFromSetCookie(response.headers.map['set-cookie']);
@@ -151,6 +160,21 @@ class ApiClient {
       body: binary ? String.fromCharCodes(response.data as List<int>) : response.data as String?,
       retryAfter: response.headers.value('retry-after'),
     );
+  }
+
+  /// Whether PrintBot answers at all (`GET /health`, no token): for the offline banner's "back online".
+  Future<bool> ping() async {
+    try {
+      await _dio.request<dynamic>('/health', options: Options(method: 'GET', sendTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 10)));
+    } on DioException catch (error) {
+      if (_transportError(error).isOffline) {
+        onReachability?.call(false);
+        return false;
+      }
+      return false;
+    }
+    onReachability?.call(true);
+    return true;
   }
 
   /// Exchanges the stored refresh cookie for a new access token. Concurrent callers share one request.

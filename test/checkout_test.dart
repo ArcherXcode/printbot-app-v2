@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image/image.dart' as img;
 import 'package:printbot/core/api/json.dart';
+import 'package:printbot/core/offline/network_status.dart';
 import 'package:printbot/core/preferences.dart';
 import 'package:printbot/core/share/shared_files.dart';
 import 'package:printbot/core/theme/app_theme.dart';
@@ -29,6 +30,7 @@ import 'package:printbot/screens/customer/photo.dart';
 import 'package:printbot/screens/customer/review.dart';
 import 'package:printbot/screens/customer/success.dart';
 import 'package:printbot/screens/customer/share.dart';
+import 'package:printbot/ui/controls.dart' show PbButton;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/design_fakes.dart';
@@ -590,6 +592,31 @@ void main() {
       expect(find.text('Offers'), findsOneWidget);
       expect(find.text('WELCOME50'), findsOneWidget);
       expect(find.text('Usually ready in about 15 min'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Review offline: Pay is off and says why; an upload is refused, not started (docs/offline.md)', (tester) async {
+      await show(tester, const ReviewScreen());
+      final container = ProviderScope.containerOf(tester.element(find.byType(ReviewScreen)));
+      container.read(networkStatusProvider.notifier).device(false);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text("You're offline. Paying needs an internet connection."), findsOneWidget);
+      final pay = tester.widget<PbButton>(find.ancestor(of: find.text('Pay ₹100'), matching: find.byType(PbButton)));
+      expect(pay.onPressed, isNull);
+
+      await container.read(checkoutProvider.notifier).startUpload('a');
+      final file = container.read(checkoutProvider).file('a')!;
+      expect(file.status, UploadStatus.failed);
+      expect(file.error, "You're offline. Uploading needs an internet connection.");
+
+      container.read(networkStatusProvider.notifier).device(true);
+      container.read(networkStatusProvider.notifier).report(true);
+      // The hint cross-fades to the next one (the refused upload left a file to send again).
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      expect(find.text("You're offline. Paying needs an internet connection."), findsNothing);
+      expect(find.text('Finish uploading your files to pay.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

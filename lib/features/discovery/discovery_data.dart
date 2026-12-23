@@ -1,12 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:async';
+
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
 import '../../core/format.dart';
+import '../../core/offline/cache_policy.dart';
+import '../../core/offline/offline_store.dart';
+import '../../core/offline/read_through.dart';
 import '../../data/models.dart';
 import '../../data/status.dart';
 import 'shops.dart';
-import '../orders/orders_data.dart' show ordersRevisionProvider;
+import '../orders/orders_data.dart' show forgetPickupCodes, ordersRevisionProvider, readOrderThrough;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Home: orders in progress, the ready order's code, the bell's unread dot. (A payment being checked, the draft and the
@@ -14,11 +19,19 @@ import '../orders/orders_data.dart' show ordersRevisionProvider;
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// `ACTIVE_ORDERS_PREVIEW` (expoPrintbotApp lib/orders/status.ts): open orders, newest first, five at most.
-final activeOrdersPreviewProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
+final activeOrdersPreviewProvider = FutureProvider.autoDispose<List<Json>>((ref) {
   ref.watch(ordersRevisionProvider.select((revision) => revision.orders));
-  final data = await ref.watch(apiClientProvider).get('/orders/history', query: {'status': activeStatuses.join(','), 'page': 1, 'limit': 5});
-  return PageOf<Json>.fromJson(data, (j) => j).items;
+  final api = ref.watch(apiClientProvider);
+  final store = ref.read(offlineStoreProvider);
+  return readThrough(ref, activeOrdersPreviewSlot, () async {
+    final data = await api.get('/orders/history', query: {'status': activeStatuses.join(','), 'page': 1, 'limit': 5});
+    final items = PageOf<Json>.fromJson(data, (j) => j).items;
+    unawaited(forgetPickupCodes(store, items));
+    return items;
+  }, encode: encodeJsonList, decode: decodeJsonList);
 }, retry: retryOnce);
+
+const activeOrdersPreviewSlot = CacheSlot(CacheKind.orderList, 'preview');
 
 /// READY first — it's the one the customer needs to act on — then the next one: two at most.
 List<Json> homeActiveOrders(List<Json> items) {
@@ -32,8 +45,9 @@ List<Json> homeActiveOrders(List<Json> items) {
 }
 
 /// `GET /orders/:id` for the ready order's pickup code (the order screen asks the same).
-final homeOrderDetailProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) async {
-  return asJson(await ref.watch(apiClientProvider).get('/orders/$id'));
+final homeOrderDetailProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) {
+  final api = ref.watch(apiClientProvider);
+  return readOrderThrough(ref, id, () async => asJson(await api.get('/orders/$id')));
 }, retry: retryOnce);
 
 /// `pickupCodeExpiry`: no expiry once the pickup window has closed (`pickup_closes_at` is null), else `otp_expiry`.
@@ -49,10 +63,20 @@ DateTime? pickupCodeExpiry(Json? order) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// `GET /vendors/:id` (distance from the customer's position when given).
-final shopDetailProvider = FutureProvider.autoDispose.family<Vendor, ShopDetailArgs>((ref, args) async {
+final shopDetailProvider = FutureProvider.autoDispose.family<Vendor, ShopDetailArgs>((ref, args) {
   final coords = args.lat != null && args.lng != null ? {'lat': args.lat, 'lng': args.lng} : const <String, Object?>{};
-  return Vendor(asJson(await ref.watch(apiClientProvider).get('/vendors/${Uri.encodeComponent(args.vendorId)}', query: coords)));
+  final api = ref.watch(apiClientProvider);
+  return readThrough(
+    ref,
+    shopSlot(args.vendorId),
+    () async => Vendor(asJson(await api.get('/vendors/${Uri.encodeComponent(args.vendorId)}', query: coords))),
+    encode: (vendor) => vendor.json,
+    decode: (json) => Vendor(asJson(json)),
+  );
 }, retry: retryOnce);
+
+CacheSlot shopSlot(String vendorId) => CacheSlot(CacheKind.shop, vendorId);
+CacheSlot shopCatalogSlot(String vendorId) => CacheSlot(CacheKind.shopCatalog, vendorId);
 
 class ShopDetailArgs {
   const ShopDetailArgs(this.vendorId, {this.lat, this.lng});
@@ -76,8 +100,15 @@ class ShopCatalog {
   List<CatalogService> get services => catalog.services;
 }
 
-final shopCatalogProvider = FutureProvider.autoDispose.family<ShopCatalog, String>((ref, vendorId) async {
-  return ShopCatalog(asJson(await ref.watch(apiClientProvider).get('/vendors/${Uri.encodeComponent(vendorId)}/catalog')));
+final shopCatalogProvider = FutureProvider.autoDispose.family<ShopCatalog, String>((ref, vendorId) {
+  final api = ref.watch(apiClientProvider);
+  return readThrough(
+    ref,
+    shopCatalogSlot(vendorId),
+    () async => ShopCatalog(asJson(await api.get('/vendors/${Uri.encodeComponent(vendorId)}/catalog'))),
+    encode: (catalog) => catalog.json,
+    decode: (json) => ShopCatalog(asJson(json)),
+  );
 }, retry: retryOnce);
 
 /// `GET /vendors/:id/coupons` (public): listed offers usable at the shop now, the shop's first.

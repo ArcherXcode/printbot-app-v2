@@ -12,6 +12,7 @@ import 'core/push/push_bridge.dart';
 import 'core/quick_actions.dart';
 import 'core/share/shared_files.dart';
 import 'features/chat/chat_availability.dart';
+import 'features/offline/offline.dart';
 import 'features/session_cleanup.dart';
 import 'screens/customer/account/theme_mode.dart';
 import 'ui/feedback.dart';
@@ -62,14 +63,17 @@ class PrintBotApp extends ConsumerWidget {
           themeMode: ref.watch(appearanceProvider).themeMode,
           routerConfig: router,
           // Files shared from other apps open "Print shared files" (ShareIntentBridge); toasts float above every screen.
+          // The connection is watched for the offline banner and the reload when it comes back (OfflineWatcher).
           builder: (context, child) => SessionCleanup(
-            child: OrderLinkOpener(
-              router: router,
-              child: PushNotificationsBridge(
+            child: OfflineWatcher(
+              child: OrderLinkOpener(
                 router: router,
-                // Whether this server has a live chat (Help's "Chat with us"), at start and on resume.
-                child: ChatAvailabilityWatcher(
-                  child: HomeScreenShortcuts(router: router, child: ShareIntentBridge(router: router, child: ToastHost(child: child!))),
+                child: PushNotificationsBridge(
+                  router: router,
+                  // Whether this server has a live chat (Help's "Chat with us"), at start and on resume.
+                  child: ChatAvailabilityWatcher(
+                    child: HomeScreenShortcuts(router: router, child: ShareIntentBridge(router: router, child: ToastHost(child: child!))),
+                  ),
                 ),
               ),
             ),

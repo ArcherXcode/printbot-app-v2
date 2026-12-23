@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 
 import '../core/auth/session.dart';
+import '../core/offline/network_status.dart';
+import '../core/offline/offline_store.dart';
 import '../core/preferences.dart';
 import '../core/push/push.dart';
 import '../core/push/push_platform.dart' show pushPlatformProvider;
@@ -43,6 +45,8 @@ final liveProviders = LiveProviders();
 /// - Every cached query is dropped (TanStack's `queryClient.clear()`), so a second account never sees the first
 ///   one's orders, notifications or payouts. Providers still in use simply load again (prefs-backed ones read the
 ///   same values back).
+/// - The account's encrypted offline copy was already deleted by the session (docs/offline.md); the store and the
+///   network state stay.
 ///
 /// Where someone is and where they ordered last is forgotten by the discovery store itself (`forgetPerson`).
 class SessionCleanup extends ConsumerStatefulWidget {
@@ -68,6 +72,9 @@ class _SessionCleanupState extends ConsumerState<SessionCleanup> {
     pushPlatformProvider,
     pushControllerProvider,
     pushPermissionProvider,
+    offlineStoreProvider,
+    networkStatusProvider,
+    connectivitySourceProvider,
   };
 
   Timer? _dropCache;

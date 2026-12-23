@@ -17,11 +17,17 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
+    <!-- No backups and no transfers to a new phone (Google cloud backup, device-to-device, adb backup): the session, the
+         secure storage and the encrypted offline copy stay on this phone (res/xml/data_extraction_rules.xml for
+         Android 12+, res/xml/backup_rules.xml before; lib/core/offline/). -->
     <application
         android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round">
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <!-- Pushes Android shows by itself (app in the background), as the Expo app's expo-notifications plugin sets
              them: the robot as a white silhouette, the brand accent, and the customers' "orders" channel by default. -->
         <meta-data

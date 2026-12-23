@@ -13,6 +13,8 @@ import '../../../core/api/api_error.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/session.dart';
 import '../../../core/config.dart';
+import '../../../core/offline/cache_policy.dart';
+import '../../../core/offline/read_through.dart';
 
 String _id(String value) => Uri.encodeComponent(value);
 
@@ -147,9 +149,27 @@ Duration? vendorRetry(int count, Object error) {
 
 // ---- providers ----
 
-final openVendorOrdersProvider = FutureProvider.autoDispose<List<Json>>((ref) => ref.watch(vendorApiProvider).openOrders(), retry: vendorRetry);
+// The shop's board, its orders, earnings and settings keep a saved copy on the phone (docs/offline.md): shown at once
+// and when the network can't be reached. Files, bank and tax details never go into it.
 
-final vendorOrderProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) => ref.watch(vendorApiProvider).order(id), retry: vendorRetry);
+const vendorBoardSlot = CacheSlot(CacheKind.vendorBoard, 'open');
+CacheSlot vendorOrderSlot(String id) => CacheSlot(CacheKind.vendorOrder, id);
+const vendorDashboardSlot = CacheSlot(CacheKind.vendorDashboard, 'dashboard');
+const payoutSummarySlot = CacheSlot(CacheKind.vendorPayoutSummary, 'summary');
+const vendorPaymentsSlot = CacheSlot(CacheKind.vendorPayments, 'recent');
+const vendorPayoutsSlot = CacheSlot(CacheKind.vendorPayouts, 'first');
+const vendorServicesSlot = CacheSlot(CacheKind.vendorServices, 'services');
+const vendorStationerySlot = CacheSlot(CacheKind.vendorStationery, 'items');
+
+final openVendorOrdersProvider = FutureProvider.autoDispose<List<Json>>((ref) {
+  final api = ref.watch(vendorApiProvider);
+  return readThrough(ref, vendorBoardSlot, api.openOrders, encode: encodeJsonList, decode: decodeJsonList);
+}, retry: vendorRetry);
+
+final vendorOrderProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) {
+  final api = ref.watch(vendorApiProvider);
+  return readThrough(ref, vendorOrderSlot(id), () => api.order(id), encode: encodeJson, decode: decodeJson);
+}, retry: vendorRetry);
 
 
 /// Whether customers can order anything from the shop (its public catalog lists only priced services).
@@ -158,16 +178,31 @@ final shopHasPricesProvider = FutureProvider.autoDispose.family<bool, String>((r
   return asJsonList(catalog['services']).isNotEmpty;
 }, retry: vendorRetry);
 
-final vendorDashboardProvider = FutureProvider.autoDispose<Json>((ref) => ref.watch(vendorApiProvider).dashboard(), retry: vendorRetry);
-final payoutSummaryProvider = FutureProvider.autoDispose<Json>((ref) => ref.watch(vendorApiProvider).payoutSummary(), retry: vendorRetry);
-final vendorPaymentsProvider = FutureProvider.autoDispose<List<Json>>((ref) async => (await ref.watch(vendorApiProvider).payments()).items, retry: vendorRetry);
+final vendorDashboardProvider = FutureProvider.autoDispose<Json>((ref) {
+  final api = ref.watch(vendorApiProvider);
+  return readThrough(ref, vendorDashboardSlot, api.dashboard, encode: encodeJson, decode: decodeJson);
+}, retry: vendorRetry);
+final payoutSummaryProvider = FutureProvider.autoDispose<Json>((ref) {
+  final api = ref.watch(vendorApiProvider);
+  return readThrough(ref, payoutSummarySlot, api.payoutSummary, encode: encodeJson, decode: decodeJson);
+}, retry: vendorRetry);
+final vendorPaymentsProvider = FutureProvider.autoDispose<List<Json>>((ref) {
+  final api = ref.watch(vendorApiProvider);
+  return readThrough(ref, vendorPaymentsSlot, () async => (await api.payments()).items, encode: encodeJsonList, decode: decodeJsonList);
+}, retry: vendorRetry);
 
 
 final myOffersProvider = FutureProvider.autoDispose<List<Json>>((ref) async => (await ref.watch(vendorApiProvider).myOffers()).items, retry: vendorRetry);
-final myServicesProvider = FutureProvider.autoDispose<List<Json>>((ref) => ref.watch(vendorApiProvider).services(), retry: vendorRetry);
+final myServicesProvider = FutureProvider.autoDispose<List<Json>>((ref) {
+  final api = ref.watch(vendorApiProvider);
+  return readThrough(ref, vendorServicesSlot, api.services, encode: encodeJsonList, decode: decodeJsonList);
+}, retry: vendorRetry);
 final serviceTemplatesProvider = FutureProvider.autoDispose<List<Json>>((ref) => ref.watch(vendorApiProvider).templates(), retry: vendorRetry);
 final builtInTemplatesProvider = FutureProvider<List<Json>>((ref) => ref.watch(vendorApiProvider).builtInTemplates(), retry: vendorRetry);
-final myStationeryProvider = FutureProvider.autoDispose<List<Json>>((ref) => ref.watch(vendorApiProvider).stationery(), retry: vendorRetry);
+final myStationeryProvider = FutureProvider.autoDispose<List<Json>>((ref) {
+  final api = ref.watch(vendorApiProvider);
+  return readThrough(ref, vendorStationerySlot, api.stationery, encode: encodeJsonList, decode: decodeJsonList);
+}, retry: vendorRetry);
 final sealedFileProvider = FutureProvider.autoDispose.family<Json, String>((ref, fileId) => ref.watch(vendorApiProvider).sealedFile(fileId), retry: vendorRetry);
 
 /// The shop's payouts, newest first, ten at a time (`GET /vendor/settlements`).
@@ -183,9 +218,18 @@ class PayoutsController extends AsyncNotifier<PayoutPages> {
   static const pageSize = 10;
 
   @override
-  Future<PayoutPages> build() async {
-    final first = await ref.watch(vendorApiProvider).payouts(1, pageSize);
-    return PayoutPages(items: first.items, total: first.total);
+  Future<PayoutPages> build() {
+    final api = ref.watch(vendorApiProvider);
+    return readThrough(
+      ref,
+      vendorPayoutsSlot,
+      () async {
+        final first = await api.payouts(1, pageSize);
+        return PayoutPages(items: first.items, total: first.total);
+      },
+      encode: (pages) => {'items': pages.items, 'total': pages.total},
+      decode: (json) => PayoutPages(items: asJsonList(asJson(json)['items']), total: asInt(asJson(json)['total']) ?? 0),
+    );
   }
 
   Future<void> loadMore() async {

@@ -10,6 +10,7 @@ import '../../core/auth/biometrics.dart';
 import '../../core/auth/jwt.dart';
 import '../../core/auth/session.dart';
 import '../../core/format.dart';
+import '../../core/offline/network_status.dart';
 import '../../core/push/push.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/auth/google_sign_in.dart' show googleOffered;
@@ -17,6 +18,7 @@ import '../../features/auth/google_widgets.dart';
 import '../../features/auth/methods_api.dart';
 import '../../features/discovery/location.dart';
 import '../../features/discovery/places.dart' show Coords;
+import '../../features/offline/offline.dart';
 import '../../features/orders/common.dart';
 import '../../features/orders/notifications_bell.dart';
 import '../../features/fees/fee_widgets.dart';
@@ -135,6 +137,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   /// Optimistic, like Expo's cache update: the signed-in shop's profile flips right away and rolls back on error.
   Future<void> _toggleShopOpen(bool next, Json vendor) async {
+    if (refuseOffline(ref.read(networkStatusProvider), next ? 'Opening the shop' : 'Closing the shop')) return;
     final opensAt = shopOpensAt(vendor);
     final session = ref.read(sessionProvider.notifier);
     session.patchVendor({'is_open': next});
@@ -380,6 +383,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ),
         ),
         if (meQuery.isLoading && sessionUser.isEmpty) Padding(padding: context.gutter, child: const Skeleton(height: 44)),
+        offlineNotice(ref, const [profileSlot], note: 'Changes to your account need the internet.'),
 
         // Shops: their payouts depend on this account, so its security comes first.
         if (isVendor) signInSecurity,

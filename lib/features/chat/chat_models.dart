@@ -45,6 +45,27 @@ class ChatConversation {
         lastMessage: asString(json['last_message']),
       );
 
+  /// The API's shape again (the phone's saved copy of the active chat).
+  Json toJson() => {
+        'id': id,
+        'status': status,
+        'source': source,
+        'topic': topic,
+        'order_id': orderId,
+        'created_at': createdAt,
+        'updated_at': updatedAt,
+        'last_message_at': lastMessageAt,
+        'resolved_at': resolvedAt,
+        'last_seq': lastSeq,
+        'user_last_read_seq': userLastReadSeq,
+        'staff_last_read_seq': staffLastReadSeq,
+        'unread': unread,
+        'assigned_name': assignedName,
+        'ticket_id': ticketId,
+        'can_reply': canReply,
+        'last_message': lastMessage,
+      };
+
   /// A conversation object, or null when [value] isn't one (a missing `conversation` in a frame).
   static ChatConversation? tryParse(Object? value) {
     final json = asJson(value);
@@ -125,6 +146,20 @@ class ChatMessage {
         clientId: asString(json['client_id']),
         createdAt: asString(json['created_at']),
       );
+
+  Json toJson() => {
+        'id': id,
+        'conversation_id': conversationId,
+        'seq': seq,
+        'sender': sender,
+        'author_name': authorName,
+        'kind': kind,
+        'event': event,
+        'body': body,
+        'ticket_id': ticketId,
+        'client_id': clientId,
+        'created_at': createdAt,
+      };
 
   /// A message object, or null when [value] isn't one (no id or no seq).
   static ChatMessage? tryParse(Object? value) {

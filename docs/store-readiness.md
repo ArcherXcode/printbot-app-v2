@@ -16,6 +16,7 @@ needed from the owner or a Mac. Keep this in step with `ios/Runner/PrivacyInfo.x
 | Android hardware | Location, GPS, camera, touchscreen and fingerprint declared `required="false"`, so Play doesn't hide the app on tablets or Chromebooks without them. |
 | Android permissions | `INTERNET`, `ACCESS_COARSE_LOCATION`/`ACCESS_FINE_LOCATION` (foreground only, shops near you), `USE_BIOMETRIC` (plus `USE_FINGERPRINT` from local_auth), `POST_NOTIFICATIONS`, and the plugins' `ACCESS_NETWORK_STATE`, `VIBRATE`, `WAKE_LOCK`, FCM `c2dm.RECEIVE`. No storage, photo/video, camera, SMS, call-log or `QUERY_ALL_PACKAGES` permissions: photos come from the system photo picker and the camera opens through the system camera app. |
 | SDK levels | `targetSdk 36`, `compileSdk 37`, `minSdk 24`: meets Play's target-API requirement. |
+| Data on the phone | An encrypted (SQLCipher, AES-256) copy of what the app last showed, for offline use: orders, the pickup code of a ready order, notifications, support requests, the active chat, the shop's board, earnings and settings; never files, legal documents, passwords, bank/tax or payment details; admins keep nothing. Key in the Keystore; deleted at sign-out, account switch and account deletion; pruned after 30 days. `android:allowBackup="false"` plus backup and data-extraction rules that exclude everything (no cloud backup, no device-to-device transfer). See [offline.md](offline.md). |
 | Account deletion | In the app: Account → Edit profile → Delete account (asks for the password; shops close their shop account the same way). On the web: https://www.printbot.cloud/delete-account. |
 | iOS | Purpose strings for location (when in use), camera, photo library and Face ID; `PrivacyInfo.xcprivacy` (no tracking; data types below; UserDefaults `CA92.1`, file timestamps `C617.1`) added to the Runner target's resources; iPad supports all four orientations (multitasking); launch screen uses the brand colour in light and the neutral dark in dark mode; 1024 pt App Store icon is opaque. |
 | Release builds | `PRINTBOT_SIGNING_PROPERTIES=".../key.properties" flutter build appbundle --release` gives `build/app/outputs/bundle/release/app-release.aab` (70 MB, signed with the release key, SHA-256 `1D:9D:C7:39…`). The website keeps using `flutter build apk --release --split-per-abi`. |
@@ -41,7 +42,7 @@ needed from the owner or a Mac. Keep this in step with `ios/Runner/PrivacyInfo.x
 | In-app messages | Yes (support conversations) | No | Yes | Customer support |
 | Device or other IDs | Yes (push token) | No | Yes (notifications) | App functionality |
 
-No ads, no analytics or crash-reporting SDKs, no data sold, no tracking.
+No ads, no analytics or crash-reporting SDKs, no data sold, no tracking. The offline copy on the phone (docs/offline.md) is the same data, kept on the device and encrypted, so it adds nothing to the form; "Data is encrypted in transit" stays yes, and the privacy policy should mention the copy (wording in offline.md).
 
 **Other declarations:** Ads: none. Content rating (IARC): a utility/shopping app with no user-generated public content, no violence, no gambling; users pay for physical services. Financial features: none offered (payments for print services only). News, health, government: no. Location permission: foreground only, no declaration form needed.
 

@@ -43,9 +43,16 @@ dependencies:
   local_auth_android: ^2.4.0
   # Passkeys and Google ID tokens through Android Credential Manager (lib/features/auth/platform_credentials.dart).
   credential_manager: ^5.1.0
+  # The encrypted offline copy of what the app last showed (lib/core/offline/, docs/offline.md): SQLite with
+  # SQLCipher (AES-256) from Maven Central's net.zetetic:sqlcipher-android, and the phone's network state.
+  sqflite_sqlcipher: ^3.4.1
+  connectivity_plus: ^7.3.1
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  # On-device tests (integration_test/): the real SQLCipher database on the emulator.
+  integration_test:
     sdk: flutter
   flutter_lints: any
 

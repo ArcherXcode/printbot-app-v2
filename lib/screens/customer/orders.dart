@@ -10,6 +10,7 @@ import '../../core/api/json.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/orders/common.dart';
 import '../../features/orders/notifications_bell.dart';
+import '../../features/offline/offline.dart';
 import '../../features/orders/orders_data.dart';
 import '../../ui/ui.dart';
 import 'order_detail.dart';
@@ -169,6 +170,9 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       ready: summary?.items.where(isReadyOrder).length ?? 0,
     );
     final sortLabel = _sorts.firstWhere((s) => s.$1 == _sort, orElse: () => _sorts.first).$2;
+    final offline = offlineNotice(ref, [
+      for (final query in [_query(activeStatusList, 1), _query(pastStatusList, 1)]) ?orderHistorySlot(query),
+    ]);
 
     final sections = <({String title, List<Json> items})>[
       if (!loading && _show != 'past' && active.isNotEmpty) (title: 'In progress', items: active),
@@ -253,6 +257,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
               value: _show,
               onChanged: (value) => setState(() => _show = value),
             ),
+            if (offline != null) ...[const SizedBox(height: 16), offline],
             if (loading) ...[const SizedBox(height: 16), const SkeletonRows(count: 5)],
           ]),
         ),

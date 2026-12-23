@@ -9,8 +9,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/jwt.dart';
 import '../../core/auth/session.dart';
+import '../../core/offline/network_status.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../features/offline/offline.dart';
 import '../../features/orders/common.dart';
 import '../../features/orders/notifications_bell.dart';
 import '../../ui/ui.dart';
@@ -147,6 +149,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
   }
 
   Future<void> _markAllRead() async {
+    if (refuseOffline(ref.read(networkStatusProvider), 'Marking them read')) return;
     setState(() => _markingAll = true);
     try {
       await ref.read(apiClientProvider).patch('/notifications/read-all');
@@ -266,6 +269,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
       onRefresh: () => ref.refresh(notificationHistoryProvider(_limit).future),
       children: [
         SmoothSwitcher(child: header),
+        offlineNotice(ref, [notificationsSlot(_limit)]),
         if (!loading && groups.isNotEmpty)
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (var g = 0; g < groups.length; g++) ...[

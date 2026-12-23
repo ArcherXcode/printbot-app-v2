@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api/api_error.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
+import '../../core/offline/network_status.dart';
 import '../../core/preferences.dart';
 import '../../data/api.dart';
 import '../../data/models.dart';
@@ -214,6 +215,11 @@ class CheckoutController extends Notifier<CheckoutState> {
     // A legal document has no file on the phone: it's saved encrypted by the document editor, never uploaded from here.
     if (file == null || file.sealed != null) return;
     _inFlight.remove(key)?.cancel();
+    // Offline: not started (and not queued); the file says why and can be sent again later.
+    if (ref.read(networkStatusProvider).offline) {
+      updateFile(key, (f) => f.copyWith(status: UploadStatus.failed, progress: 0, error: "You're offline. Uploading needs an internet connection.", uploaded: null));
+      return;
+    }
     final token = CancelToken();
     _inFlight[key] = token;
     updateFile(key, (f) => f.copyWith(status: UploadStatus.uploading, progress: 0, error: null, uploaded: null));

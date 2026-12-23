@@ -21,6 +21,9 @@ class ApiError implements Exception {
 
   bool get isAuthFailure => status == 401 || status == 403;
 
+  /// No answer from PrintBot: no connection, or it took too long. Screens then show the phone's saved copy.
+  bool get isOffline => code == 'NETWORK_ERROR' || code == 'TIMEOUT';
+
   /// Builds the error from a response's status and the envelope's `error` object (`{ code, message }`).
   factory ApiError.fromResponse({required int status, Object? envelopeError, String? statusText, int? retryAfterSeconds}) {
     final error = envelopeError is Map ? envelopeError : const {};

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
+import '../../core/offline/network_status.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../ui/ui.dart';
@@ -19,6 +20,7 @@ import 'widgets/reject_sheet.dart';
 import 'widgets/screen_focus.dart';
 import 'widgets/vendor_actions.dart';
 import 'widgets/verify_code_sheet.dart';
+import '../../features/offline/offline.dart';
 import '../../features/orders/common.dart';
 import '../../features/orders/notifications_bell.dart';
 
@@ -126,6 +128,7 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
 
   /// Optimistic, like Expo's cache update: the signed-in shop's profile flips right away and rolls back on error.
   Future<void> _toggleOpen(bool next, String? opensAt) async {
+    if (refuseOffline(ref.read(networkStatusProvider), next ? 'Opening the shop' : 'Closing the shop')) return;
     final session = ref.read(sessionProvider.notifier);
     session.patchVendor({'is_open': next});
     setState(() => _updatingShop = true);
@@ -147,6 +150,7 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
   void _act(Json order, List<Json> ready) {
     final spec = nextAction(order['status']);
     if (spec == null) return;
+    if (refuseOffline(ref.read(networkStatusProvider), offlineActionName(spec.action))) return;
     if (spec.action == VendorAction.verify) {
       showVerifyCodeSheet(context, readyOrders: ready, orderId: '${order['id']}');
     } else {
@@ -163,6 +167,7 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
     final byColumn = groupByColumn(orders);
     final loading = ordersAsync.isLoading && !ordersAsync.hasValue;
     final failed = ordersAsync.hasError && !ordersAsync.isLoading;
+    final online = isOnline(ref);
 
     // "Verify code" home-screen shortcut (`/board?verify=1`): open the pickup-code sheet straight away.
     final verifyParam = GoRouterState.of(context).uri.queryParameters['verify'];
@@ -230,7 +235,10 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
               label: 'Verify code',
               semanticLabel: 'Verify a pickup code',
               fullWidth: true,
-              onPressed: () => showVerifyCodeSheet(context, readyOrders: byColumn['READY']!),
+              onPressed: () {
+                if (refuseOffline(ref.read(networkStatusProvider), 'Checking a pickup code')) return;
+                showVerifyCodeSheet(context, readyOrders: byColumn['READY']!);
+              },
             ),
           ),
           const SizedBox(width: 8),
@@ -270,7 +278,8 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
               '${order['id']}',
               SwipeActions(
                 card: true,
-                enabled: canReject(order['status']),
+                // Offline, nothing on an order can change.
+                enabled: online && canReject(order['status']),
                 actions: [
                   if (normalizeStatus(order['status']) == 'PAID')
                     SwipeAction(label: 'Accept', tone: SwipeTone.accent, onPressed: () => _actions.run(VendorAction.accept, '${order['id']}')),
@@ -284,7 +293,7 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
                   selected: _open == '${order['id']}' && ListDetail.showsBoth(context),
                   pending: _actions.pendingFor('${order['id']}'),
                   onOpen: () => _openOrder('${order['id']}'),
-                  onAction: () => _act(order, byColumn['READY']!),
+                  onAction: online ? () => _act(order, byColumn['READY']!) : null,
                 ),
               ),
             ),
@@ -331,6 +340,7 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
             actionLabel: 'Set prices',
             onAction: () => context.push('/prices'),
           ),
+        offlineNotice(ref, const [vendorBoardSlot], note: shopOfflineNote),
         if (failed && orders.isEmpty)
           PbBanner(inset: true, tone: BannerTone.danger, text: "Couldn't load orders. Check your connection.", actionLabel: 'Try again', onAction: () => ref.invalidate(openVendorOrdersProvider)),
         SmoothSwitcher(child: list),
@@ -385,7 +395,10 @@ class BoardRow extends StatelessWidget {
   final Json order;
   final DateTime now;
   final bool highlighted, pending, selected;
-  final VoidCallback onOpen, onAction;
+  final VoidCallback onOpen;
+
+  /// Null while offline: the button shows, disabled.
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {

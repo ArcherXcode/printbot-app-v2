@@ -7,15 +7,28 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
+import '../../core/offline/cache_policy.dart';
+import '../../core/offline/read_through.dart';
 import '../../ui/ui.dart';
 import 'common.dart';
 
 /// `GET /notifications/history?page=1&limit=…` (contract v2 §5), newest first, for every role. The bell asks for 20,
 /// the Notifications screen for 30 more each time "Show older" is tapped (at most 100).
 final notificationHistoryProvider = FutureProvider.autoDispose.family<PageOf<Json>, int>(
-  (ref, limit) async => PageOf.fromJson(await ref.watch(apiClientProvider).get('/notifications/history', query: {'page': 1, 'limit': limit}), (json) => json),
+  (ref, limit) {
+    final api = ref.watch(apiClientProvider);
+    return readThrough(
+      ref,
+      notificationsSlot(limit),
+      () async => PageOf.fromJson(await api.get('/notifications/history', query: {'page': 1, 'limit': limit}), (json) => json),
+      encode: encodeJsonPage,
+      decode: decodeJsonPage,
+    );
+  },
   retry: queryRetry,
 );
+
+CacheSlot notificationsSlot(int limit) => CacheSlot(CacheKind.notifications, '$limit');
 
 /// Bell for a brand header's top row (expoPrintbotApp components/notifications/NotificationsBell.tsx, and the same bell
 /// drawn inline by the customer Home and the shop board): opens Notifications, with a dot while any of the newest 20

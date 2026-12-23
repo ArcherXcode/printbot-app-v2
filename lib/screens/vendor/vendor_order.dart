@@ -13,6 +13,7 @@ import '../../core/api/api_error.dart';
 import '../../core/api/json.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../features/offline/offline.dart';
 import '../../features/orders/invoices.dart';
 import '../../ui/ui.dart';
 import 'data/shop_files.dart' show shopCanOpenFiles;
@@ -114,6 +115,8 @@ class _VendorOrderScreenState extends ConsumerState<VendorOrderScreen> {
     final order = orderQuery.value;
     final spec = order != null ? nextAction(order['status']) : null;
     final loading = orderQuery.isLoading && !orderQuery.hasValue;
+    // Offline the ticket is the saved copy and its actions wait for the connection.
+    final online = isOnline(ref);
 
     Widget body;
     if (loading) {
@@ -143,7 +146,7 @@ class _VendorOrderScreenState extends ConsumerState<VendorOrderScreen> {
     }
 
     final footer = order != null && spec != null
-        ? BottomBar(children: [
+        ? BottomBar(hint: online ? null : "You're offline. ${offlineActionName(spec.action)} needs the internet.", children: [
             Row(children: [
               if (canReject(order['status'])) ...[
                 SizedBox(
@@ -153,7 +156,7 @@ class _VendorOrderScreenState extends ConsumerState<VendorOrderScreen> {
                     variant: ButtonVariant.destructiveSecondary,
                     label: 'Reject',
                     fullWidth: true,
-                    onPressed: () => showRejectSheet(context, orderId: '${order['id']}', amount: order['total_price']),
+                    onPressed: online ? () => showRejectSheet(context, orderId: '${order['id']}', amount: order['total_price']) : null,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -165,9 +168,11 @@ class _VendorOrderScreenState extends ConsumerState<VendorOrderScreen> {
                   icon: spec.icon,
                   fullWidth: true,
                   loading: _actions.pendingFor('${order['id']}'),
-                  onPressed: () => spec.action == VendorAction.verify
-                      ? showVerifyCodeSheet(context, readyOrders: [_record(order)], orderId: '${order['id']}')
-                      : _actions.run(spec.action, '${order['id']}'),
+                  onPressed: !online
+                      ? null
+                      : () => spec.action == VendorAction.verify
+                          ? showVerifyCodeSheet(context, readyOrders: [_record(order)], orderId: '${order['id']}')
+                          : _actions.run(spec.action, '${order['id']}'),
                 ),
               ),
             ]),
@@ -323,6 +328,7 @@ class _TicketBodyState extends ConsumerState<_TicketBody> {
           if (offer != null) _InfoStrip(icon: LucideIcons.ticket_percent, bg: p.successSubtle, fg: p.successText, tone: TextTone.successText, text: offer),
         ], 12)),
       ),
+      offlineNotice(ref, [vendorOrderSlot(asString(order['id']) ?? '')]),
       if (status == 'UNCOLLECTED')
         PbBanner(
           inset: true,

@@ -8,12 +8,14 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/api_error.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
+import '../../core/offline/network_status.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/orders/common.dart';
 import '../../features/orders/invoices.dart';
 import '../../features/orders/orders_data.dart';
 import '../../features/orders/rating_card.dart';
 import '../../features/device/contact.dart';
+import '../../features/offline/offline.dart';
 import '../../ui/ui.dart';
 import '../secure/widgets/legal_document_item.dart' show LegalDocumentItem;
 import 'orders/order_format.dart';
@@ -137,6 +139,7 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
   String get _id => asString(order['id']) ?? '';
 
   Future<void> _askNewCode() async {
+    if (refuseOffline(ref.read(networkStatusProvider), 'A new pickup code', result: 'Your current code still works.')) return;
     final ok = await confirmAction(context, title: 'Get a new pickup code?', message: 'Your current code will stop working.', confirmLabel: 'New code');
     if (!ok || !mounted) return;
     setState(() => _regenerating = true);
@@ -189,6 +192,8 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
     final invoices = asJsonList(order['invoices']);
     final offerTitle = coupon != null ? 'Offer ${asString(coupon['code']) ?? ''}' : 'Offer';
     final uncollectedAt = formatDateTimeOf(order['uncollected_at']);
+    // Offline: what was saved, and when (the code shown is the one saved while the order was ready).
+    final offline = offlineNotice(ref, [orderSlot(_id)], note: status == 'READY' ? 'Show this code at the shop. Getting a new one needs the internet.' : null);
 
     final children = <Widget?>[
       // Overlaps the hero: the pickup code once it's ready, otherwise where the order is.
@@ -209,6 +214,7 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
               )
             : OrderTimeline(key: const ValueKey('timeline'), order: order),
       ),
+      offline,
       if (collectBy != null) PbBanner(inset: true, tone: closingSoon ? BannerTone.warning : BannerTone.info, icon: LucideIcons.hourglass, title: collectBy, text: pickupWindowRule),
       if (status == 'UNCOLLECTED')
         PbBanner(

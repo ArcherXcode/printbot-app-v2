@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/format.dart';
+import '../../core/offline/network_status.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/checkout/catalog.dart';
@@ -14,6 +15,7 @@ import '../../features/checkout/checkout_state.dart';
 import '../../features/checkout/payments.dart';
 import '../../features/checkout/quote.dart';
 import '../../features/checkout/rules.dart';
+import '../../features/offline/offline.dart';
 import '../../ui/ui.dart';
 import 'checkout/checkout_header.dart';
 import 'checkout/common.dart';
@@ -67,6 +69,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   Future<void> _pay(double total, String? couponCode) async {
     // A double tap must not open two payments.
     if (_opening) return;
+    // Never queued: paying offline is refused now.
+    if (refuseOffline(ref.read(networkStatusProvider), 'Paying', result: 'Nothing was charged.')) return;
     _opening = true;
     // Pay for exactly what this quote shows: its total and the coupon it applied.
     armPayIntent(ReviewedPrice(total: total, couponCode: couponCode));
@@ -111,7 +115,10 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       if (mounted) _pollShop(vendor.id, closed);
     });
 
-    final hint = unresolved != null
+    final online = isOnline(ref);
+    final hint = !online
+        ? "You're offline. Paying needs an internet connection."
+        : unresolved != null
         ? 'You can pay once we know about your earlier payment.'
         : closed
             ? 'You can pay once the shop opens${opens != null ? ' at $opens' : ''}.'
@@ -139,7 +146,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             size: ButtonSize.lg,
             fullWidth: true,
             loading: payload != null && updating && error == null,
-            onPressed: !draftQuote.canPay || unresolved != null || closed ? null : () => _pay(quote!.total, quote.coupon?.code),
+            onPressed: !online || !draftQuote.canPay || unresolved != null || closed ? null : () => _pay(quote!.total, quote.coupon?.code),
           ),
         ],
       ),

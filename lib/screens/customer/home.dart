@@ -18,7 +18,9 @@ import '../../features/checkout/rules.dart' show firstCheckoutStep, serviceLabel
 import '../../features/discovery/discovery_data.dart';
 import '../../features/discovery/location.dart';
 import '../../features/discovery/shops.dart';
+import '../../features/offline/offline.dart';
 import '../../features/orders/notifications_bell.dart';
+import '../../features/orders/orders_data.dart' show orderSlot;
 import '../../ui/ui.dart';
 import 'checkout/begin_order.dart';
 import 'discovery/home_widgets.dart';
@@ -264,6 +266,13 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 
     // ---- Cards overlapping the header ----
     final topCards = <Widget>[];
+    // Offline: the saved orders, code and shops, and when they were saved.
+    final offline = offlineNotice(ref, [
+      activeOrdersPreviewSlot,
+      ?shopListSlot(list.query),
+      if (readyOrder != null) orderSlot('${readyOrder['id']}'),
+    ], note: customerOfflineNote);
+    if (offline != null) topCards.add(KeyedSubtree(key: const ValueKey('offline'), child: offline));
     for (final order in activeOrders) {
       final id = '${order['id']}';
       final isReady = normalizeStatus(order['status']) == 'READY';

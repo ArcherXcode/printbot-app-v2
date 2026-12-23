@@ -12,6 +12,7 @@ import '../../data/models.dart';
 import '../../features/checkout/checkout_state.dart';
 import '../../features/discovery/discovery_data.dart';
 import '../../features/discovery/shops.dart';
+import '../../features/offline/offline.dart';
 import '../../ui/ui.dart';
 import 'checkout/checkout_header.dart' show CheckoutScaffold, CheckoutStepHeader;
 import 'checkout/begin_order.dart';
@@ -136,6 +137,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       },
       children: [
         const CheckoutStepHeader(step: 1, serviceType: null),
+        offlineNotice(ref, [shopSlot(widget.vendorId), shopCatalogSlot(widget.vendorId)], note: 'Placing an order needs the internet.'),
         SmoothSwitcher(child: content),
       ],
     );

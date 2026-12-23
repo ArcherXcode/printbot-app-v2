@@ -9,6 +9,7 @@ import '../../core/auth/session.dart';
 import '../../core/format.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/chat/chat_availability.dart';
+import '../../features/offline/offline.dart';
 import '../../features/orders/common.dart';
 import '../../features/device/contact.dart';
 import '../../ui/ui.dart';
@@ -103,6 +104,7 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
       ),
       children: [
         _GetHelpCard(isShop: isShop, onPressed: () => context.push('/support/create')),
+        offlineNotice(ref, const [supportTicketsSlot], note: 'New requests and replies need the internet.'),
         // Live chat, when the server has it (nothing at all otherwise).
         if (chatOn) const ChatEntryCard(),
         SmoothSwitcher(child: list),

@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
+import '../../core/offline/cache_policy.dart';
+import '../../core/offline/offline_store.dart';
+import '../../core/offline/read_through.dart';
+import '../../data/status.dart';
 import 'common.dart';
 
 /// The customer's orders (expoPrintbotApp lib/assetHooksApis/orders/api.ts + hooks.ts), as raw JSON like the Expo
@@ -33,28 +39,89 @@ class OrdersRevision extends Notifier<({int orders, int payments})> {
 
 final ordersRevisionProvider = NotifierProvider<OrdersRevision, ({int orders, int payments})>(OrdersRevision.new);
 
+/// Where a history list is kept offline; searches aren't kept.
+CacheSlot? orderHistorySlot(HistoryQuery query) => (query.q ?? '').isEmpty
+    ? CacheSlot(CacheKind.orderList, 'status=${query.status ?? ''};sort=${query.sort ?? ''};page=${query.page};limit=${query.limit}')
+    : null;
+
 final orderHistoryProvider = FutureProvider.autoDispose.family<PageOf<Json>, HistoryQuery>(
-  (ref, query) async {
+  (ref, query) {
     ref.watch(ordersRevisionProvider.select((revision) => revision.orders));
-    return PageOf.fromJson(
-    await ref.watch(apiClientProvider).get('/orders/history', query: {
-      'status': query.status,
-      'q': query.q,
-      'sort': query.sort,
-      'page': query.page,
-      'limit': query.limit,
-    }),
-    (json) => json,
-  );
+    final api = ref.watch(apiClientProvider);
+    final store = ref.read(offlineStoreProvider);
+    return readThrough(
+      ref,
+      orderHistorySlot(query),
+      () async {
+        final page = PageOf.fromJson(
+          await api.get('/orders/history', query: {'status': query.status, 'q': query.q, 'sort': query.sort, 'page': query.page, 'limit': query.limit}),
+          (json) => json,
+        );
+        unawaited(forgetPickupCodes(store, page.items));
+        return page;
+      },
+      encode: encodeJsonPage,
+      decode: decodeJsonPage,
+    );
   },
   retry: listRetry,
 );
 
 /// `GET /orders/:id`. The order screen refreshes it every 10 s while it's open and the order can still change.
 final orderDetailProvider = FutureProvider.autoDispose.family<Json, String>(
-  (ref, id) async => asJson(await ref.watch(apiClientProvider).get('/orders/${Uri.encodeComponent(id)}')),
+  (ref, id) {
+    final api = ref.watch(apiClientProvider);
+    return readOrderThrough(ref, id, () async => asJson(await api.get('/orders/${Uri.encodeComponent(id)}')));
+  },
   retry: queryRetry,
 );
+
+CacheSlot orderSlot(String id) => CacheSlot(CacheKind.order, id);
+CacheSlot pickupCodeSlot(String id) => CacheSlot(CacheKind.pickupCode, id);
+
+/// A customer's order with the phone's saved copy behind it (docs/offline.md). The copy never holds the pickup code:
+/// that is kept apart, only while the order is ready and the code valid, and goes as soon as an answer shows the order
+/// collected, refunded or closed.
+Future<Json> readOrderThrough(Ref ref, String id, Future<Json> Function() fetch) async {
+  final store = ref.read(offlineStoreProvider);
+  final order = await readThrough<Json>(
+    ref,
+    orderSlot(id),
+    () async {
+      final generation = store.generation;
+      final order = await fetch();
+      await keepPickupCode(store, id, order, generation: generation);
+      return order;
+    },
+    encode: encodeJson,
+    decode: decodeJson,
+  );
+  if (order.containsKey('pickup_otp') || normalizeStatus(order['status']) != 'READY') return order;
+  // The saved copy of a ready order: its code, while it is still valid.
+  final saved = asJson((await store.read(pickupCodeSlot(id)))?.json);
+  final code = asString(saved['code']);
+  final validUntil = asDate(saved['valid_until']);
+  if (code == null || (validUntil != null && validUntil.isBefore(DateTime.now()))) return order;
+  return {...order, 'pickup_otp': code, 'otp_expiry': saved['valid_until']};
+}
+
+/// Saves a ready order's pickup code (apart from the order), or forgets it once the order is anything else.
+Future<void> keepPickupCode(OfflineStore store, String id, Json order, {int? generation}) async {
+  final code = asString(order['pickup_otp']);
+  if (normalizeStatus(order['status']) == 'READY' && code != null) {
+    await store.write(pickupCodeSlot(id), {'code': code, 'valid_until': order['otp_expiry']}, generation: generation);
+  } else {
+    await store.remove(pickupCodeSlot(id));
+  }
+}
+
+/// A list showed these orders: the codes of those that are no longer ready go.
+Future<void> forgetPickupCodes(OfflineStore store, List<Json> orders) async {
+  for (final order in orders) {
+    final id = asString(order['id']);
+    if (id != null && normalizeStatus(order['status']) != 'READY') await store.remove(pickupCodeSlot(id));
+  }
+}
 
 /// `GET /sealed-files/:id`: what a legal document on an order is (kind, pages, who edited it, whether it can change).
 final sealedFileProvider = FutureProvider.autoDispose.family<Json, String>(

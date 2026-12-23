@@ -6,6 +6,8 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/jwt.dart';
 import '../../../core/auth/session.dart';
+import '../../../core/offline/cache_policy.dart';
+import '../../../core/offline/read_through.dart';
 import '../../../data/badges.dart';
 import '../../../data/status.dart';
 import '../../../features/orders/common.dart';
@@ -19,9 +21,20 @@ const supportHours = 'Monday–Friday 9:00 AM – 6:00 PM IST; Saturday 10:00 AM
 
 /// `GET /support/tickets?page=1&limit=50`: the person's conversations (a shop also gets its customers' questions).
 final supportTicketsProvider = FutureProvider.autoDispose<PageOf<Json>>(
-  (ref) async => PageOf.fromJson(await ref.watch(apiClientProvider).get('/support/tickets', query: {'page': 1, 'limit': 50}), (json) => json),
+  (ref) {
+    final api = ref.watch(apiClientProvider);
+    return readThrough(
+      ref,
+      supportTicketsSlot,
+      () async => PageOf.fromJson(await api.get('/support/tickets', query: {'page': 1, 'limit': 50}), (json) => json),
+      encode: encodeJsonPage,
+      decode: decodeJsonPage,
+    );
+  },
   retry: listRetry,
 );
+
+const supportTicketsSlot = CacheSlot(CacheKind.supportTickets, 'list');
 
 /// `GET /support/tickets/:id`: one conversation with its messages. The screen checks every 15 s while open.
 final supportTicketProvider = FutureProvider.autoDispose.family<Json, String>(

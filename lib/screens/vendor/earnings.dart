@@ -8,6 +8,7 @@ import '../../features/fees/fee_widgets.dart';
 import '../../features/fees/fees.dart';
 import '../../core/api/json.dart';
 import '../../core/theme/tokens.dart';
+import '../../features/offline/offline.dart';
 import '../../features/orders/invoices.dart';
 import '../../ui/ui.dart';
 import 'data/vendor_api.dart';
@@ -137,6 +138,7 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
     } else {
       final summaryJson = asJson(data?['summary']);
       body = [
+        offlineNotice(ref, const [vendorDashboardSlot, payoutSummarySlot, vendorPayoutsSlot, vendorPaymentsSlot]),
         if (summaryQuery.hasError && !summaryQuery.isLoading)
           PbBanner(inset: true, tone: BannerTone.warning, text: "Couldn't load your payout summary.", actionLabel: 'Try again', onAction: () => ref.invalidate(payoutSummaryProvider)),
         if (data != null)
