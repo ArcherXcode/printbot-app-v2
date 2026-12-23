@@ -11,6 +11,9 @@ import '../../core/auth/session.dart';
 import '../../core/format.dart';
 import '../../core/push/push.dart';
 import '../../core/theme/tokens.dart';
+import '../../features/auth/google_sign_in.dart' show googleOffered;
+import '../../features/auth/google_widgets.dart';
+import '../../features/auth/methods_api.dart';
 import '../../features/discovery/location.dart';
 import '../../features/discovery/places.dart' show Coords;
 import '../../features/orders/common.dart';
@@ -22,7 +25,8 @@ import '../../ui/ui.dart';
 import 'account/account_data.dart';
 import 'account/account_sheets.dart';
 import 'account/notifications_row.dart';
-import '../secure/legal/devices.dart' show secureDeviceProvider;
+import 'account/sign_in_security.dart';
+import '../secure/legal/devices.dart' show SecureDeviceStatus, secureDeviceProvider;
 import '../secure/legal_service_row.dart';
 import '../vendor/data/vendor_api.dart' show myOffersProvider;
 import 'account/theme_mode.dart';
@@ -36,6 +40,11 @@ import 'support/tickets.dart';
 /// profile card (initials on brand, name, email) overlapping it → grouped settings with icon tiles tinted by group →
 /// sign out. Used by the customer and shop Account tabs and, [pushed] under a cobalt nav bar, by the admin
 /// "More → Account" screen (the default for admins).
+///
+/// Sign-in and security (docs/sign-in-methods.md): the password, passkeys, two-step verification with its recovery
+/// codes, a linked Google account, biometric unlock, secure devices and signing out everywhere. Shop accounts handle
+/// payouts, so for them it comes first, with a nudge until they have a passkey or two-step verification (owner decision
+/// 5). A server without these routes shows only the rows it had before.
 class AccountScreen extends ConsumerStatefulWidget {
   const AccountScreen({super.key, this.pushed});
   final bool? pushed;
@@ -178,6 +187,105 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         ),
       );
 
+  /// Sign-in and security: one widget (the shop owners' nudge and the section), placed first for shops.
+  Widget _signInSecurity({
+    required bool isVendor,
+    required bool isAdmin,
+    required bool twoFactorOn,
+    required bool biometricsEnabled,
+    required SecureDeviceStatus? secure,
+    required bool secureKnown,
+  }) {
+    final methods = ref.watch(signInMethodsProvider).value;
+    final passkeys = methods?.passkeys ?? const <Passkey>[];
+    final authenticator = methods?.twoFactorMethod == 'authenticator';
+    final recovery = methods?.recoveryCodes;
+    // Google is for customers and shops (the admin sign-in has none), on a phone that can get its tokens.
+    final config = ref.watch(signInMethodsConfigProvider).value ?? SignInMethodsConfig.off;
+    final google = methods != null && methods.googleAvailable && !isAdmin && googleOffered(ref, config);
+    final passkeysOffered = methods?.passkeysAvailable ?? false;
+    final unprotected = isVendor && methods != null && !twoFactorOn && passkeys.isEmpty;
+    final section = ListSection(
+      header: 'Sign-in and security',
+      footer: isVendor ? "Your shop's payouts depend on this account. Keep it locked down." : null,
+      children: [
+        ListRow(icon: LucideIcons.key_round, iconTone: TileTone.success, title: 'Change password', onPressed: () => showPasswordSheet(context, ref)),
+        if (passkeysOffered)
+          ListRow(
+            icon: LucideIcons.fingerprint_pattern,
+            iconTone: TileTone.success,
+            title: 'Passkeys',
+            subtitle: passkeys.isNotEmpty ? 'Sign in without a password' : 'Sign in with your fingerprint, face or screen lock.',
+            value: passkeys.isNotEmpty ? '${passkeys.length}' : 'Not set up',
+            onPressed: () => showPasskeysSheet(context),
+          ),
+        ListRow(
+          icon: LucideIcons.shield_check,
+          iconTone: TileTone.success,
+          title: 'Two-step verification',
+          subtitle: !twoFactorOn ? null : (authenticator ? 'Authenticator app' : 'Email codes'),
+          value: twoFactorOn ? 'On' : 'Off',
+          onPressed: () => showTwoFactorSheet(context, enabled: twoFactorOn, onChanged: () => reloadProfile(ref)),
+        ),
+        if (authenticator && recovery != null && recovery.available)
+          ListRow(
+            icon: LucideIcons.life_buoy,
+            iconTone: recovery.low ? TileTone.warning : TileTone.success,
+            title: 'Recovery codes',
+            subtitle: recovery.total == 0 ? 'Not made yet. Make them in case you lose your phone.' : "For when you can't use your authenticator app.",
+            value: recovery.total == 0 ? null : '${recovery.remaining} of ${recovery.total} left',
+            onPressed: () => showRecoveryCodesSheet(context),
+          ),
+        if (google)
+          ListRow(
+            leading: const GoogleTile(size: 36),
+            leadingWidth: 36,
+            title: 'Google account',
+            subtitle: methods.google.linked ? 'Sign in with Google' : null,
+            value: methods.google.linked ? 'Linked' : 'Not linked',
+            onPressed: () => showGoogleAccountSheet(context),
+          ),
+        if (_biometrics case final biometrics?)
+          ListRow(
+            icon: biometrics.face ? LucideIcons.scan_face : LucideIcons.fingerprint_pattern,
+            iconTone: TileTone.success,
+            title: 'Unlock with ${biometrics.name}',
+            trailing: PbSwitch(
+              semanticLabel: 'Unlock with ${biometrics.name}',
+              value: biometricsEnabled,
+              onChanged: _switchingBiometrics ? null : _toggleBiometrics,
+            ),
+          ),
+        if (!isAdmin)
+          ListRow(
+            icon: LucideIcons.lock_keyhole,
+            iconTone: TileTone.success,
+            title: 'Secure devices',
+            subtitle: secureKnown ? (secure!.isSetUp ? 'This phone can open legal documents.' : "For legal documents. This phone isn't set up.") : 'For legal documents.',
+            value: secureKnown && secure!.deviceCount > 0 ? '${secure.deviceCount}' : null,
+            onPressed: () => context.push('/secure-devices'),
+          ),
+        ListRow(icon: LucideIcons.monitor_smartphone, iconTone: TileTone.success, title: 'Sign out of all devices', onPressed: _signOutEverywhere),
+      ],
+    );
+    if (!unprotected) return section;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: gutter,
+        child: PbBanner(
+          tone: BannerTone.warning,
+          icon: LucideIcons.shield_ellipsis,
+          title: 'Protect your shop account',
+          text: "Add a passkey or turn on an authenticator app, so a stolen password alone can't get in.",
+          actionLabel: passkeysOffered ? 'Add a passkey' : 'Turn on two-step verification',
+          onAction: passkeysOffered ? () => showPasskeysSheet(context) : () => showTwoFactorSheet(context, enabled: false, onChanged: () => reloadProfile(ref)),
+        ),
+      ),
+      const SizedBox(height: 16),
+      section,
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
@@ -214,6 +322,14 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final greetingName = firstName(givenName);
     final headerLine = isVendor ? 'Your shop, payouts and security.' : (isCustomer ? 'Profile, preferences and security.' : 'Profile and security.');
     final vendorStatus = asString(vendor?['status']);
+    final signInSecurity = _signInSecurity(
+      isVendor: isVendor,
+      isAdmin: role == Role.admin,
+      twoFactorOn: twoFactorOn,
+      biometricsEnabled: biometricsEnabled,
+      secure: secure,
+      secureKnown: secureKnown,
+    );
 
     return PbScreen(
       navBar: pushed ? NavBarStyle.brand : NavBarStyle.none,
@@ -263,6 +379,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ),
         ),
         if (meQuery.isLoading && sessionUser.isEmpty) const Padding(padding: gutter, child: Skeleton(height: 44)),
+
+        // Shops: their payouts depend on this account, so its security comes first.
+        if (isVendor) signInSecurity,
 
         if (isVendor && vendor != null)
           ListSection(header: 'Shop', footer: 'Customers can’t order outside your opening hours. Turn off “Open for orders” for breaks.', children: [
@@ -333,37 +452,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ListRow(icon: LucideIcons.sun_moon, iconTone: TileTone.brand, title: 'Appearance', value: appearance.label, onPressed: _appearanceSheet),
         ]),
 
-        ListSection(header: 'Security', children: [
-          ListRow(icon: LucideIcons.key_round, iconTone: TileTone.success, title: 'Change password', onPressed: () => showPasswordSheet(context, ref)),
-          ListRow(
-            icon: LucideIcons.shield_check,
-            iconTone: TileTone.success,
-            title: 'Two-step verification',
-            value: twoFactorOn ? 'On' : 'Off',
-            onPressed: () => showTwoFactorSheet(context, enabled: twoFactorOn, onChanged: () => reloadProfile(ref)),
-          ),
-          if (_biometrics case final biometrics?)
-            ListRow(
-              icon: biometrics.face ? LucideIcons.scan_face : LucideIcons.fingerprint_pattern,
-              iconTone: TileTone.success,
-              title: 'Unlock with ${biometrics.name}',
-              trailing: PbSwitch(
-                semanticLabel: 'Unlock with ${biometrics.name}',
-                value: biometricsEnabled,
-                onChanged: _switchingBiometrics ? null : _toggleBiometrics,
-              ),
-            ),
-          if (role != Role.admin)
-            ListRow(
-              icon: LucideIcons.lock_keyhole,
-              iconTone: TileTone.success,
-              title: 'Secure devices',
-              subtitle: secureKnown ? (secure.isSetUp ? 'This phone can open legal documents.' : "For legal documents. This phone isn't set up.") : 'For legal documents.',
-              value: secureKnown && secure.deviceCount > 0 ? '${secure.deviceCount}' : null,
-              onPressed: () => context.push('/secure-devices'),
-            ),
-          ListRow(icon: LucideIcons.monitor_smartphone, iconTone: TileTone.success, title: 'Sign out of all devices', onPressed: _signOutEverywhere),
-        ]),
+        if (!isVendor) signInSecurity,
 
         ListSection(header: 'Help and legal', children: [
           if (isCustomer) ListRow(icon: LucideIcons.credit_card, iconTone: TileTone.warning, title: 'Payments and refunds', onPressed: () => context.push('/payments')),

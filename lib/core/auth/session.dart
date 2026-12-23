@@ -44,7 +44,18 @@ sealed class SignInResult {
 }
 
 class SignedIn extends SignInResult {
-  const SignedIn();
+  const SignedIn({this.recoveryCodesRemaining});
+
+  /// After a recovery-code sign-in: how many of the account's codes are left.
+  final int? recoveryCodesRemaining;
+}
+
+/// Google proved who this is, but no PrintBot account has that Google account: the person fills in the normal sign-up
+/// form (nothing comes from Google) and sends it with [token] (valid [expiresIn], 30 minutes).
+class GoogleSignupRequired extends SignInResult {
+  const GoogleSignupRequired({required this.token, required this.expiresIn});
+  final String token;
+  final Duration expiresIn;
 }
 
 class TwoFactorRequired extends SignInResult {
@@ -132,6 +143,36 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
     return _afterLogin(data);
   }
 
+  /// A passkey's answer to `POST /auth/passkeys/login/options` (docs/sign-in-methods.md): signs in, no second step.
+  Future<SignInResult> signInWithPasskey(String ceremonyId, Json credential) async {
+    final data = asJson(await _api.post('/auth/passkeys/login', {'ceremony_id': ceremonyId, 'credential': credential}));
+    return _afterLogin(data);
+  }
+
+  /// The authenticator step with one of the account's recovery codes instead of the app's code.
+  Future<SignInResult> verifyRecoveryCode(String challengeId, String code) async {
+    final data = asJson(await _api.post('/auth/2fa/recovery', {'challenge_id': challengeId, 'code': code.trim()}));
+    return _afterLogin(data);
+  }
+
+  /// A Google ID token made for this server's nonce: signed in, the account's second step, or a sign-up to fill in.
+  Future<SignInResult> signInWithGoogle(String idToken) async {
+    final data = asJson(await _api.post('/auth/google', {'id_token': idToken}));
+    if (data['requires_signup'] == true) {
+      final token = asString(data['google_signup_token']);
+      if (token == null || token.isEmpty) throw const ApiError(code: 'UNKNOWN', message: "Couldn't sign you up with Google. Please try again.");
+      return GoogleSignupRequired(token: token, expiresIn: Duration(seconds: asInt(data['expires_in']) ?? 1800));
+    }
+    return _afterLogin(data);
+  }
+
+  /// The sign-up form of a Google sign-up (`POST /auth/google/signup/user|vendor`): every field the person typed, no
+  /// password, the Google sign-up token and the email's verification token. Signs the new account in.
+  Future<SignInResult> signUpWithGoogle({required bool shop, required Map<String, Object> payload}) async {
+    final data = asJson(await _api.post('/auth/google/signup/${shop ? 'vendor' : 'user'}', payload));
+    return _afterLogin(data);
+  }
+
   Future<SignInResult> _afterLogin(Json data) async {
     if (data['requires_2fa'] == true && data['challenge_id'] is String) {
       return TwoFactorRequired(
@@ -147,7 +188,7 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
     // The biometric offer comes before the account's home opens (the Expo app keeps the sign-in screen up meanwhile).
     await ref.read(biometricsProvider.notifier).afterSignIn(account: asString(me['id']) ?? JwtClaims.tryParse(token)?.subject, firstName: asString(me['first_name']) ?? '');
     state = state.copyWith(status: SessionStatus.signedIn, user: me);
-    return const SignedIn();
+    return SignedIn(recoveryCodesRemaining: asInt(data['recovery_codes_remaining']));
   }
 
   Future<void> _loadProfile() async {

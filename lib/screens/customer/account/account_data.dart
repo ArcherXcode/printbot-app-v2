@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/session.dart';
+import '../../../features/auth/methods_api.dart' show signInMethodsProvider;
 import '../../../features/orders/common.dart';
 
 export '../../../features/checkout/rules.dart' show formatShopTime, isWithinShopHours, shopOpensAt;
@@ -63,9 +64,11 @@ Future<void> endLocalSession(WidgetRef ref) async {
   ref.read(sessionProvider.notifier).onSessionExpired();
 }
 
-/// After a profile change: this screen and the session's copy (greetings elsewhere) load it again.
+/// After a profile change: this screen and the session's copy (greetings elsewhere) load it again, with the account's
+/// sign-in methods (two-step and recovery codes change together).
 Future<void> reloadProfile(WidgetRef ref) async {
   ref.invalidate(meProvider);
+  ref.invalidate(signInMethodsProvider);
   try {
     await ref.read(sessionProvider.notifier).refreshProfile();
   } catch (_) {

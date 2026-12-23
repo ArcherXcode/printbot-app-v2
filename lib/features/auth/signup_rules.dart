@@ -65,6 +65,9 @@ final _usernameRules = FieldRules('username', [minLength(3, 'At least 3 characte
 /// Step 1: name, email, phone, password.
 final userStepOne = [_firstName, _lastName, _email, _phoneNumber, _password];
 
+/// Step 1 of a Google sign-up: the same without a password (the account signs in with Google).
+final userStepOneGoogle = [_firstName, _lastName, _email, _phoneNumber];
+
 /// Step 2: username and address.
 final userStepTwo = [
   _usernameRules,
@@ -108,6 +111,9 @@ const vendorFields = [
 
 /// Step 1: about you.
 final ownerSchema = [_firstName, _lastName, _email, _phoneNumber, _usernameRules, _password];
+
+/// The owner step of a Google sign-up: no password.
+final ownerSchemaGoogle = [_firstName, _lastName, _email, _phoneNumber, _usernameRules];
 
 /// Step 2: the shop, its contacts and address.
 final shopSchema = [
@@ -190,6 +196,15 @@ Map<String, Object> vendorSignupPayload(
   };
 }
 
+/// A sign-up payload for `POST /auth/google/signup/user|vendor`: the same fields without the password (the API refuses
+/// one there), plus the Google sign-up token and the email's verification token.
+Map<String, Object> googleSignupPayload(Map<String, Object> payload, {required String googleToken, required String emailToken}) => {
+      for (final entry in payload.entries)
+        if (entry.key != 'password') entry.key: entry.value,
+      'google_signup_token': googleToken,
+      'email_verification_token': emailToken,
+    };
+
 // ---- Two-step code and password reset --------------------------------------------------------------------------
 
 /// The digits of a typed or pasted code, at most [length] (CodeInput).
@@ -202,6 +217,20 @@ String sanitizeCode(String text, [int length = 6]) {
 String? twoFactorError(String challengeId, String code) {
   if (challengeId.isEmpty) return 'This sign-in has expired. Go back and sign in again.';
   if (!RegExp(r'^\d{6}$').hasMatch(code)) return 'Enter the 6-digit code.';
+  return null;
+}
+
+/// A recovery code as typed: capitals and digits only, "ABCDE-FGHIJ" once there are more than five, at most ten.
+String formatRecoveryCode(String text) {
+  final raw = text.toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
+  final ten = raw.length > 10 ? raw.substring(0, 10) : raw;
+  return ten.length > 5 ? '${ten.substring(0, 5)}-${ten.substring(5)}' : ten;
+}
+
+/// Why a recovery code can't be sent yet, or null.
+String? recoveryCodeError(String challengeId, String code) {
+  if (challengeId.isEmpty) return 'This sign-in has expired. Go back and sign in again.';
+  if (!RegExp(r'^[0-9A-Z]{5}-?[0-9A-Z]{5}$').hasMatch(code.trim().toUpperCase())) return 'Enter all 10 characters of a recovery code.';
   return null;
 }
 

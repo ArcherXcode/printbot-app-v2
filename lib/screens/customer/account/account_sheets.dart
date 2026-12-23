@@ -14,8 +14,10 @@ import '../../../core/push/push.dart' show pushControllerProvider;
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../ui/ui.dart';
+import '../../../features/auth/methods_api.dart';
 import '../../secure/legal/devices.dart' show forgetThisDevice, legalKeystoreProvider;
 import 'account_data.dart';
+import 'sign_in_security.dart' show RecoveryCodeList;
 
 /// The Account sheets (expoPrintbotApp components/account/AccountSheets.tsx): profile, password, two-step
 /// verification, delete account and shop hours. Each opens over the Account screen with its form; a
@@ -239,7 +241,8 @@ Future<void> showPasswordSheet(BuildContext context, WidgetRef ref) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Two-step verification: email codes or an authenticator app; turning it off asks for the password. Turning it on
-/// plays the success check before the sheet closes.
+/// plays the success check before the sheet closes; turning on the authenticator app also makes the account's recovery
+/// codes with the same password and shows them this once (docs/sign-in-methods.md), before the sheet closes.
 Future<void> showTwoFactorSheet(BuildContext context, {required bool enabled, required VoidCallback onChanged}) => showPbSheet<void>(
       context,
       title: 'Two-step verification',
@@ -262,6 +265,9 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
   Json? _setup;
   String? _error, _busy, _turnedOn;
   int _shake = 0;
+
+  /// Made right after the authenticator was turned on: shown once before the sheet closes.
+  List<String>? _recoveryCodes;
 
   @override
   void initState() {
@@ -332,6 +338,20 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
+    if (_recoveryCodes case final codes?) {
+      return Padding(
+        padding: gutter,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+          const _HeadRow(
+            icon: LucideIcons.shield_check,
+            tone: TileTone.success,
+            text: 'Your authenticator app is on. If you ever lose your phone, a recovery code signs you in instead.',
+          ),
+          RecoveryCodeList(codes: codes),
+          PbButton(label: "I've saved them", size: ButtonSize.lg, fullWidth: true, onPressed: () => Navigator.of(context).pop()),
+        ], 16)),
+      );
+    }
     if (_turnedOn != null) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -410,6 +430,16 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
                 ? null
                 : () => _run('app', () async {
                       await enableAuthenticatorTwoFactor(api, code: _code.text, password: password);
+                      // Recovery codes for a lost phone, made now with the same password. Without them (an older server)
+                      // two-step still works; they can be made later from Recovery codes.
+                      final made = await ref.read(methodsApiProvider).makeRecoveryCodes(password).then<NewRecoveryCodes?>((made) => made, onError: (_) => null);
+                      if (made != null && made.codes.isNotEmpty) {
+                        widget.onChanged();
+                        Haptics.success();
+                        Toasts.success('Authenticator app is on');
+                        if (mounted) setState(() => _recoveryCodes = made.codes);
+                        return;
+                      }
                       await _done('Two-step verification is on', on: true);
                     }),
           ),

@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../features/auth/google_sign_in.dart';
 import '../../ui/ui.dart';
 import 'auth_scaffold.dart';
 
-/// Create an account (expoPrintbotApp app/(public)/signupSelect.tsx): print, or register a print shop.
-class SignupSelectScreen extends StatelessWidget {
+/// Create an account (expoPrintbotApp app/(public)/signupSelect.tsx): print, or register a print shop. After "Continue
+/// with Google" on the sign-in screen for a Google account PrintBot doesn't know, it says the sign-up is with Google
+/// (the next form has no password, and nothing comes from Google).
+class SignupSelectScreen extends ConsumerWidget {
   const SignupSelectScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => AuthScaffold(
+  Widget build(BuildContext context, WidgetRef ref) => AuthScaffold(
         back: true,
         title: 'Create your account',
         subtitle: 'How will you use PrintBot?',
@@ -24,6 +28,7 @@ class SignupSelectScreen extends StatelessWidget {
           const LegalNote(),
         ],
         children: [
+          if (freshGoogleSignup(ref) != null) GoogleSignupNotice(onCancel: () => ref.read(googleSignupProvider.notifier).cancel(), choosing: true),
           StaggeredIn(
             index: 0,
             child: ChoiceCard(
@@ -91,4 +96,26 @@ class ChoiceCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Above the sign-up form (and the choice before it) while a Google sign-up is being finished
+/// (reactPrintbotDashboard GoogleSignup.tsx `GoogleSignupNotice`).
+class GoogleSignupNotice extends StatelessWidget {
+  const GoogleSignupNotice({super.key, required this.onCancel, this.choosing = false});
+  final VoidCallback onCancel;
+
+  /// Before the customer-or-shop choice.
+  final bool choosing;
+
+  @override
+  Widget build(BuildContext context) => PbBanner(
+        tone: BannerTone.info,
+        icon: LucideIcons.user_check,
+        title: 'Signing up with Google',
+        text: choosing
+            ? "Choose how you'll use PrintBot, then fill in your details: nothing is copied from your Google account. You'll sign in with Google, so you don't need a password."
+            : "Fill in your details below: nothing is copied from your Google account. You'll sign in with Google, so you don't need a password.",
+        actionLabel: 'Use a password instead',
+        onAction: onCancel,
+      );
 }

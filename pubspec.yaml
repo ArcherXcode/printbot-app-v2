@@ -41,6 +41,8 @@ dependencies:
   firebase_messaging: ^17.2.0
   flutter_local_notifications: ^23.2.0
   local_auth_android: ^2.4.0
+  # Passkeys and Google ID tokens through Android Credential Manager (lib/features/auth/platform_credentials.dart).
+  credential_manager: ^5.1.0
 
 dev_dependencies:
   flutter_test:

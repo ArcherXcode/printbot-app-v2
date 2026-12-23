@@ -1,22 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/auth/session.dart';
 import '../../features/auth/auth_api.dart';
+import '../../features/auth/google_sign_in.dart';
 import '../../features/auth/signup_location.dart';
 import '../../features/auth/signup_rules.dart';
 import '../../ui/ui.dart';
+import 'alternative_sign_in.dart';
 import 'auth_motion.dart';
 import 'auth_scaffold.dart';
 import 'auth_success.dart';
 import 'signup_email.dart';
+import 'signup_select.dart' show GoogleSignupNotice;
 
 const _stepOneFields = ['first_name', 'last_name', 'email', 'phone', 'password'];
 const _stepTwoFields = ['username', 'address', 'city', 'pincode', 'state'];
 
 /// Customer sign-up in two short steps (expoPrintbotApp app/(public)/signupUser.tsx); signs you straight in afterwards.
 /// A refused step shakes and scrolls to the first field to fix; a new account gets the success frame.
+///
+/// With Google (owner decision 6): "Sign up with Google" at the top of step 1, or a Google account from the sign-in
+/// screen that PrintBot doesn't know. Google only proves who the person is: every field is still typed here, nothing is
+/// filled in from Google, and there is no password (the account signs in with Google). The email is still proven with
+/// our own code, and the form goes to `POST /auth/google/signup/user` with the Google sign-up token.
 class SignupUserScreen extends ConsumerStatefulWidget {
   const SignupUserScreen({super.key});
 
@@ -33,6 +43,12 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
   Map<String, String> _errors = {};
   bool _locating = false, _busy = false;
   int _shake = 0;
+
+  /// The Google sign-up this form is finishing (null: a password sign-up), read at each build.
+  PendingGoogleSignup? _google;
+
+  /// This form was finishing a Google sign-up: if it's no longer there when the form is sent, say why.
+  bool _wasGoogle = false;
 
   @override
   void dispose() {
@@ -68,7 +84,7 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
   }
 
   void _next() {
-    if (!_validate(userStepOne, _stepOneFields)) return;
+    if (!_validate(_google != null ? userStepOneGoogle : userStepOne, _stepOneFields)) return;
     final username = _fields['username']!;
     if (username.text.isEmpty) username.text = suggestUsername(_fields['email']!.text);
     FocusManager.instance.primaryFocus?.unfocus();
@@ -117,15 +133,38 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
     }
   }
 
+  /// Step 1 again before sending: a Google sign-up that ended meanwhile ("Use a password instead", or its 30 minutes
+  /// ran out) leaves a form without a password.
+  bool _stepOneStillValid() {
+    final errors = validate(_google != null ? userStepOneGoogle : userStepOne, _form);
+    if (errors.isEmpty) return true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _step = 1;
+      _errors = {
+        ...errors,
+        if (_wasGoogle && _google == null) 'form': 'Your Google sign-up has ended. Choose a password, or sign up with Google again.',
+      };
+      _shake++;
+    });
+    Haptics.warning();
+    return false;
+  }
+
   Future<void> _create() async {
-    if (_busy || !_validate(userStepTwo, _stepTwoFields)) return;
+    if (_busy || !_validate(userStepTwo, _stepTwoFields) || !_stepOneStillValid()) return;
     final payload = userSignupPayload(_form);
+    final google = _google;
     setState(() => _busy = true);
     try {
       // The email is proven first (a code sent to it): no account is created without that.
       final email = payload['email']! as String;
       final token = await verifySignupEmail(context, ref, email);
       if (token == null || !mounted) return;
+      if (google != null) {
+        await _createWithGoogle(payload, google, emailToken: token);
+        return;
+      }
       await ref.read(authApiProvider).signupUser({...payload, 'email_verification_token': token});
       forgetVerifiedSignupEmail(email);
       if (!mounted) return;
@@ -147,6 +186,33 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
       revealAboveSoon(_bannerKey);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// `POST /auth/google/signup/user`: the account is made and signed in (no password to sign in with).
+  Future<void> _createWithGoogle(Map<String, Object> payload, PendingGoogleSignup google, {required String emailToken}) async {
+    final email = payload['email']! as String;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    final reduced = Motion.reduced(context);
+    final router = GoRouter.of(context);
+    try {
+      final result = await ref.read(sessionProvider.notifier).signUpWithGoogle(shop: false, payload: googleSignupPayload(payload, googleToken: google.token, emailToken: emailToken));
+      forgetVerifiedSignupEmail(email);
+      ref.read(googleSignupProvider.notifier).cancel();
+      if (result is TwoFactorRequired) {
+        router.push('/two-factor', extra: result);
+        return;
+      }
+      Toasts.success('Welcome, ${payload['first_name']}');
+      showSuccessFrame(overlay, reduced: reduced);
+      // Signed in: the router sends the account to its home.
+    } on ApiError catch (error) {
+      // The sign-up token is used, unknown or too old: back to step 1 without Google.
+      if (error.reason == 'GOOGLE_SIGNUP_EXPIRED' && mounted) {
+        ref.read(googleSignupProvider.notifier).cancel();
+        setState(() => _step = 1);
+      }
+      rethrow;
     }
   }
 
@@ -184,6 +250,22 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
       );
 
   Widget _stepOne() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+        // Google only proves who you are: the form below is still yours to fill in.
+        if (_google == null && alternativeSignInShown(ref, passkey: false))
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AlternativeSignIn(
+              passkey: false,
+              googleLabel: 'Sign up with Google',
+              divider: null,
+              welcome: 'Welcome back',
+              onGoogleSignup: (pending) {
+                ref.read(googleSignupProvider.notifier).start(pending);
+                setState(() => _errors = {});
+              },
+            ),
+            const SizedBox(height: 16),
+            const OrRule(label: 'or sign up with your email'),
+          ]),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: _field('first_name', 'First name', autofillHints: const [AutofillHints.givenName], next: 'last_name')),
           const SizedBox(width: 12),
@@ -197,9 +279,10 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
           autofillHints: const [AutofillHints.telephoneNumber],
           placeholder: '+91 98765 43210',
           hint: 'For shop updates about your order.',
-          next: 'password',
+          next: _google == null ? 'password' : null,
+          onSubmit: _google == null ? null : _next,
         ),
-        _field('password', 'Password', password: true, autofillHints: const [AutofillHints.newPassword], hint: 'At least 8 characters.', onSubmit: _next),
+        if (_google == null) _field('password', 'Password', password: true, autofillHints: const [AutofillHints.newPassword], hint: 'At least 8 characters.', onSubmit: _next),
         PbButton(label: 'Continue', size: ButtonSize.lg, fullWidth: true, onPressed: _next),
       ], 16));
 
@@ -231,6 +314,8 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _google = freshGoogleSignup(ref);
+    if (_google != null) _wasGoogle = true;
     final first = _step == 1;
     final formError = _errors['form'];
     return PopScope(
@@ -251,6 +336,7 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
           Shake(
             trigger: _shake,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+              if (_google != null) GoogleSignupNotice(onCancel: () => ref.read(googleSignupProvider.notifier).cancel()),
               if (formError != null) KeyedSubtree(key: _bannerKey, child: PbBanner(tone: first ? BannerTone.danger : BannerTone.warning, text: formError)),
               StepSwitcher(step: _step, child: AutofillGroup(child: first ? _stepOne() : _stepTwo())),
             ], 16)),

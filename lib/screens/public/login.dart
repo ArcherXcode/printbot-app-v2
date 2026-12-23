@@ -6,9 +6,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/api_error.dart';
 import '../../core/auth/biometrics.dart';
 import '../../core/auth/session.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../features/auth/google_sign_in.dart';
 import '../../ui/ui.dart';
+import 'alternative_sign_in.dart';
 import 'auth_scaffold.dart';
 
 /// Sign in (expoPrintbotApp app/(public)/login.tsx): the hero auth frame, email or username, password, "Forgot
@@ -176,7 +177,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
           PbButton(label: 'Sign in', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _signIn),
           if (locked) ...[
-            const _OrRule(),
+            const OrRule(),
             PbButton(
               label: _kind != null ? 'Unlock with ${_kind!.name}' : 'Unlock',
               icon: _kind?.face ?? false ? LucideIcons.scan_face : LucideIcons.fingerprint_pattern,
@@ -187,23 +188,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               onPressed: _busy ? null : _unlock,
             ),
           ],
+          // A passkey or Google, when the server offers them (under the unlock button without a second "or").
+          if (alternativeSignInShown(ref))
+            AlternativeSignIn(
+              divider: locked ? null : 'or',
+              onGoogleSignup: (pending) {
+                // A Google account PrintBot doesn't know: choose customer or shop, then fill in the sign-up form.
+                ref.read(googleSignupProvider.notifier).start(pending);
+                context.push('/signup');
+              },
+            ),
         ],
       );
-}
-
-/// "or" between two ways in, on a hairline.
-class _OrRule extends StatelessWidget {
-  const _OrRule();
-
-  @override
-  Widget build(BuildContext context) {
-    final line = Expanded(child: Container(height: 1, color: context.pb.border));
-    return ExcludeSemantics(
-      child: Row(children: [
-        line,
-        const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: PbText('or', variant: TextVariant.footnote, tone: TextTone.textTertiary)),
-        line,
-      ]),
-    );
-  }
 }

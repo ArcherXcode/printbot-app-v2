@@ -11,6 +11,7 @@ import 'package:printbot/core/auth/session.dart';
 import 'package:printbot/core/theme/app_theme.dart';
 import 'package:geocoding/geocoding.dart' show Placemark;
 import 'package:printbot/features/auth/auth_api.dart';
+import 'package:printbot/features/auth/methods_api.dart';
 import 'package:printbot/features/auth/signup_location.dart';
 import 'package:printbot/features/fees/fees.dart';
 import 'package:printbot/features/auth/signup_rules.dart';
@@ -383,6 +384,8 @@ void main() {
           sessionProvider.overrideWith(() => session),
           authApiProvider.overrideWithValue(api),
           feesProvider.overrideWith((ref) async => _schedule),
+          // A server without passkeys or Google (sign_in_screens_test.dart covers them).
+          signInMethodsConfigProvider.overrideWith((ref) async => SignInMethodsConfig.off),
         ],
         child: MaterialApp.router(theme: buildTheme(Brightness.light), routerConfig: router, builder: (context, child) => ToastHost(child: child!)),
       ));

@@ -19,6 +19,7 @@ class MainActivity : FlutterFragmentActivity() {
     /** Shared files the app wasn't allowed to read, until Flutter takes the count (lib/core/share/shared_files.dart). */
     private var unreadableFiles = 0
     private var shareChannel: MethodChannel? = null
+    private var deviceChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // An activity Android re-creates gets the same share again: it is made safe again, but not reported twice.
@@ -44,11 +45,30 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
         }
+        // The phone's model, the default name of a passkey made on it (lib/features/device/device_model.dart).
+        deviceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "model") result.success(deviceModel()) else result.notImplemented()
+            }
+        }
+    }
+
+    /** "Google Pixel 8", "Samsung SM-S918B": the maker, unless the model already starts with it, then the model. */
+    private fun deviceModel(): String {
+        val maker = Build.MANUFACTURER.orEmpty().trim().replaceFirstChar { it.titlecase() }
+        val model = Build.MODEL.orEmpty().trim()
+        return when {
+            model.isEmpty() -> maker
+            maker.isEmpty() || model.startsWith(maker, ignoreCase = true) -> model
+            else -> "$maker $model"
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         shareChannel?.setMethodCallHandler(null)
         shareChannel = null
+        deviceChannel?.setMethodCallHandler(null)
+        deviceChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -171,5 +191,6 @@ class MainActivity : FlutterFragmentActivity() {
     private companion object {
         const val TAG = "PrintBotShare"
         const val SHARE_CHANNEL = "cloud.printbot.app/share"
+        const val DEVICE_CHANNEL = "cloud.printbot.app/device"
     }
 }

@@ -4,25 +4,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/auth/session.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/auth/auth_api.dart';
+import '../../features/auth/google_sign_in.dart';
 import '../../features/auth/signup_location.dart';
 import '../../features/auth/signup_rules.dart';
 import '../../features/fees/fee_widgets.dart';
 import '../../features/fees/fees.dart';
 import '../../features/device/app_settings.dart';
 import '../../ui/ui.dart';
+import 'alternative_sign_in.dart';
 import 'auth_motion.dart';
 import 'auth_scaffold.dart';
 import 'auth_success.dart';
 import 'signup_email.dart';
+import 'signup_select.dart' show GoogleSignupNotice;
 
 const _stepTitles = ['About you', 'Your shop', 'Payouts & tax'];
 
 /// Shop owner sign-up in 3 short steps: owner → shop + location → payouts & tax (expoPrintbotApp
 /// app/(public)/signupVendor.tsx). A refused step shakes and scrolls to the first field to fix; the shop's position comes
 /// from the phone while standing in the shop; a registered shop is signed straight in with the success frame.
+///
+/// With Google (owner decision 6), as the customer form: "Sign up with Google" on the first step or a Google account
+/// from the sign-in screen; every field is still typed here (nothing from Google), there is no password, and the form
+/// goes to `POST /auth/google/signup/vendor` with the Google sign-up token and the email's verification token.
 class SignupVendorScreen extends ConsumerStatefulWidget {
   const SignupVendorScreen({super.key});
 
@@ -41,6 +49,14 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   bool _locating = false, _legalDifferent = false, _busy = false;
   int _payoutCycle = defaultPayoutCycle;
   int _shake = 0, _shakeLocation = 0;
+
+  /// The Google sign-up this form is finishing (null: a password sign-up), read at each build.
+  PendingGoogleSignup? _google;
+
+  /// This form was finishing a Google sign-up: if it's no longer there when the form is sent, say why.
+  bool _wasGoogle = false;
+
+  List<FieldRules> get _ownerSchema => _google != null ? ownerSchemaGoogle : ownerSchema;
 
   @override
   void dispose() {
@@ -116,7 +132,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   void _next() {
     if (_busy) return;
     if (_step == 0) {
-      if (!_check(ownerSchema, _form)) return;
+      if (!_check(_ownerSchema, _form)) return;
       if (_c('email_contact').text.isEmpty) _c('email_contact').text = _c('email').text;
       if (_c('phone_contact').text.isEmpty) _c('phone_contact').text = _c('phone').text;
       if (_c('bank_account_holder_name').text.isEmpty) _c('bank_account_holder_name').text = '${_c('first_name').text} ${_c('last_name').text}'.trim();
@@ -148,16 +164,39 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
     });
   }
 
+  /// The owner step again before sending: a Google sign-up that ended meanwhile ("Use a password instead", or its 30
+  /// minutes ran out) leaves a form without a password.
+  bool _ownerStillValid() {
+    final errors = validate(_ownerSchema, _form);
+    if (errors.isEmpty) return true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _step = 0;
+      _errors = {
+        ...errors,
+        if (_wasGoogle && _google == null) 'form': 'Your Google sign-up has ended. Choose a password, or sign up with Google again.',
+      };
+      _shake++;
+    });
+    Haptics.warning();
+    return false;
+  }
+
   Future<void> _submit() async {
     final location = _location;
-    if (!_check(bankSchema, _form) || location == null) return;
+    if (!_check(bankSchema, _form) || location == null || !_ownerStillValid()) return;
     final payload = vendorSignupPayload(_form, legalDifferent: _legalDifferent, payoutCycle: _payoutCycle, latitude: location.latitude, longitude: location.longitude);
+    final google = _google;
     setState(() => _busy = true);
     try {
       // The email is proven first (a code sent to it): no account is created without that.
       final email = payload['email']! as String;
       final token = await verifySignupEmail(context, ref, email);
       if (token == null || !mounted) return;
+      if (google != null) {
+        await _registerWithGoogle(payload, google, emailToken: token);
+        return;
+      }
       await ref.read(authApiProvider).signupVendor({...payload, 'email_verification_token': token});
       forgetVerifiedSignupEmail(email);
       if (!mounted) return;
@@ -179,6 +218,33 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
       revealAboveSoon(_bannerKey);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// `POST /auth/google/signup/vendor`: the shop is registered and signed in (no password to sign in with).
+  Future<void> _registerWithGoogle(Map<String, Object> payload, PendingGoogleSignup google, {required String emailToken}) async {
+    final email = payload['email']! as String;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    final reduced = Motion.reduced(context);
+    final router = GoRouter.of(context);
+    try {
+      final result = await ref.read(sessionProvider.notifier).signUpWithGoogle(shop: true, payload: googleSignupPayload(payload, googleToken: google.token, emailToken: emailToken));
+      forgetVerifiedSignupEmail(email);
+      ref.read(googleSignupProvider.notifier).cancel();
+      if (result is TwoFactorRequired) {
+        router.push('/two-factor', extra: result);
+        return;
+      }
+      Toasts.success('Shop registered', description: "We'll review your details and switch on orders soon.");
+      showSuccessFrame(overlay, reduced: reduced);
+      // Signed in: the router sends the shop to its board.
+    } on ApiError catch (error) {
+      // The sign-up token is used, unknown or too old: back to the first step without Google.
+      if (error.reason == 'GOOGLE_SIGNUP_EXPIRED' && mounted) {
+        ref.read(googleSignupProvider.notifier).cancel();
+        setState(() => _step = 0);
+      }
+      rethrow;
     }
   }
 
@@ -226,6 +292,22 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   Widget _pair(Widget left, Widget right) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: left), const SizedBox(width: 12), Expanded(child: right)]);
 
   List<Widget> _owner() => [
+        // Google only proves who you are: the form below is still yours to fill in.
+        if (_google == null && alternativeSignInShown(ref, passkey: false))
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AlternativeSignIn(
+              passkey: false,
+              googleLabel: 'Sign up with Google',
+              divider: null,
+              welcome: 'Welcome back',
+              onGoogleSignup: (pending) {
+                ref.read(googleSignupProvider.notifier).start(pending);
+                setState(() => _errors = {});
+              },
+            ),
+            const SizedBox(height: 16),
+            const OrRule(label: 'or sign up with your email'),
+          ]),
         _pair(
           _field('first_name', 'First name', autofillHints: const [AutofillHints.givenName]),
           _field('last_name', 'Last name', autofillHints: const [AutofillHints.familyName]),
@@ -233,7 +315,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
         _field('email', 'Email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none, autofillHints: const [AutofillHints.email]),
         _field('phone', 'Phone', keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber]),
         _field('username', 'Username', capitalization: TextCapitalization.none, autofillHints: const [AutofillHints.username]),
-        _field('password', 'Password', password: true, autofillHints: const [AutofillHints.newPassword], hint: 'At least 8 characters.'),
+        if (_google == null) _field('password', 'Password', password: true, autofillHints: const [AutofillHints.newPassword], hint: 'At least 8 characters.'),
       ];
 
   List<Widget> _shop(Palette p) {
@@ -390,6 +472,8 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _google = freshGoogleSignup(ref);
+    if (_google != null) _wasGoogle = true;
     final p = context.pb;
     // Loaded from the start (as the Expo screen does) so the payout step has its rates ready.
     final fees = ref.watch(feesProvider).value;
@@ -421,6 +505,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
           Shake(
             trigger: _shake,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+              if (_google != null) GoogleSignupNotice(onCancel: () => ref.read(googleSignupProvider.notifier).cancel()),
               if (formError != null) KeyedSubtree(key: _bannerKey, child: PbBanner(tone: BannerTone.danger, text: formError)),
               StepSwitcher(
                 step: _step,
