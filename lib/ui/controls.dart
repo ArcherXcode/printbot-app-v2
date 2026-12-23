@@ -848,11 +848,15 @@ class GrowingTextField extends StatefulWidget {
     this.maxLength = 5000,
     this.focusNode,
     this.textCapitalization = TextCapitalization.sentences,
+    this.inputFormatters = const [],
   });
   final TextEditingController controller;
   final String placeholder, semanticLabel;
   final ValueChanged<String>? onChanged;
   final int? maxLength;
+
+  /// After the length limit (the chat's line limit).
+  final List<TextInputFormatter> inputFormatters;
   final FocusNode? focusNode;
   final TextCapitalization textCapitalization;
 
@@ -904,7 +908,7 @@ class _GrowingTextFieldState extends State<GrowingTextField> {
           maxLines: null,
           keyboardType: TextInputType.multiline,
           textCapitalization: widget.textCapitalization,
-          inputFormatters: [if (widget.maxLength != null) LengthLimitingTextInputFormatter(widget.maxLength)],
+          inputFormatters: [if (widget.maxLength != null) LengthLimitingTextInputFormatter(widget.maxLength), ...widget.inputFormatters],
           cursorColor: p.accent,
           style: style,
           onChanged: widget.onChanged,

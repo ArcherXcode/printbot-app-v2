@@ -481,7 +481,7 @@ void main() {
 
   // The stores' checks (Google's Accessibility Scanner, Apple's guidelines) on the new screens, light and dark, and
   // nothing overflowing at 200% text, as the other screens' tests do; with the built-in design and with a published
-  // design file that changes every token (test/fixtures/design_teal.json: pill buttons 28 dp small, 40 dp chips, 44 dp
+  // design file that changes every token (test/fixtures/design_teal.json: pill buttons 28 dp small, 48 dp chips and
   // rows, 52 dp fields), whose touch targets must still be 48 dp.
   for (final (designName, design) in [('built-in design', null), ('a published design', tealDesign())]) {
     group('store checks, $designName', () {

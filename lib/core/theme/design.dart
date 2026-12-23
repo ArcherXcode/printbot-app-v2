@@ -180,11 +180,11 @@ class CardTokens {
 class InputTokens {
   const InputTokens({required this.minHeight, required this.paddingX, required this.focusRingWidth});
 
-  /// The drawn field's height; its tap area is never below [touchTarget].
+  /// The drawn field's height, 48–56 dp (never under [touchTarget], so the cPanel's preview draws what phones draw).
   final double minHeight;
   final double paddingX, focusRingWidth;
 
-  static const builtIn = InputTokens(minHeight: 44, paddingX: 12, focusRingWidth: 2);
+  static const builtIn = InputTokens(minHeight: 48, paddingX: 12, focusRingWidth: 2);
 
   @override
   bool operator ==(Object other) => other is InputTokens && other.minHeight == minHeight && other.paddingX == paddingX && other.focusRingWidth == focusRingWidth;
@@ -198,13 +198,13 @@ class InputTokens {
 class ChipTokens {
   const ChipTokens({required this.minHeight, required this.paddingX, required this.borderWidth, required this.shape, required this.selectedStyle});
 
-  /// The drawn chip's height; its tap area is never below [touchTarget].
+  /// The drawn chip's height, 48–56 dp (never under [touchTarget]).
   final double minHeight;
   final double paddingX, borderWidth;
   final ChipShape shape;
   final ChipSelectedStyle selectedStyle;
 
-  static const builtIn = ChipTokens(minHeight: 44, paddingX: 16, borderWidth: 1.5, shape: ChipShape.pill, selectedStyle: ChipSelectedStyle.tinted);
+  static const builtIn = ChipTokens(minHeight: 48, paddingX: 16, borderWidth: 1.5, shape: ChipShape.pill, selectedStyle: ChipSelectedStyle.tinted);
 
   @override
   bool operator ==(Object other) =>
@@ -300,7 +300,8 @@ class PbDesign {
 
   ServiceColors service(Brightness brightness, ServiceKey key) => services[brightness]![key]!;
 
-  /// Whether an optional section shows (a missing flag means shown).
+  /// Whether an optional section shows. Every design has every flag ([PbDesign.fromJson] refuses a file without one,
+  /// and the server always sends complete files); the fallback only keeps the lookup total.
   bool shows(DesignSection section) => sections[section] ?? true;
 
   /// "built-in" or "v7 (id …)": for debug logs and the debug screen (nothing secret).
@@ -503,13 +504,13 @@ const Map<String, NumberRange> designNumbers = {
   'components.button.padding_lg': NumberRange(16, 32),
   'components.button.label_weight': NumberRange.options(_labelWeights),
   'components.card.padding': NumberRange(12, 24),
-  'components.input.min_height': NumberRange(40, 56),
+  'components.input.min_height': NumberRange(48, 56),
   'components.input.padding_x': NumberRange(8, 20),
   'components.input.focus_ring_width': NumberRange(1, 3, step: 0.5),
-  'components.chip.min_height': NumberRange(40, 48),
+  'components.chip.min_height': NumberRange(48, 56),
   'components.chip.padding_x': NumberRange(10, 24),
   'components.chip.border_width': NumberRange(1, 2, step: 0.5),
-  'components.list_row.min_height': NumberRange(44, 64),
+  'components.list_row.min_height': NumberRange(48, 64),
   'components.list_row.leading_min_height': NumberRange(48, 72),
   'components.list_row.padding_x': NumberRange(12, 24),
   'components.nav_bar.height': NumberRange(56, 80),

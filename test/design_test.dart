@@ -75,8 +75,10 @@ void main() {
       }
       expect(d.button, const ButtonTokens(heightSm: 32, heightMd: 44, heightLg: 50, paddingSm: 12, paddingMd: 16, paddingLg: 20, labelWeight: 600, shape: ButtonShape.rounded));
       expect(d.card, const CardTokens(padding: 16, style: CardStyle.raised));
-      expect(d.input, const InputTokens(minHeight: 44, paddingX: 12, focusRingWidth: 2));
-      expect(d.chip, const ChipTokens(minHeight: 44, paddingX: 16, borderWidth: 1.5, shape: ChipShape.pill, selectedStyle: ChipSelectedStyle.tinted));
+      // Inputs and chips at 48 dp since the schema's floor became the touch target (the fields always drew 48 dp; chips
+      // were drawn 44 dp in a 48 dp tap area).
+      expect(d.input, const InputTokens(minHeight: 48, paddingX: 12, focusRingWidth: 2));
+      expect(d.chip, const ChipTokens(minHeight: 48, paddingX: 16, borderWidth: 1.5, shape: ChipShape.pill, selectedStyle: ChipSelectedStyle.tinted));
       expect(d.listRow, const ListRowTokens(minHeight: 52, leadingMinHeight: 56, paddingX: 16));
       expect(d.navBar, const NavBarTokens(height: 64, iconSize: 24, labelSize: 12, labelWeight: 500, selectedColor: NavSelectedColor.link));
       expect(DesignSection.values.every(d.shows), isTrue);
@@ -255,6 +257,9 @@ void main() {
         'default buttons taller than large ones': withValue(withValue(tealDesignJson(), 'components.button.height_md', 52), 'components.button.height_lg', 50),
         'rows with a tile shorter than other rows': withValue(withValue(tealDesignJson(), 'components.list_row.min_height', 60), 'components.list_row.leading_min_height', 56),
         'a chip shorter than its range': withValue(tealDesignJson(), 'components.chip.min_height', 36),
+        'a chip under the 48 dp touch target': withValue(tealDesignJson(), 'components.chip.min_height', 44),
+        'a field under the 48 dp touch target': withValue(tealDesignJson(), 'components.input.min_height', 44),
+        'a row under the 48 dp touch target': withValue(tealDesignJson(), 'components.list_row.min_height', 44),
       };
       for (final entry in cases.entries) {
         final file = await signer.publish(entry.value);

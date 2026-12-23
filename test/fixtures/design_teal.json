@@ -287,14 +287,14 @@
       "focus_ring_width": 3
     },
     "chip": {
-      "min_height": 40,
+      "min_height": 48,
       "padding_x": 20,
       "border_width": 2,
       "shape": "rounded",
       "selected_style": "filled"
     },
     "list_row": {
-      "min_height": 44,
+      "min_height": 48,
       "leading_min_height": 64,
       "padding_x": 20
     },

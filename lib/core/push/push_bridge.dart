@@ -248,7 +248,12 @@ class _PushNotificationsBridgeState extends ConsumerState<PushNotificationsBridg
         // Let the redirect that led here (sign-in, unlock) settle before navigating on top of it.
         _openTimer = Timer(const Duration(milliseconds: 250), () {
           if (_disposed || ref.read(sessionProvider).status != SessionStatus.signedIn) return;
-          tab ? widget.router.go(path) : widget.router.push(path);
+          if (tab) {
+            widget.router.go(path);
+          } else if (widget.router.state.uri.path != path) {
+            // Already on that screen (the chat, opened again by its own reply's notification): stay, don't stack it.
+            widget.router.push(path);
+          }
         });
     }
   }

@@ -17,8 +17,8 @@ Map<String, Object?> _fixture(String name) => (jsonDecode(File('test/fixtures/$n
 Map<String, Object?> builtInDesignJson() => _fixture('design_builtin.json');
 
 /// A published design that changes every group: a teal palette in both themes, other radii and spacing, larger type,
-/// pill buttons (28 dp small), outlined cards, 52 dp fields with a 3 dp ring, 40 dp rounded filled chips, 44 dp rows, a
-/// 72 dp tab bar.
+/// pill buttons (28 dp small), outlined cards, 52 dp fields with a 3 dp ring, 48 dp rounded filled chips and rows (the
+/// schema's floor), a 72 dp tab bar.
 Map<String, Object?> tealDesignJson() => _fixture('design_teal.json');
 
 PbDesign tealDesign({int version = 7, String versionId = '00000000-0000-4000-8000-000000000007'}) =>

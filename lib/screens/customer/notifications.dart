@@ -43,6 +43,7 @@ const Map<String, NotificationKind> _kinds = {
   'inventory.stock_out': (icon: LucideIcons.package_x, tone: TileTone.danger, title: 'Inventory alert'),
   'support.message': (icon: LucideIcons.message_circle, tone: TileTone.brand, title: 'New support message'),
   'support.status': (icon: LucideIcons.message_circle, tone: TileTone.brand, title: 'Support request updated'),
+  'support.chat': (icon: LucideIcons.messages_square, tone: TileTone.brand, title: 'Reply from PrintBot support'),
   'document.edited': (icon: LucideIcons.file_pen, tone: TileTone.legal, title: 'Legal document edited'),
   'security.device_added': (icon: LucideIcons.shield_check, tone: TileTone.warning, title: 'New device for secure documents'),
 };
@@ -65,6 +66,9 @@ NotificationKind notificationKind(Object? type) {
 bool opensSecureDevices(Object? type) => '${type ?? ''}'.toLowerCase() == 'security.device_added';
 bool isStockAlert(Object? type) => '${type ?? ''}'.toLowerCase().startsWith('inventory.');
 bool isSupportUpdate(Object? type) => '${type ?? ''}'.toLowerCase().startsWith('support.');
+
+/// A reply in the live chat (`support.chat`): opens the chat for customers and shops.
+bool _isChatReply(Object? type) => '${type ?? ''}'.toLowerCase() == 'support.chat';
 
 /// Today / Yesterday / Earlier, keeping the server's newest-first order inside each group.
 List<({String key, String title, List<Json> items})> groupNotificationsByDay(List<Json> items, {DateTime? now}) {
@@ -165,6 +169,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     }
     if (isStockAlert(type)) {
       context.push('/stationery');
+      return;
+    }
+    if (_isChatReply(type) && role != Role.admin) {
+      context.push('/support/chat');
       return;
     }
     if (isSupportUpdate(type)) {
@@ -319,11 +327,13 @@ class _NotificationRow extends StatelessWidget {
         ? 'Opens Secure devices'
         : isStockAlert(type)
             ? 'Opens your stationery'
-            : isSupportUpdate(type)
-                ? 'Opens Help and support'
-                : orderId != null
-                    ? 'Opens the order'
-                    : null;
+            : _isChatReply(type)
+                ? 'Opens the chat'
+                : isSupportUpdate(type)
+                    ? 'Opens Help and support'
+                    : orderId != null
+                        ? 'Opens the order'
+                        : null;
     return Pressable(
       semanticLabel: '${unread ? 'Unread. ' : ''}${title != null ? '$title. ' : ''}$message. $time',
       semanticHint: hint,

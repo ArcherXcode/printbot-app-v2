@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/chat/chat_availability.dart' show chatOverviewProvider;
 import '../../features/discovery/discovery_data.dart' show activeOrdersPreviewProvider, homeOrderDetailProvider;
 import '../../features/orders/notifications_bell.dart' show notificationHistoryProvider;
 import '../../features/orders/orders_data.dart' as orders show orderDetailProvider, orderHistoryProvider, sealedFileProvider;
@@ -51,6 +52,8 @@ void refreshForPush(ProviderContainer container, String? type, String? orderId) 
     container.invalidate(supportTicketsProvider);
     container.invalidate(supportTicketProvider);
   }
+  // A live chat reply: Help's "Chat with us" shows the unread count.
+  if (isChatReply(type)) container.invalidate(chatOverviewProvider);
   // Orders took stock: the shop's stationery list is out of date (["vendor", "catalog", "stationery"]).
   if (isStockAlert(type)) container.invalidate(vendor.myStationeryProvider);
 }

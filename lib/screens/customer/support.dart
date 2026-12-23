@@ -8,9 +8,11 @@ import '../../core/auth/jwt.dart';
 import '../../core/auth/session.dart';
 import '../../core/format.dart';
 import '../../core/theme/tokens.dart';
+import '../../features/chat/chat_availability.dart';
 import '../../features/orders/common.dart';
 import '../../features/device/contact.dart';
 import '../../ui/ui.dart';
+import 'chat.dart' show ChatEntryCard;
 import 'orders/order_format.dart';
 import 'support/tickets.dart';
 
@@ -26,12 +28,23 @@ class SupportScreen extends ConsumerStatefulWidget {
 
 class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResume {
   @override
-  void reloadOnResume() => ref.invalidate(supportTicketsProvider);
+  void initState() {
+    super.initState();
+    // "Chat with us" shows only when the server has a chat; its status line is at most a minute old.
+    ref.read(chatAvailabilityProvider.notifier).check(maxAge: const Duration(minutes: 1)).ignore();
+  }
+
+  @override
+  void reloadOnResume() {
+    ref.invalidate(supportTicketsProvider);
+    ref.invalidate(chatOverviewProvider);
+  }
 
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     final isShop = session.role == Role.vendor;
+    final chatOn = ref.watch(chatAvailabilityProvider.select((state) => state.available)) && canChat(session.role);
     final TicketViewer viewer = (userId: session.userId, role: session.role);
     final query = ref.watch(supportTicketsProvider);
     final tickets = query.value?.items ?? const <Json>[];
@@ -75,7 +88,10 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
     return PbScreen(
       navBar: NavBarStyle.brand,
       title: 'Help and support',
-      onRefresh: () => ref.refresh(supportTicketsProvider.future).then((_) {}, onError: (_) {}),
+      onRefresh: () {
+        ref.invalidate(chatOverviewProvider);
+        return ref.refresh(supportTicketsProvider.future).then((_) {}, onError: (_) {});
+      },
       brandHeader: BrandHero(
         icon: LucideIcons.life_buoy,
         eyebrow: 'PrintBot support',
@@ -87,6 +103,8 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
       ),
       children: [
         _GetHelpCard(isShop: isShop, onPressed: () => context.push('/support/create')),
+        // Live chat, when the server has it (nothing at all otherwise).
+        if (chatOn) const ChatEntryCard(),
         SmoothSwitcher(child: list),
         ListSection(header: 'Email us', footer: supportHours, children: [
           ListRow(icon: LucideIcons.mail, iconTone: TileTone.brand, title: supportEmail, onPressed: email, chevron: false, tint: true, semanticLabel: 'Email $supportEmail'),

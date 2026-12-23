@@ -52,6 +52,9 @@ bool opensSecureDevices(Object? type) => _lower(type) == 'security.device_added'
 /// A message or a status change on a support conversation: `support.message`, `support.status` (tabLinks.ts).
 bool isSupportUpdate(Object? type) => _lower(type).startsWith('support.');
 
+/// PrintBot support replied in the live chat (`support.chat`, docs/live-chat.md "Notifications when you're away").
+bool isChatReply(Object? type) => _lower(type) == 'support.chat';
+
 /// Orders took stock: `inventory.*` (expoPrintbotApp lib/navigation/webDashboard.ts `isStockAlert`).
 bool isStockAlert(Object? type) => _lower(type).startsWith('inventory.');
 
@@ -96,11 +99,13 @@ class PushPathTarget extends PushTarget {
 String? pushOrderId(PushPayload payload) => payload.orderId ?? orderIdFromUrl(payload.url);
 
 /// The screen a tap opens (expoPrintbotApp components/notifications/PushNotificationsBridge.tsx `openResponse`), in
-/// the same order: a new secure device → Secure devices; a stock alert → the shop's stationery; a support update →
-/// the conversation (or the list); no order → Notifications; otherwise the order.
+/// the same order: a new secure device → Secure devices; a stock alert → the shop's stationery; a chat reply → the
+/// chat; a support update → the conversation (or the list); no order → Notifications; otherwise the order.
 PushTarget pushTargetFor(PushPayload payload, Role? role) {
   if (opensSecureDevices(payload.type)) return const PushPathTarget('/secure-devices');
   if (isStockAlert(payload.type)) return const PushPathTarget('/stationery');
+  // A reply in the live chat opens the chat (customers and shops; admins don't chat in the app).
+  if (isChatReply(payload.type) && role != Role.admin) return const PushPathTarget('/support/chat');
   // Before the order check: a ticket can be about an order too (tabLinks.ts `openSupportTicket`).
   if (isSupportUpdate(payload.type)) {
     final ticketId = payload.ticketId;

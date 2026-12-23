@@ -282,12 +282,12 @@
       "style": "raised"
     },
     "input": {
-      "min_height": 44,
+      "min_height": 48,
       "padding_x": 12,
       "focus_ring_width": 2
     },
     "chip": {
-      "min_height": 44,
+      "min_height": 48,
       "padding_x": 16,
       "border_width": 1.5,
       "shape": "pill",

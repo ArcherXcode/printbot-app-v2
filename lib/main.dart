@@ -11,6 +11,7 @@ import 'core/order_link.dart';
 import 'core/push/push_bridge.dart';
 import 'core/quick_actions.dart';
 import 'core/share/shared_files.dart';
+import 'features/chat/chat_availability.dart';
 import 'features/session_cleanup.dart';
 import 'screens/customer/account/theme_mode.dart';
 import 'ui/feedback.dart';
@@ -66,7 +67,10 @@ class PrintBotApp extends ConsumerWidget {
               router: router,
               child: PushNotificationsBridge(
                 router: router,
-                child: HomeScreenShortcuts(router: router, child: ShareIntentBridge(router: router, child: ToastHost(child: child!))),
+                // Whether this server has a live chat (Help's "Chat with us"), at start and on resume.
+                child: ChatAvailabilityWatcher(
+                  child: HomeScreenShortcuts(router: router, child: ShareIntentBridge(router: router, child: ToastHost(child: child!))),
+                ),
               ),
             ),
           ),

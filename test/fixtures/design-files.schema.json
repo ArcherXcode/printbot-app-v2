@@ -1102,9 +1102,9 @@
           "properties": {
             "min_height": {
               "type": "integer",
-              "minimum": 40,
+              "minimum": 48,
               "maximum": 56,
-              "description": "PbTextField minHeight: Height. Built in: 44."
+              "description": "PbTextField minHeight: Height. Built in: 48."
             },
             "padding_x": {
               "type": "integer",
@@ -1134,9 +1134,9 @@
           "properties": {
             "min_height": {
               "type": "integer",
-              "minimum": 40,
-              "maximum": 48,
-              "description": "PbChip minHeight: Height. Built in: 44."
+              "minimum": 48,
+              "maximum": 56,
+              "description": "PbChip minHeight: Height. Built in: 48."
             },
             "padding_x": {
               "type": "integer",
@@ -1178,7 +1178,7 @@
           "properties": {
             "min_height": {
               "type": "integer",
-              "minimum": 44,
+              "minimum": 48,
               "maximum": 64,
               "description": "ListRow _rowHeight: Row height. Built in: 52."
             },
