@@ -27,8 +27,11 @@ import 'package:printbot/screens/customer/files.dart';
 import 'package:printbot/screens/customer/options.dart';
 import 'package:printbot/screens/customer/photo.dart';
 import 'package:printbot/screens/customer/review.dart';
+import 'package:printbot/screens/customer/success.dart';
 import 'package:printbot/screens/customer/share.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/design_fakes.dart';
 
 /// A shop's catalog as `GET /vendors/:id/catalog` returns it.
 CheckoutCatalog catalog() => CheckoutCatalog({
@@ -516,7 +519,7 @@ void main() {
           ],
         });
 
-    Future<void> show(WidgetTester tester, Widget screen, {List<DraftFile>? files, List<SharedFile> shared = const []}) async {
+    Future<void> show(WidgetTester tester, Widget screen, {List<DraftFile>? files, List<SharedFile> shared = const [], PbDesign? design}) async {
       final draft = CheckoutState(
         draftId: '1',
         vendor: const DraftVendor(id: 'v1', name: 'Sharma Xerox'),
@@ -533,7 +536,7 @@ void main() {
           checkoutCatalogProvider.overrideWith((ref, id) async => catalog()),
           checkoutVendorProvider.overrideWith((ref, id) async => Vendor({'id': 'v1', 'business_legal_name': 'Sharma Xerox', 'is_open': true, 'is_open_now': true, 'estimated_wait_minutes': 15, 'address_line_1': 'MG Road'})),
         ],
-        child: MaterialApp(theme: buildTheme(Brightness.light), home: Consumer(builder: (context, ref, _) {
+        child: MaterialApp(theme: buildTheme(Brightness.light, design), home: Consumer(builder: (context, ref, _) {
           if (shared.isNotEmpty && ref.read(sharedFilesProvider).files.isEmpty) {
             Future.microtask(() => ref.read(sharedFilesProvider.notifier).receive(shared, const ['notes.txt: PrintBot prints PDF, Word (.docx) and photos']));
           }
@@ -587,6 +590,27 @@ void main() {
       expect(find.text('Offers'), findsOneWidget);
       expect(find.text('WELCOME50'), findsOneWidget);
       expect(find.text('Usually ready in about 15 min'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Review: a design file can hide the "Pickup" section', (tester) async {
+      final design = PbDesign.fromJson(withValue(builtInDesignJson(), 'sections.review.pickup', false), version: 2, versionId: 'v2');
+      await show(tester, const ReviewScreen(), design: design);
+      expect(find.text('Review your order'), findsOneWidget);
+      expect(find.text('Pay ₹100'), findsOneWidget);
+      expect(find.text('Pickup'), findsNothing);
+      expect(find.text('Usually ready in about 15 min'), findsNothing);
+      expect(find.text('Offers'), findsOneWidget, reason: 'only the pickup section goes');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Order sent: "What happens next", and a design file can hide it', (tester) async {
+      await show(tester, const SuccessScreen(orderId: 'order-1'));
+      expect(find.text('What happens next'), findsOneWidget);
+      expect(find.text('We keep you posted'), findsOneWidget);
+      await show(tester, const SuccessScreen(orderId: 'order-1'), design: PbDesign.fromJson(withValue(builtInDesignJson(), 'sections.success.what_happens_next', false), version: 2, versionId: 'v2'));
+      expect(find.text('What happens next'), findsNothing);
+      expect(find.text('We keep you posted'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

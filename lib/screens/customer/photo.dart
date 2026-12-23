@@ -136,7 +136,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
       ),
       children: [
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: Depth.raised(context),
@@ -146,7 +146,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
                 padding: const EdgeInsets.all(16),
                 alignment: Alignment.center,
                 clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(Radii.tile)),
+                decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.tile)),
                 child: Stack(alignment: Alignment.center, children: [
                   // Until the photo is measured the overlay below is the only child: this gives the Stack a size (it
                   // sits in a scroll view, so it has no height of its own to fill).
@@ -213,7 +213,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
         ),
         if (_error != null) PbBanner(inset: true, tone: BannerTone.danger, text: _error!),
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: Container(
             padding: const EdgeInsets.all(8),
             decoration: Depth.raised(context),
@@ -350,7 +350,7 @@ class _Tool extends StatelessWidget {
           duration: const Duration(milliseconds: 100),
           constraints: const BoxConstraints(minHeight: 72),
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-          decoration: BoxDecoration(color: pressed ? p.surfaceSunken : Colors.transparent, borderRadius: BorderRadius.circular(Radii.tile)),
+          decoration: BoxDecoration(color: pressed ? p.surfaceSunken : Colors.transparent, borderRadius: BorderRadius.circular(context.radii.tile)),
           child: Column(children: [
             AnimatedContainer(
               duration: duration,

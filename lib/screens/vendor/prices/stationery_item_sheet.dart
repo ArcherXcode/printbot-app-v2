@@ -3,6 +3,7 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/api/api_error.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../ui/ui.dart';
@@ -160,7 +161,7 @@ class _StationeryItemSheetState extends ConsumerState<StationeryItemSheet> {
       footer: PbButton(label: item != null ? 'Save changes' : 'Add item', size: ButtonSize.lg, fullWidth: true, loading: _saving, onPressed: _submit),
       children: [
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: Shake(
             trigger: _shake == 0 ? null : _shake,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([

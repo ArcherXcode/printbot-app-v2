@@ -130,7 +130,7 @@ class PbSheet extends StatelessWidget {
       constraints: BoxConstraints(maxHeight: (media.size.height - media.viewInsets.bottom) * 0.9, maxWidth: 640),
       decoration: BoxDecoration(
         color: p.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(context.radii.sheet)),
         border: Border(top: BorderSide(color: p.border, width: 0.6), left: BorderSide(color: p.border, width: 0.6), right: BorderSide(color: p.border, width: 0.6)),
         boxShadow: Depth.overlayShadow(context),
       ),

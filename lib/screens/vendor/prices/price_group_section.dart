@@ -9,7 +9,6 @@ import '../logic/pricing.dart';
 import '../logic/vendor_format.dart';
 
 const _inputWidth = 88.0;
-const _rowPadding = 16.0;
 
 /// Compact ₹ field for price tables (expoPrintbotApp components/prices/PriceGroupSection.tsx `PriceInput`): filled,
 /// right-aligned tabular figures, decimal keyboard, selects all on focus. A danger ring on an error, the accent ring while
@@ -69,7 +68,7 @@ class _PriceInputState extends State<PriceInput> {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: focused ? p.surface : p.surfaceSunken,
-        borderRadius: BorderRadius.circular(Radii.control),
+        borderRadius: BorderRadius.circular(context.radii.control),
         border: Border.all(color: ring, width: 2),
       ),
       child: Row(
@@ -122,7 +121,7 @@ class _Separator extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: 0.6,
-    margin: const EdgeInsets.only(left: _rowPadding),
+    margin: EdgeInsets.only(left: context.design.listRow.paddingX),
     color: context.pb.border,
   );
 }
@@ -168,7 +167,7 @@ class _PriceRow extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _rowPadding, vertical: 8),
+              padding: EdgeInsets.symmetric(horizontal: context.design.listRow.paddingX, vertical: 8),
               child: Row(
                 children: [
                   Expanded(
@@ -219,7 +218,7 @@ class _PriceRow extends StatelessWidget {
             child: rowErrors.isEmpty
                 ? const SizedBox(width: double.infinity)
                 : Padding(
-                    padding: const EdgeInsets.fromLTRB(_rowPadding, 0, _rowPadding, 10),
+                    padding: EdgeInsets.fromLTRB(context.design.listRow.paddingX, 0, context.design.listRow.paddingX, 10),
                     child: Semantics(
                       liveRegion: true,
                       child: PbText(rowErrors.join(' '), variant: TextVariant.footnote, tone: TextTone.dangerText, align: TextAlign.right),
@@ -247,7 +246,7 @@ class _ColumnCaptions extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(_rowPadding, 10, _rowPadding, 6),
+            padding: EdgeInsets.fromLTRB(context.design.listRow.paddingX, 10, context.design.listRow.paddingX, 6),
             child: Row(
               children: [
                 const Expanded(child: SizedBox()),

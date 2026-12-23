@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -125,7 +126,7 @@ class _EmailCodeBodyState extends ConsumerState<_EmailCodeBody> {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           PbText('We sent a 6-digit code to ${widget.email}. Enter it to confirm the address and create your account.',
               variant: TextVariant.callout, tone: TextTone.textSecondary),

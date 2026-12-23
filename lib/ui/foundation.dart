@@ -30,37 +30,42 @@ abstract final class Motion {
   static Duration of(BuildContext context, Duration value) => reduced(context) ? Duration.zero : value;
 }
 
-/// §3.6 depth. Light: the raised card's two soft shadows; dark: no shadow, a 1 px border does the work.
+/// §3.6 depth. Light: the raised card's two soft shadows; dark: no shadow, a 1 px border does the work. A design file's
+/// `components.card.style: outlined` gives every card the flat look instead: an outline in both themes, no shadow.
 abstract final class Depth {
   static const _ink = Color(0xFF121826);
 
-  static List<BoxShadow> raisedShadow(BuildContext context) => context.isDark
+  static bool _outlined(BuildContext context) => context.design.card.style == CardStyle.outlined;
+
+  static List<BoxShadow> raisedShadow(BuildContext context) => context.isDark || _outlined(context)
       ? const []
       : [
           BoxShadow(color: _ink.withValues(alpha: 0.04), offset: const Offset(0, 1), blurRadius: 2),
           BoxShadow(color: _ink.withValues(alpha: 0.06), offset: const Offset(0, 6), blurRadius: 13),
         ];
 
-  static Border? raisedBorder(BuildContext context) => context.isDark ? Border.all(color: context.pb.border) : null;
+  static Border? raisedBorder(BuildContext context) => context.isDark || _outlined(context) ? Border.all(color: context.pb.border) : null;
 
   /// Toasts, floating menus, sheets: overlay shadow in light mode, none in dark mode.
   static List<BoxShadow> overlayShadow(BuildContext context) =>
       context.isDark ? const [] : [BoxShadow(color: _ink.withValues(alpha: 0.16), offset: const Offset(0, 12), blurRadius: 26)];
 
-  static BoxDecoration raised(BuildContext context, {Color? color, double radius = Radii.card}) => BoxDecoration(
+  /// [radius] defaults to the design's card radius.
+  static BoxDecoration raised(BuildContext context, {Color? color, double? radius}) => BoxDecoration(
         color: color ?? context.pb.surface,
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: BorderRadius.circular(radius ?? context.radii.card),
         boxShadow: raisedShadow(context),
         border: raisedBorder(context),
       );
 
   /// For a card that clips its content: the fill and shadow only; draw the outline with [outline] as the container's
   /// `foregroundDecoration`, so rows painted to the edge don't hide its rounded corners.
-  static BoxDecoration raisedFill(BuildContext context, {Color? color, double radius = Radii.card}) =>
-      BoxDecoration(color: color ?? context.pb.surface, borderRadius: BorderRadius.circular(radius), boxShadow: raisedShadow(context));
+  static BoxDecoration raisedFill(BuildContext context, {Color? color, double? radius}) =>
+      BoxDecoration(color: color ?? context.pb.surface, borderRadius: BorderRadius.circular(radius ?? context.radii.card), boxShadow: raisedShadow(context));
 
   /// The outline drawn above a card's content (null when there is none: light mode's raised cards).
-  static BoxDecoration? outline(BoxBorder? border, {double radius = Radii.card}) => border == null ? null : BoxDecoration(borderRadius: BorderRadius.circular(radius), border: border);
+  static BoxDecoration? outline(BuildContext context, BoxBorder? border, {double? radius}) =>
+      border == null ? null : BoxDecoration(borderRadius: BorderRadius.circular(radius ?? context.radii.card), border: border);
 }
 
 extension BrightnessX on BuildContext {
@@ -151,7 +156,7 @@ class PbText extends StatelessWidget {
   final double? maxScale;
 
   static TextStyle styleOf(BuildContext context, TextVariant variant, {Color? color, bool tabular = false, FontWeight? weight}) {
-    var style = typeScale[variant]!.copyWith(color: color ?? context.pb.text);
+    var style = context.design.typeScale[variant]!.copyWith(color: color ?? context.pb.text);
     if (weight != null) style = style.copyWith(fontWeight: weight);
     if (tabular) style = style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     return style;
@@ -292,8 +297,7 @@ class _PressableState extends State<Pressable> {
   }
 }
 
-/// 16 pt screen gutter (mobile gutters §3.6).
-const gutter = EdgeInsets.symmetric(horizontal: Space.md);
+// The screen gutter (16 dp built in, mobile gutters §3.6) is a design token: `context.gutter` (lib/core/theme/app_theme.dart).
 
 /// A vertical column with RN-style `gap` between non-null children.
 class Gap extends StatelessWidget {

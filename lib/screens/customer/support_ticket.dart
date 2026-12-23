@@ -161,7 +161,7 @@ class _SupportTicketScreenState extends ConsumerState<SupportTicketScreen> with 
         ], 10)),
         if (!own && !finished)
           Padding(
-            padding: gutter,
+            padding: context.gutter,
             child: PbButton(label: 'Mark as resolved', variant: ButtonVariant.secondary, loading: _changing, onPressed: () => _changeStatus('resolved', 'Marked as resolved')),
           ),
       ], 24));
@@ -265,10 +265,10 @@ class _MessageView extends StatelessWidget {
           decoration: BoxDecoration(
             color: mine ? p.accentSubtle : p.surface,
             borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(Radii.card),
-              topRight: const Radius.circular(Radii.card),
-              bottomLeft: Radius.circular(mine ? Radii.card : 6),
-              bottomRight: Radius.circular(mine ? 6 : Radii.card),
+              topLeft: Radius.circular(context.radii.card),
+              topRight: Radius.circular(context.radii.card),
+              bottomLeft: Radius.circular(mine ? context.radii.card : 6),
+              bottomRight: Radius.circular(mine ? 6 : context.radii.card),
             ),
             boxShadow: mine ? null : Depth.raisedShadow(context),
             border: mine ? null : Depth.raisedBorder(context),

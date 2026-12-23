@@ -21,6 +21,8 @@ import 'package:printbot/ui/ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/design_fakes.dart';
+
 /// Answers the place APIs and the PrintBot API from a table, and remembers what was asked (no network).
 class _Http implements HttpClientAdapter {
   _Http(this.respond);
@@ -511,7 +513,7 @@ void main() {
       return (404, _fail(404));
     });
 
-    Future<void> pump(WidgetTester tester, String location, {PlacesService? places, Brightness brightness = Brightness.light, double textScale = 1}) async {
+    Future<void> pump(WidgetTester tester, String location, {PlacesService? places, Brightness brightness = Brightness.light, double textScale = 1, PbDesign? design}) async {
       tester.platformDispatcher.textScaleFactorTestValue = textScale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       SharedPreferences.setMockInitialValues({
@@ -537,7 +539,7 @@ void main() {
           deviceLocationSourceProvider.overrideWithValue(_FakeDevice(checked: DevicePermission.denied)),
           if (places != null) placesServiceProvider.overrideWithValue(places),
         ],
-        child: MaterialApp.router(theme: buildTheme(brightness), routerConfig: router, builder: (context, child) => ToastHost(child: child!)),
+        child: MaterialApp.router(theme: buildTheme(brightness, design), routerConfig: router, builder: (context, child) => ToastHost(child: child!)),
       ));
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -551,26 +553,46 @@ void main() {
     }
 
     // Store review checks (see vendor_test.dart storeChecks): contrast, 48 dp / 44 pt tap targets and labels in light
-    // and dark, and 200% text, for the Shops home and a shop's page.
-    for (final location in ['/home', '/shop/a']) {
-      for (final brightness in Brightness.values) {
-        testWidgets('store checks: $location in ${brightness.name}', (tester) async {
-          final semantics = tester.ensureSemantics();
-          await pump(tester, location, brightness: brightness);
-          await expectLater(tester, meetsGuideline(textContrastGuideline));
-          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-          semantics.dispose();
+    // and dark, and 200% text, for the Shops home and a shop's page; with the built-in design and with a published
+    // design file (test/fixtures/design_teal.json), whose touch targets must still be 48 dp.
+    for (final (designName, design) in [('', null), (' with a published design', tealDesign())]) {
+      for (final location in ['/home', '/shop/a']) {
+        for (final brightness in Brightness.values) {
+          testWidgets('store checks$designName: $location in ${brightness.name}', (tester) async {
+            final semantics = tester.ensureSemantics();
+            await pump(tester, location, brightness: brightness, design: design);
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+            await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+            await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+            semantics.dispose();
+            await finish(tester);
+          });
+        }
+        testWidgets('store checks$designName: $location at 200% text, nothing overflows', (tester) async {
+          await pump(tester, location, textScale: 2, design: design);
+          expect(tester.takeException(), isNull);
           await finish(tester);
         });
       }
-      testWidgets('store checks: $location at 200% text, nothing overflows', (tester) async {
-        await pump(tester, location, textScale: 2);
-        expect(tester.takeException(), isNull);
-        await finish(tester);
-      });
     }
+
+    testWidgets('a design file can hide "Print something" on the home and the offers on a shop\'s page', (tester) async {
+      PbDesign hiding(String section) => PbDesign.fromJson(withValue(builtInDesignJson(), 'sections.$section', false), version: 2, versionId: 'v2');
+      await pump(tester, '/home', design: hiding('home.print_something'));
+      expect(find.text('What are we printing today?'), findsOneWidget);
+      expect(find.text('Print something'), findsNothing);
+      expect(find.text('Shops near you'), findsOneWidget, reason: 'only the listed section goes');
+      await finish(tester);
+      await pump(tester, '/shop/a', design: hiding('shop.offers'));
+      expect(find.text('20% off your first order'), findsNothing);
+      expect(find.text('Offers'), findsNothing);
+      await finish(tester);
+      await pump(tester, '/shop/a', design: hiding('home.print_something'));
+      expect(find.text('20% off your first order'), findsOneWidget, reason: 'another section hidden: the offers stay');
+      expect(find.text('Offers'), findsOneWidget);
+      await finish(tester);
+    });
 
     testWidgets('Shops: header, the pickup ticket and an order card over it, services, sorted shops', (tester) async {
       await pump(tester, '/home');

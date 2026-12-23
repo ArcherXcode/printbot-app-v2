@@ -35,7 +35,7 @@ class _StatusHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: context.pb.surfaceSunken, borderRadius: BorderRadius.circular(Radii.card)),
+        decoration: BoxDecoration(color: context.pb.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.card)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           leading,
           const SizedBox(width: 14),
@@ -171,10 +171,10 @@ class _PasskeysBodyState extends ConsumerState<_PasskeysBody> {
     final busy = _adding != null;
     final loading = query.isLoading && query.value == null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-      if (loading) const Padding(padding: gutter, child: SkeletonRows(count: 2, withLeading: true, inset: false)),
+      if (loading) Padding(padding: context.gutter, child: const SkeletonRows(count: 2, withLeading: true, inset: false)),
       if (!loading && passkeys.isEmpty)
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: _StatusHead(
             leading: IconTile(LucideIcons.fingerprint_pattern, tone: TileTone.brand, size: 40, iconSize: 20, background: context.pb.surface),
             status: 'No passkeys yet',
@@ -195,7 +195,7 @@ class _PasskeysBodyState extends ConsumerState<_PasskeysBody> {
             ),
         ]),
       Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: Shake(
           trigger: _shake == 0 ? null : _shake,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
@@ -278,7 +278,7 @@ class _RenameBodyState extends ConsumerState<_RenameBody> {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
           PbTextField(label: 'Name', controller: _name, maxLength: 60, autofocus: true, error: _error, textInputAction: TextInputAction.done, onSubmitted: (_) => _save()),
           PbButton(label: 'Save', size: ButtonSize.lg, fullWidth: true, loading: _saving, onPressed: _save),
@@ -350,7 +350,7 @@ class _RemoveBodyState extends ConsumerState<_RemoveBody> {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: Shake(
           trigger: _shake == 0 ? null : _shake,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
@@ -440,7 +440,7 @@ class _RecoveryCodeListState extends State<RecoveryCodeList> {
         excludeSemantics: true,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(color: context.pb.surfaceSunken, borderRadius: BorderRadius.circular(Radii.card)),
+          decoration: BoxDecoration(color: context.pb.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.card)),
           child: SelectionArea(
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               column(codes.take(half)),
@@ -522,7 +522,7 @@ class _RecoveryBodyState extends ConsumerState<_RecoveryBody> {
     final status = ref.watch(signInMethodsProvider).value?.recoveryCodes ?? const RecoveryCodesStatus();
     final codes = _codes;
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Shake(
         trigger: _shake == 0 ? null : _shake,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
@@ -639,7 +639,7 @@ class _GoogleBodyState extends ConsumerState<_GoogleBody> {
     final missing = _password.text.isEmpty;
     final used = link.lastUsedAt != null ? ' · last used ${relativeTime(link.lastUsedAt).toLowerCase()}' : '';
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Shake(
         trigger: _shake == 0 ? null : _shake,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([

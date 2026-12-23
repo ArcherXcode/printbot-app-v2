@@ -39,7 +39,7 @@ class TextDocumentPreview extends StatelessWidget {
         height: 96,
         margin: const EdgeInsets.only(bottom: 16),
         child: CustomPaint(
-          painter: _DashedBoxPainter(p.borderStrong, Radii.control),
+          painter: _DashedBoxPainter(p.borderStrong, context.radii.control),
           child: const Center(child: PbText('Space for the stamp (top of page 1)', variant: TextVariant.footnote, tone: TextTone.textTertiary, align: TextAlign.center)),
         ),
       ));
@@ -101,10 +101,10 @@ class TextDocumentPreview extends StatelessWidget {
       container: true,
       label: 'Preview of the document${pages != null ? ', $pages ${pages == 1 ? 'page' : 'pages'} when printed' : ''}',
       child: Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(Radii.tile), border: Border.all(color: p.border, width: 0.6)),
+          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(context.radii.tile), border: Border.all(color: p.border, width: 0.6)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
         ),
       ),

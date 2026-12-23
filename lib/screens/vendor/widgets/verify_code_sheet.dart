@@ -134,7 +134,7 @@ class _VerifyCodeSheetState extends ConsumerState<VerifyCodeSheet> {
       cancelLabel: verified != null ? 'Close' : 'Cancel',
       children: [
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: SmoothSwitcher(child: verified != null ? _success(context, verified) : _form(context, locked)),
         ),
       ],
@@ -233,7 +233,7 @@ class _VerifyCodeSheetState extends ConsumerState<VerifyCodeSheet> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: index == digits.length ? p.surface : p.surfaceSunken,
-                  borderRadius: BorderRadius.circular(Radii.tile),
+                  borderRadius: BorderRadius.circular(context.radii.tile),
                   border: Border.all(width: 2, color: _error != null ? p.danger : (index == digits.length ? p.accent : Colors.transparent)),
                 ),
                 child: AnimatedSwitcher(

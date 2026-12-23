@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -279,7 +280,7 @@ class _EditFeesBodyState extends State<_EditFeesBody> {
           Shake(
             trigger: model.shake,
             child: Padding(
-              padding: gutter,
+              padding: context.gutter,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
                 if (model.error != null) PbBanner(tone: BannerTone.danger, text: model.error!),
                 const PbBanner(tone: BannerTone.info, text: 'Changes apply to orders placed from now on. Orders already placed keep their fees.'),

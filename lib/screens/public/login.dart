@@ -168,14 +168,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ]),
             ),
           ),
-          Transform.translate(
-            offset: const Offset(0, -6),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: TextLink('Forgot password?', variant: TextVariant.subheadStrong, minHeight: 36, onPressed: () => context.push('/forgot-password')),
+          // "Forgot password?" in a 48 dp tap area (Android's minimum), its text 6 dp nearer the field than the form's
+          // 16 dp rhythm, and Sign in where it would be under a 36 dp link: the link is drawn 12 dp up over the gap above
+          // it, and the button follows 4 dp under its slot.
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            Transform.translate(
+              offset: const Offset(0, -12),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: TextLink('Forgot password?', variant: TextVariant.subheadStrong, onPressed: () => context.push('/forgot-password')),
+              ),
             ),
-          ),
-          PbButton(label: 'Sign in', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _signIn),
+            const SizedBox(height: 4),
+            PbButton(label: 'Sign in', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _signIn),
+          ]),
           if (locked) ...[
             const OrRule(),
             PbButton(

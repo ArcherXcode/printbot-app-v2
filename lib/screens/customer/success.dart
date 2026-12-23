@@ -139,26 +139,29 @@ class _SuccessScreenState extends ConsumerState<SuccessScreen> {
         constraints: const BoxConstraints(maxWidth: 560),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           StaggeredIn(index: 2, child: OrderTimeline(order: order ?? {'status': 'PAID', 'created_at': _createdAt})),
-          const SizedBox(height: 24),
-          StaggeredIn(
-            index: 4,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Semantics(header: true, child: const PbText('What happens next', variant: TextVariant.headline))),
-              const SizedBox(height: 10),
-              Padding(
-                padding: gutter,
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: Depth.raised(context),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(const [
-                    _Fact(icon: LucideIcons.bell_ring, title: 'We keep you posted', detail: 'You get a notification when the shop accepts, prints and finishes your order.'),
-                    _Fact(icon: LucideIcons.ticket, title: 'Collect with your pickup code', detail: "It appears in your order when it's ready. Show it at the counter."),
-                    _Fact(icon: LucideIcons.rotate_ccw, title: "Covered if it can't be printed", detail: "If the shop can't print it in time, you get a full refund."),
-                  ], 16)),
+          // "What happens next" (a design file may hide it: `sections.success.what_happens_next`).
+          if (context.shows(DesignSection.successWhatHappensNext)) ...[
+            const SizedBox(height: 24),
+            StaggeredIn(
+              index: 4,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Semantics(header: true, child: const PbText('What happens next', variant: TextVariant.headline))),
+                const SizedBox(height: 10),
+                Padding(
+                  padding: context.gutter,
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: Depth.raised(context),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(const [
+                      _Fact(icon: LucideIcons.bell_ring, title: 'We keep you posted', detail: 'You get a notification when the shop accepts, prints and finishes your order.'),
+                      _Fact(icon: LucideIcons.ticket, title: 'Collect with your pickup code', detail: "It appears in your order when it's ready. Show it at the counter."),
+                      _Fact(icon: LucideIcons.rotate_ccw, title: "Covered if it can't be printed", detail: "If the shop can't print it in time, you get a full refund."),
+                    ], 16)),
+                  ),
                 ),
-              ),
-            ]),
-          ),
+              ]),
+            ),
+          ],
         ]),
       ),
     );

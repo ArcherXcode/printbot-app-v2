@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geocoding/geocoding.dart' show Placemark;
 import 'package:go_router/go_router.dart';
 import 'package:printbot/core/auth/session.dart';
+import 'package:printbot/core/theme/design.dart';
 import 'package:printbot/features/auth/google_sign_in.dart';
 import 'package:printbot/features/auth/platform_credentials.dart';
 import 'package:printbot/features/auth/signup_location.dart';
@@ -16,6 +17,7 @@ import 'package:printbot/screens/public/signup_vendor.dart';
 import 'package:printbot/screens/public/two_factor.dart';
 import 'package:printbot/ui/ui.dart';
 
+import 'support/design_fakes.dart';
 import 'support/sign_in_fakes.dart';
 
 /// The sign-in screens with passkeys, Google and recovery codes (docs/sign-in-methods.md "What the Flutter app needs"):
@@ -42,13 +44,13 @@ void main() {
         '/two-factor': (state) => TwoFactorScreen(challenge: state.extra is TwoFactorRequired ? state.extra! as TwoFactorRequired : TwoFactorScreen.missing),
       };
 
-  Future<SignInApp> open(WidgetTester tester, String path, {Brightness brightness = Brightness.light, double textScale = 1, Object? extra, GoogleSignupRequired? googleSignup}) async {
+  Future<SignInApp> open(WidgetTester tester, String path, {Brightness brightness = Brightness.light, double textScale = 1, Object? extra, GoogleSignupRequired? googleSignup, PbDesign? design}) async {
     late SignInApp app;
     await tester.runAsync(() async {
       app = await SignInApp.create(api: api, phone: phone, screens: screens(), initial: path, initialExtra: extra, extraOverrides: [feesProvider.overrideWith((ref) async => _schedule)]);
     });
     if (googleSignup != null) app.container.read(googleSignupProvider.notifier).start(googleSignup);
-    await app.pump(tester, brightness: brightness, textScale: textScale);
+    await app.pump(tester, brightness: brightness, textScale: textScale, design: design);
     return app;
   }
 
@@ -478,49 +480,51 @@ void main() {
   });
 
   // The stores' checks (Google's Accessibility Scanner, Apple's guidelines) on the new screens, light and dark, and
-  // nothing overflowing at 200% text, as the other screens' tests do.
-  group('store checks', () {
-    // The sign-in screen's "Forgot password?" link is 36 pt tall (it was before this work).
-    const known = {'sign-in with a passkey and Google': {'Forgot password?'}};
-    final cases = <String, Future<void> Function(WidgetTester tester, Brightness brightness, double textScale)>{
-      'sign-in with a passkey and Google': (tester, brightness, textScale) async {
-        api.routes['GET /auth/methods/config'] = (body) => methodsConfig();
-        await open(tester, '/login', brightness: brightness, textScale: textScale);
-        await tester.ensureVisible(find.bySemanticsLabel('Continue with Google'));
-        await settle(tester, 3);
-      },
-      'the recovery code step': (tester, brightness, textScale) async {
-        await open(tester, '/two-factor', extra: const TwoFactorRequired(challengeId: 'c1', method: 'authenticator'), brightness: brightness, textScale: textScale);
-        await tap(tester, find.text("Can't use your app? Use a recovery code"));
-      },
-      'choosing an account for a Google sign-up': (tester, brightness, textScale) async {
-        await open(tester, '/signup', googleSignup: pending, brightness: brightness, textScale: textScale);
-      },
-      'the customer form of a Google sign-up': (tester, brightness, textScale) async {
-        await open(tester, '/signup/user', googleSignup: pending, brightness: brightness, textScale: textScale);
-      },
-      'the shop form with "Sign up with Google"': (tester, brightness, textScale) async {
-        api.routes['GET /auth/methods/config'] = (body) => methodsConfig();
-        await open(tester, '/signup/vendor', brightness: brightness, textScale: textScale);
-      },
-    };
-    for (final entry in cases.entries) {
-      for (final brightness in Brightness.values) {
-        testWidgets('${entry.key} in ${brightness.name}: contrast, tap targets, labels', (tester) async {
-          final semantics = tester.ensureSemantics();
-          await entry.value(tester, brightness, 1);
-          await expectStoreChecks(tester, knownSmall: known[entry.key] ?? const {});
-          semantics.dispose();
+  // nothing overflowing at 200% text, as the other screens' tests do; with the built-in design and with a published
+  // design file that changes every token (test/fixtures/design_teal.json: pill buttons 28 dp small, 40 dp chips, 44 dp
+  // rows, 52 dp fields), whose touch targets must still be 48 dp.
+  for (final (designName, design) in [('built-in design', null), ('a published design', tealDesign())]) {
+    group('store checks, $designName', () {
+      final cases = <String, Future<void> Function(WidgetTester tester, Brightness brightness, double textScale)>{
+        'sign-in with a passkey and Google': (tester, brightness, textScale) async {
+          api.routes['GET /auth/methods/config'] = (body) => methodsConfig();
+          await open(tester, '/login', brightness: brightness, textScale: textScale, design: design);
+          await tester.ensureVisible(find.bySemanticsLabel('Continue with Google'));
+          await settle(tester, 3);
+        },
+        'the recovery code step': (tester, brightness, textScale) async {
+          await open(tester, '/two-factor', extra: const TwoFactorRequired(challengeId: 'c1', method: 'authenticator'), brightness: brightness, textScale: textScale, design: design);
+          await tap(tester, find.text("Can't use your app? Use a recovery code"));
+        },
+        'choosing an account for a Google sign-up': (tester, brightness, textScale) async {
+          await open(tester, '/signup', googleSignup: pending, brightness: brightness, textScale: textScale, design: design);
+        },
+        'the customer form of a Google sign-up': (tester, brightness, textScale) async {
+          await open(tester, '/signup/user', googleSignup: pending, brightness: brightness, textScale: textScale, design: design);
+        },
+        'the shop form with "Sign up with Google"': (tester, brightness, textScale) async {
+          api.routes['GET /auth/methods/config'] = (body) => methodsConfig();
+          await open(tester, '/signup/vendor', brightness: brightness, textScale: textScale, design: design);
+        },
+      };
+      for (final entry in cases.entries) {
+        for (final brightness in Brightness.values) {
+          testWidgets('${entry.key} in ${brightness.name}: contrast, tap targets, labels', (tester) async {
+            final semantics = tester.ensureSemantics();
+            await entry.value(tester, brightness, 1);
+            await expectStoreChecks(tester);
+            semantics.dispose();
+            await finish(tester);
+          });
+        }
+        testWidgets('${entry.key} at 200% text: nothing overflows', (tester) async {
+          await entry.value(tester, Brightness.light, 2);
+          expect(tester.takeException(), isNull);
           await finish(tester);
         });
       }
-      testWidgets('${entry.key} at 200% text: nothing overflows', (tester) async {
-        await entry.value(tester, Brightness.light, 2);
-        expect(tester.takeException(), isNull);
-        await finish(tester);
-      });
-    }
-  });
+    });
+  }
 }
 
 const _schedule = FeeSchedule(

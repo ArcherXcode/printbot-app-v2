@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/api/api_error.dart';
 import '../../../ui/ui.dart';
 import '../data/vendor_api.dart';
@@ -75,7 +76,7 @@ class _RejectSheetState extends ConsumerState<RejectSheet> {
         footer: PbButton(label: 'Reject and refund', size: ButtonSize.lg, variant: ButtonVariant.destructive, fullWidth: true, loading: _pending, onPressed: _submit),
         children: [
           Padding(
-            padding: gutter,
+            padding: context.gutter,
             child: PbBanner(
               tone: BannerTone.warning,
               icon: LucideIcons.rotate_ccw,
@@ -95,7 +96,7 @@ class _RejectSheetState extends ConsumerState<RejectSheet> {
               ),
           ]),
           Padding(
-            padding: gutter,
+            padding: context.gutter,
             child: Shake(
               trigger: _shake == 0 ? null : _shake,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([

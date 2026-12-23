@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show DisplayFeature;
 
 import 'package:flutter/material.dart';
@@ -74,6 +75,8 @@ class TabShell extends StatelessWidget {
 
 /// Side navigation for medium and expanded windows (Material navigation rail): the brand robot on top, then each
 /// tab as a 24 pt icon in a 56 × 32 pill with its label under it; accent when selected. Same semantics as the tab bar.
+/// A design file's `components.nav_bar` sets the icon size, the label size and weight, and the selected colour (the
+/// built-in design keeps the rail's accent text on its accent-tint pill).
 class PbNavRail extends StatelessWidget {
   const PbNavRail({super.key, required this.tabs, required this.index, required this.onSelect});
   final List<TabSpec> tabs;
@@ -86,6 +89,10 @@ class PbNavRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pb;
     final insets = MediaQuery.viewPaddingOf(context);
+    final nav = context.design.navBar;
+    // The built-in tab bar's selected colour is `link`; the rail has always drawn its selected tab in the accent text
+    // on the accent tint, so it keeps that unless a design file picks another colour.
+    final selectedColor = nav.selectedColor == NavBarTokens.builtIn.selectedColor ? p.accentText : nav.selected(p);
     return Container(
       width: width + insets.left,
       decoration: BoxDecoration(color: p.surface, border: Border(right: BorderSide(color: p.border, width: 0.6))),
@@ -120,7 +127,7 @@ class PbNavRail extends StatelessWidget {
                       width: width,
                       height: 72,
                       child: TweenAnimationBuilder<Color?>(
-                        tween: ColorTween(end: i == index ? p.accentText : p.textSecondary),
+                        tween: ColorTween(end: i == index ? selectedColor : p.textSecondary),
                         duration: Motion.of(context, Motion.press),
                         builder: (context, color, _) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                           AnimatedContainer(
@@ -128,12 +135,19 @@ class PbNavRail extends StatelessWidget {
                             width: 56,
                             height: 32,
                             decoration: BoxDecoration(color: i == index ? p.accentSubtle : Colors.transparent, borderRadius: BorderRadius.circular(16)),
-                            child: Icon(tabs[i].icon, size: 24, color: color),
+                            child: Icon(tabs[i].icon, size: nav.iconSize, color: color),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             tabs[i].title,
-                            style: TextStyle(fontFamily: 'Inter', fontWeight: i == index ? FontWeight.w600 : FontWeight.w500, fontSize: 12, height: 1.21, color: color),
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              // The selected label one step bolder than the others (600 and 500 built in).
+                              fontWeight: fontWeightOf(i == index ? math.min(nav.labelWeight + 100, 700) : nav.labelWeight),
+                              fontSize: nav.labelSize,
+                              height: 1.21,
+                              color: color,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
@@ -153,7 +167,8 @@ class PbNavRail extends StatelessWidget {
 
 /// White bar, hairline top border, 24 pt Lucide icons (stroke 1.75) and 12 pt medium labels; accent when selected,
 /// tertiary otherwise. The selected icon eases its colour over 150 ms. 64 dp tall (Android-sized targets), and the bar's
-/// surface runs on under the navigation bar or gesture handle: the app draws edge to edge (main.dart).
+/// surface runs on under the navigation bar or gesture handle: the app draws edge to edge (main.dart). A design file's
+/// `components.nav_bar` sets the height (at least 56 dp), icon and label size, label weight and selected colour.
 class PbTabBar extends StatelessWidget {
   const PbTabBar({super.key, required this.tabs, required this.index, required this.onSelect});
   final List<TabSpec> tabs;
@@ -164,13 +179,14 @@ class PbTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pb;
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
+    final nav = context.design.navBar;
     return Container(
       decoration: BoxDecoration(color: p.surface, border: Border(top: BorderSide(color: p.border, width: 0.6))),
       padding: EdgeInsets.only(bottom: bottom),
       // 64 dp plus the navigation-bar inset; each tab centres a 28 dp icon box and the label under it. (The Expo app's
       // 49 pt iOS bar was too short on Android.)
       child: SizedBox(
-        height: 64,
+        height: math.max(nav.height, touchTarget),
         child: Row(children: [
           for (var i = 0; i < tabs.length; i++)
             Expanded(
@@ -183,16 +199,16 @@ class PbTabBar extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onSelect(i),
                   child: TweenAnimationBuilder<Color?>(
-                    tween: ColorTween(end: i == index ? p.link : p.textTertiary),
+                    tween: ColorTween(end: i == index ? nav.selected(p) : p.textTertiary),
                     duration: Motion.of(context, Motion.press),
                     builder: (context, color, _) => Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        SizedBox(height: 28, child: Center(child: Icon(tabs[i].icon, size: 24, color: color))),
+                        SizedBox(height: 28, child: Center(child: Icon(tabs[i].icon, size: nav.iconSize, color: color))),
                         const SizedBox(height: 3),
                         Text(
                           tabs[i].title,
-                          style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w500, fontSize: 12, height: 1.21, color: color),
+                          style: TextStyle(fontFamily: 'Inter', fontWeight: fontWeightOf(nav.labelWeight), fontSize: nav.labelSize, height: 1.21, color: color),
                           maxLines: 1,
                           textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
                         ),

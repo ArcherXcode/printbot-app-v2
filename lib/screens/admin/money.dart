@@ -250,9 +250,9 @@ class _AdminMoneyScreenState extends ConsumerState<AdminMoneyScreen> with AdminL
               value: _tab,
               onChanged: _setTab,
             ),
-            if (_tab == 'payments') Padding(padding: gutter, child: SearchField(controller: _search, placeholder: 'Razorpay ID or order ref', onChanged: _onSearch)),
+            if (_tab == 'payments') Padding(padding: context.gutter, child: SearchField(controller: _search, placeholder: 'Razorpay ID or order ref', onChanged: _onSearch)),
             Padding(
-              padding: gutter,
+              padding: context.gutter,
               child: Semantics(
                 label: filterLabel,
                 container: true,

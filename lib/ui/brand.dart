@@ -185,7 +185,7 @@ class BrandHeader extends StatelessWidget {
         child: SurfaceScope(
           level: SurfaceLevel.brand,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: contentMaxWidth - 2 * Space.md),
+            constraints: BoxConstraints(maxWidth: contentMaxWidth - 2 * context.spacing.gutter),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (leading != null || actions.isNotEmpty) ...[
                 // As tall as the 48 dp action buttons whether or not a tab has one, so the wordmark doesn't move
@@ -199,7 +199,7 @@ class BrandHeader extends StatelessWidget {
               if (greeting != null) ...[PbText(greeting!, variant: TextVariant.subheadStrong, tone: TextTone.onBrandSecondary, maxLines: 2), const SizedBox(height: 4)],
               Semantics(header: true, child: PbText(title, variant: TextVariant.brandHeadline, tone: TextTone.onBrand)),
               if (subtitle != null) ...[const SizedBox(height: 4), PbText(subtitle!, variant: TextVariant.subhead, tone: TextTone.onBrandSecondary)],
-              if (children.isNotEmpty) ...[const SizedBox(height: 16), ...spaced(children, 12)],
+              if (children.isNotEmpty) ...[const SizedBox(height: 16), ...spaced(children, context.spacing.stackGap)],
             ]),
           ),
         ),

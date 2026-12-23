@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/api/json.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../ui/ui.dart';
@@ -81,7 +82,7 @@ class _AddPriceItemSheetState extends State<AddPriceItemSheet> {
       footer: PbButton(label: 'Add to prices', size: ButtonSize.lg, fullWidth: true, onPressed: _add),
       children: [
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: Shake(
             trigger: _shake == 0 ? null : _shake,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([

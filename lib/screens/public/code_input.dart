@@ -95,7 +95,7 @@ class _CodeInputState extends State<CodeInput> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active ? p.surface : p.surfaceSunken,
-          borderRadius: BorderRadius.circular(Radii.tile),
+          borderRadius: BorderRadius.circular(context.radii.tile),
           border: Border.all(color: widget.error ? p.danger : (active ? p.accent : Colors.transparent), width: 2),
         ),
         child: AnimatedSwitcher(

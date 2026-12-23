@@ -104,7 +104,7 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
           action: widget.actions[i],
           width: widths[i],
           color: _fill(context, widget.actions[i].tone),
-          radius: widget.card ? Radii.card : 0,
+          radius: widget.card ? context.radii.card : 0,
           onPressed: () {
             Haptics.tap();
             close();

@@ -168,9 +168,7 @@ abstract final class Space {
   static const double xxs = 4, xs = 8, sm = 12, md = 16, lg = 20, xl = 24, xxl = 32, xxxl = 40, huge = 48, giant = 64;
 }
 
-abstract final class Radii {
-  static const double badge = 999, control = 10, tile = 12, panel = 12, group = 16, card = 16, sheet = 20, ticket = 20, hero = 28;
-}
+/// Corner radii are design tokens: `context.radii` (lib/core/theme/design.dart `PbRadii`).
 
 /// Minimum tap target: 48 dp, Android's minimum (Apple's is 44 pt), so one value passes both stores' checks.
 const double touchTarget = 48;
@@ -198,32 +196,4 @@ enum TextVariant {
   code,
 }
 
-const _inter = 'Inter';
-const _mono = 'monospace';
-
-TextStyle _s(String family, FontWeight weight, double size, double lineHeight, [double letterSpacing = 0]) =>
-    TextStyle(fontFamily: family, fontWeight: weight, fontSize: size, height: lineHeight / size, letterSpacing: letterSpacing);
-
-/// The type scale (iOS-style sizes, Inter), same values as the Expo app.
-final Map<TextVariant, TextStyle> typeScale = {
-  TextVariant.largeTitle: _s(_inter, FontWeight.w700, 34, 41, -0.6),
-  TextVariant.brandHeadline: _s(_inter, FontWeight.w700, 26, 32, -0.4),
-  TextVariant.title1: _s(_inter, FontWeight.w700, 28, 34, -0.4),
-  TextVariant.title2: _s(_inter, FontWeight.w700, 22, 28, -0.3),
-  TextVariant.title3: _s(_inter, FontWeight.w600, 20, 25, -0.2),
-  TextVariant.headline: _s(_inter, FontWeight.w600, 17, 22, -0.1),
-  TextVariant.body: _s(_inter, FontWeight.w400, 16, 22),
-  TextVariant.bodyStrong: _s(_inter, FontWeight.w500, 16, 22),
-  TextVariant.callout: _s(_inter, FontWeight.w400, 15, 20),
-  TextVariant.calloutStrong: _s(_inter, FontWeight.w600, 15, 20),
-  TextVariant.subhead: _s(_inter, FontWeight.w400, 14, 19),
-  TextVariant.subheadStrong: _s(_inter, FontWeight.w500, 14, 19),
-  TextVariant.footnote: _s(_inter, FontWeight.w400, 13, 18),
-  TextVariant.footnoteStrong: _s(_inter, FontWeight.w500, 13, 18),
-  TextVariant.caption: _s(_inter, FontWeight.w500, 12, 16),
-  TextVariant.captionStrong: _s(_inter, FontWeight.w600, 12, 16),
-  TextVariant.mono: _s(_mono, FontWeight.w400, 13, 18),
-  TextVariant.monoStrong: _s(_mono, FontWeight.w600, 15, 20),
-  TextVariant.kpi: _s(_inter, FontWeight.w700, 28, 34, -0.4),
-  TextVariant.code: _s(_mono, FontWeight.w700, 38, 44, 4.5),
-};
+/// The type scale's values are design tokens: `context.design.typeScale` (lib/core/theme/design.dart `builtInType`).

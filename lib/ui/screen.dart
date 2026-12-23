@@ -14,7 +14,8 @@ import 'foundation.dart';
 enum NavBarStyle { none, canvas, brand }
 
 /// Canvas-coloured screen (expoPrintbotApp components/ui/Screen.tsx): a scroll view whose children are spaced 24 pt
-/// apart, optional pull to refresh, a footer (BottomBar) and a brand header the first child overlaps by 28 pt.
+/// apart, optional pull to refresh, a footer (BottomBar) and a brand header the first child overlaps by 28 pt. The gap
+/// and the space above the first child default to the design's `spacing.section_gap` and `spacing.screen_top`.
 class PbScreen extends StatefulWidget {
   const PbScreen({
     super.key,
@@ -29,8 +30,8 @@ class PbScreen extends StatefulWidget {
     this.scroll = true,
     this.onRefresh,
     this.footer,
-    this.gap = 24,
-    this.topPadding = 16,
+    this.gap,
+    this.topPadding,
     this.controller,
     this.showBack = true,
     this.onBack,
@@ -45,7 +46,11 @@ class PbScreen extends StatefulWidget {
   final bool brandOverlap, padded, scroll, showBack;
   final Future<void> Function()? onRefresh;
   final Widget? footer;
-  final double gap, topPadding;
+  /// Between children; defaults to the design's section gap (24 dp built in).
+  final double? gap;
+
+  /// Above the first child when there is no brand header; defaults to the design's screen top (16 dp built in).
+  final double? topPadding;
   final ScrollController? controller;
 
   /// Replaces the default pop (e.g. to ask before leaving).
@@ -86,8 +91,9 @@ class _PbScreenState extends State<PbScreen> {
     final children = widget.children.whereType<Widget>().toList();
     final hasBrand = widget.brandHeader != null;
     final bottomPad = widget.footer != null ? 24.0 : 40.0;
-    Widget content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(children, widget.gap));
-    if (widget.padded) content = Padding(padding: gutter, child: content);
+    final spacing = context.spacing;
+    Widget content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(children, widget.gap ?? spacing.sectionGap));
+    if (widget.padded) content = Padding(padding: context.gutter, child: content);
     content = Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: contentMaxWidth), child: content));
 
     Widget body;
@@ -105,7 +111,7 @@ class _PbScreenState extends State<PbScreen> {
           // Without the overlap (tabs, a section title first) the content starts 16 dp under the header.
           Transform.translate(
             offset: Offset(0, overlap ? -brandOverlap : 0),
-            child: Padding(padding: EdgeInsets.only(top: hasBrand ? (overlap ? 0 : Space.md) : widget.topPadding), child: content),
+            child: Padding(padding: EdgeInsets.only(top: hasBrand ? (overlap ? 0 : spacing.screenTop) : widget.topPadding ?? spacing.screenTop), child: content),
           ),
           SizedBox(height: overlap ? (bottomPad - brandOverlap).clamp(0, 99) : bottomPad),
         ]),

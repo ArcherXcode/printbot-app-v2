@@ -185,7 +185,7 @@ class _Stars extends StatelessWidget {
               duration: Motion.of(context, const Duration(milliseconds: 120)),
               constraints: const BoxConstraints(minHeight: 48),
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: pressed ? p.warningSubtle : p.surfaceSunken, borderRadius: BorderRadius.circular(Radii.tile)),
+              decoration: BoxDecoration(color: pressed ? p.warningSubtle : p.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.tile)),
               child: Opacity(
                 opacity: disabled ? 0.5 : 1,
                 child: pressed ? Icon(Icons.star_rounded, size: 28, color: p.warning) : Icon(LucideIcons.star, size: 26, color: p.textTertiary),

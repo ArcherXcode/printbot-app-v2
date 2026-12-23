@@ -152,7 +152,6 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
   }
 }
 
-const _rowPadding = 16.0;
 const _tile = 40.0;
 const _gap = 12.0;
 
@@ -181,7 +180,7 @@ class _PaymentRow extends StatelessWidget {
           color: pressed ? p.surfaceSunken : p.surface,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _rowPadding, vertical: 14),
+              padding: EdgeInsets.symmetric(horizontal: context.design.listRow.paddingX, vertical: 14),
               child: Row(children: [
                 IconTile(tile.icon, tone: tile.tone, size: _tile),
                 const SizedBox(width: _gap),
@@ -214,7 +213,7 @@ class _PaymentRow extends StatelessWidget {
                 if (onPressed != null) ...[const SizedBox(width: _gap), const RowChevron()],
               ]),
             ),
-            if (separator) Container(height: 0.6, margin: const EdgeInsets.only(left: _rowPadding + _tile + _gap), color: p.border),
+            if (separator) Container(height: 0.6, margin: EdgeInsets.only(left: context.design.listRow.paddingX + _tile + _gap), color: p.border),
           ]),
         );
 

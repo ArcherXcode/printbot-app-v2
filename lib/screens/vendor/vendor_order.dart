@@ -397,7 +397,7 @@ class _InfoStrip extends StatelessWidget {
         child: AnimatedContainer(
           duration: Motion.of(context, const Duration(milliseconds: 300)),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.control)),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(context.radii.control)),
           child: Row(children: [
             Icon(icon, size: 18, color: fg),
             const SizedBox(width: 8),

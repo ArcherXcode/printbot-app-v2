@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
@@ -178,7 +180,7 @@ class _AuthScaffoldState extends State<AuthScaffold> {
           constraints: BoxConstraints(minHeight: minHeight),
           decoration: BoxDecoration(
             color: p.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.hero)),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(context.radii.hero)),
             border: context.isDark ? Border(top: BorderSide(color: p.border)) : null,
           ),
           padding: EdgeInsets.fromLTRB(20, 28, 20, bottom + 20),
@@ -299,12 +301,14 @@ class _LegalNoteState extends State<LegalNote> {
   }
 }
 
-/// A text link (RN `Pressable` + link-coloured `Text`) with a 44 pt tall touch area.
+/// A text link (RN `Pressable` + link-coloured `Text`) with a touch area at least 48 dp tall (Android's minimum).
 class TextLink extends StatelessWidget {
-  const TextLink(this.label, {super.key, required this.onPressed, this.variant = TextVariant.bodyStrong, this.minHeight = 44});
+  const TextLink(this.label, {super.key, required this.onPressed, this.variant = TextVariant.bodyStrong, this.minHeight = touchTarget});
   final String label;
   final VoidCallback onPressed;
   final TextVariant variant;
+
+  /// Taller than 48 dp if asked; never shorter.
   final double minHeight;
 
   @override
@@ -315,7 +319,7 @@ class TextLink extends StatelessWidget {
         builder: (context, pressed) => Opacity(
           opacity: pressed ? 0.5 : 1,
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: minHeight),
+            constraints: BoxConstraints(minHeight: math.max(minHeight, touchTarget)),
             child: Center(widthFactor: 1, child: PbText(label, variant: variant, tone: TextTone.link)),
           ),
         ),

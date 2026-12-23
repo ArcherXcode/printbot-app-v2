@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../../core/theme/app_theme.dart';
 import '../../core/api/api_error.dart';
 import '../../core/api/json.dart';
 import '../../core/format.dart';
@@ -195,7 +196,7 @@ class _CouponFormSheetState extends ConsumerState<CouponFormSheet> {
       footer: PbButton(label: _editing ? 'Save changes' : 'Create ${_c.noun}', size: ButtonSize.lg, fullWidth: true, loading: _saving, onPressed: _submit),
       children: [
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: Shake(
             trigger: _shake == 0 ? null : _shake,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
@@ -312,7 +313,7 @@ class _CouponFormSheetState extends ConsumerState<CouponFormSheet> {
           ),
         ]),
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: PbTextField(
             label: 'Uses in all',
             controller: _usageLimit,

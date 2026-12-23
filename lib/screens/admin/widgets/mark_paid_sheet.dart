@@ -127,7 +127,7 @@ class _MarkPaidBodyState extends State<_MarkPaidBody> {
                     excludeSemantics: true,
                     child: Container(
                       padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(Radii.panel)),
+                      decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.panel)),
                       child: Row(children: [
                         const IconTile(LucideIcons.landmark, size: 40),
                         const SizedBox(width: 12),

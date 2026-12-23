@@ -157,7 +157,7 @@ class OrderRow extends StatelessWidget {
       decoration: card ? Depth.raised(context, color: bg) : BoxDecoration(color: bg),
       // Drawn over the content, so the outline doesn't move it.
       foregroundDecoration: selected
-          ? BoxDecoration(borderRadius: card ? BorderRadius.circular(Radii.card) : null, border: Border.all(color: p.accent, width: 1.5))
+          ? BoxDecoration(borderRadius: card ? BorderRadius.circular(context.radii.card) : null, border: Border.all(color: p.accent, width: 1.5))
           : null,
       child: body,
     );
@@ -175,7 +175,7 @@ class OrderRow extends StatelessWidget {
         child: decorated,
       );
     }
-    return card ? Padding(padding: gutter, child: result) : result;
+    return card ? Padding(padding: context.gutter, child: result) : result;
   }
 }
 
@@ -209,7 +209,7 @@ class ShopCard extends StatelessWidget {
       if (offer != null) 'Offer: $offer',
     ].whereType<String>().join(', ');
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: PressableScale(
         semanticLabel: label,
         semanticHint: 'Opens the shop',
@@ -274,7 +274,7 @@ BoxDecoration serviceTileDecoration(BuildContext context, {bool selected = false
   }
   return BoxDecoration(
     color: context.isDark ? p.surfaceSunken : p.canvas,
-    borderRadius: BorderRadius.circular(Radii.card),
+    borderRadius: BorderRadius.circular(context.radii.card),
     border: ring ?? Border.all(color: context.isDark ? Colors.transparent : p.border),
   );
 }
@@ -355,8 +355,8 @@ class ServiceTileGrid extends StatelessWidget {
         ]),
       ));
     }
-    final grid = Column(children: spaced(rows, 12));
-    return inset ? Padding(padding: gutter, child: grid) : grid;
+    final grid = Column(children: spaced(rows, context.spacing.stackGap));
+    return inset ? Padding(padding: context.gutter, child: grid) : grid;
   }
 }
 
@@ -440,8 +440,8 @@ class PickupTicket extends StatelessWidget {
     );
     // The dark-mode outline is painted above the content so it isn't hidden at the rounded corners.
     Widget ticket = Container(
-      decoration: Depth.raisedFill(context, radius: Radii.ticket),
-      foregroundDecoration: Depth.outline(Depth.raisedBorder(context), radius: Radii.ticket),
+      decoration: Depth.raisedFill(context, radius: context.radii.ticket),
+      foregroundDecoration: Depth.outline(context, Depth.raisedBorder(context), radius: context.radii.ticket),
       clipBehavior: Clip.antiAlias,
       child: body,
     );
@@ -459,7 +459,7 @@ class PickupTicket extends StatelessWidget {
         child: ticket,
       );
     }
-    return inset ? Padding(padding: gutter, child: ticket) : ticket;
+    return inset ? Padding(padding: context.gutter, child: ticket) : ticket;
   }
 
   Widget _validText(String? until) => PbText(until != null ? 'Show it at the counter. Valid until $until.' : 'Show it at the counter.', variant: TextVariant.footnote, tone: TextTone.textSecondary);
@@ -594,7 +594,7 @@ class OrderTimeline extends StatelessWidget {
     final p = context.pb;
     final steps = _steps();
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: Depth.raised(context),
@@ -749,7 +749,7 @@ class ProgressSteps extends StatelessWidget {
       label: 'Step $current of ${steps.length}: $label',
       excludeSemantics: true,
       child: Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           PbText('Step $current of ${steps.length} · $label', variant: TextVariant.footnoteStrong, tone: onBrand ? TextTone.onBrandSecondary : TextTone.textSecondary),
           const SizedBox(height: 8),

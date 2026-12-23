@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -247,7 +246,8 @@ class SignInApp {
     return SignInApp._(container, router);
   }
 
-  Future<void> pump(WidgetTester tester, {Brightness brightness = Brightness.light, double textScale = 1, Size size = const Size(412, 915)}) async {
+  /// [design]: a design file's tokens instead of the built-in design.
+  Future<void> pump(WidgetTester tester, {Brightness brightness = Brightness.light, double textScale = 1, Size size = const Size(412, 915), PbDesign? design}) async {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.binding.setSurfaceSize(size);
@@ -257,7 +257,7 @@ class SignInApp {
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: MaterialApp.router(
-        theme: buildTheme(brightness),
+        theme: buildTheme(brightness, design),
         routerConfig: router,
         builder: (context, child) => ToastHost(child: child!),
       ),
@@ -280,35 +280,14 @@ Future<void> finish(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 6));
 }
 
-/// Store checks (as the other screens' tests): contrast, 48 dp / 44 pt tap targets, labelled tap targets.
-///
-/// The kit's text fields (lib/ui/controls.dart PbTextField) are 44 pt tall boxes under their label, and a password
-/// field's show/hide eye is 32 × 40: Apple's minimum for the box, below Android's 48 dp, and the eye below both. That is
-/// the app-wide input (every form has it; the other screens' tests have no forms), reported with this work rather than
-/// changed here. On these forms every other tap target is held to 48 dp and 44 pt, and the fields' boxes to 44 pt.
-///
-/// [knownSmall]: other existing targets of the screen that are below the minimum (the sign-in screen's 36 pt
-/// "Forgot password?" link), named so that anything new is still caught.
-Future<void> expectStoreChecks(WidgetTester tester, {Set<String> knownSmall = const {}}) async {
-  final skip = {'Show password', 'Hide password', ...knownSmall};
+/// Store checks (as the other screens' tests): contrast, 48 dp / 44 pt tap targets, labelled tap targets, with no
+/// exceptions: the kit's text fields, a password field's show/hide eye and the sign-in screen's "Forgot password?" link
+/// are all held to the full rule.
+Future<void> expectStoreChecks(WidgetTester tester) async {
   await expectLater(tester, meetsGuideline(textContrastGuideline));
-  await expectLater(tester, meetsGuideline(_TapTargetsBesideFields(const Size(48, 48), skipLabels: skip, skipFieldBoxes: true)));
-  await expectLater(tester, meetsGuideline(_TapTargetsBesideFields(const Size(44, 44), skipLabels: skip, skipFieldBoxes: false)));
+  await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+  await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
   await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-}
-
-// ignore: invalid_use_of_visible_for_testing_member
-class _TapTargetsBesideFields extends MinimumTapTargetGuideline {
-  const _TapTargetsBesideFields(Size size, {required this.skipLabels, required this.skipFieldBoxes})
-      : super(size: size, link: 'https://support.google.com/accessibility/android/answer/7101858');
-  final Set<String> skipLabels;
-  final bool skipFieldBoxes;
-
-  @override
-  bool shouldSkipNode(SemanticsNode node) {
-    final data = node.getSemanticsData();
-    return super.shouldSkipNode(node) || skipLabels.contains(data.label) || (skipFieldBoxes && data.flagsCollection.isTextField);
-  }
 }
 
 /// A phone with no fingerprint or face unlock: sign-ins don't offer biometric unlock.

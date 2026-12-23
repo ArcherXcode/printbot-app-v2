@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/design/design_runtime.dart';
 import 'core/preferences.dart';
 import 'core/router.dart';
 import 'core/theme/app_theme.dart';
@@ -27,8 +28,11 @@ Future<void> main() async {
     systemNavigationBarContrastEnforced: false,
   ));
   final preferences = await SharedPreferences.getInstance();
+  // The app's design (lib/core/design/design_runtime.dart): the last good design file, verified again, or the built-in
+  // design. No network here: a new file is fetched after the first frame and applied at a later safe moment.
+  final design = await DesignRuntime.start(preferences: preferences);
   runApp(ProviderScope(
-    overrides: [preferencesProvider.overrideWithValue(preferences)],
+    overrides: [preferencesProvider.overrideWithValue(preferences), designRuntimeProvider.overrideWithValue(design)],
     // Lets sign-out drop every cached query (features/session_cleanup.dart).
     observers: [liveProviders],
     child: const PrintBotApp(),
@@ -41,21 +45,30 @@ class PrintBotApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
-    return MaterialApp.router(
-      title: 'PrintBot',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      // Account → Appearance: follow the phone, or always light or dark.
-      themeMode: ref.watch(appearanceProvider).themeMode,
-      routerConfig: router,
-      // Files shared from other apps open "Print shared files" (ShareIntentBridge); toasts float above every screen.
-      builder: (context, child) => SessionCleanup(
-        child: OrderLinkOpener(
-          router: router,
-          child: PushNotificationsBridge(
-            router: router,
-            child: HomeScreenShortcuts(router: router, child: ShareIntentBridge(router: router, child: ToastHost(child: child!))),
+    final design = ref.watch(designRuntimeProvider);
+    // A new design is applied whole, at a safe moment (a resume after 30 s in the background): the themes are rebuilt
+    // from it and every themed widget redraws; the screens and their state stay.
+    return DesignUpdates(
+      runtime: design,
+      child: ListenableBuilder(
+        listenable: design,
+        builder: (context, _) => MaterialApp.router(
+          title: 'PrintBot',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(Brightness.light, design.active),
+          darkTheme: buildTheme(Brightness.dark, design.active),
+          // Account → Appearance: follow the phone, or always light or dark.
+          themeMode: ref.watch(appearanceProvider).themeMode,
+          routerConfig: router,
+          // Files shared from other apps open "Print shared files" (ShareIntentBridge); toasts float above every screen.
+          builder: (context, child) => SessionCleanup(
+            child: OrderLinkOpener(
+              router: router,
+              child: PushNotificationsBridge(
+                router: router,
+                child: HomeScreenShortcuts(router: router, child: ShareIntentBridge(router: router, child: ToastHost(child: child!))),
+              ),
+            ),
           ),
         ),
       ),

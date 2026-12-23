@@ -74,16 +74,23 @@ class _TotalRow extends StatelessWidget {
           color: context.pb.surfaceSunken,
           constraints: const BoxConstraints(minHeight: 60),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                PbText(line.label, variant: TextVariant.headline),
-                if (line.hint != null) PbText(line.hint!, variant: TextVariant.footnote, tone: TextTone.textSecondary),
-              ]),
-            ),
-            const SizedBox(width: 12),
-            _Amount(value, variant: TextVariant.title3, weight: FontWeight.w700),
-          ]),
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  PbText(line.label, variant: TextVariant.headline),
+                  if (line.hint != null) PbText(line.hint!, variant: TextVariant.footnote, tone: TextTone.textSecondary),
+                ]),
+              ),
+              const SizedBox(width: 12),
+              // The total keeps its line; only at the largest text sizes in a narrow column does it shrink to fit (at
+              // most 60 % of the row) rather than overflow.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.6),
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: _Amount(value, variant: TextVariant.title3, weight: FontWeight.w700)),
+              ),
+            ]),
+          ),
         ),
       );
 }
@@ -174,7 +181,7 @@ class _FeeCalculatorState extends ConsumerState<_FeeCalculator> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
       Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
           PbText(
             'Your prices include GST${fees != null ? ' (${formatPercent(fees.gstPercent)})' : ''} and customers pay exactly that. Type a price to see what reaches your bank.',
@@ -292,7 +299,7 @@ Future<void> showPayoutCycleSheet(BuildContext context, {required int current, r
       final commission = ref.watch(feesProvider).value?.cycle(form.choice)?.commissionPercent;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: Shake(
             trigger: form.shake == 0 ? null : form.shake,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([

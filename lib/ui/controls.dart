@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -17,7 +18,8 @@ import 'icons.dart';
 /// onBrand: white fill + brand text · onBrandSecondary: brand-overlay fill + white text.
 enum ButtonVariant { primary, secondary, tinted, plain, destructive, destructiveSecondary, success, onBrand, onBrandSecondary }
 
-/// sm 32 (compact rows) · md 44 (default) · lg 50 (bottom bars, auth).
+/// sm 32 (compact rows) · md 44 (default) · lg 50 (bottom bars, auth): built-in heights; a design file's
+/// `components.button` changes them (the tap area stays at least 48 dp).
 enum ButtonSize { sm, md, lg }
 
 class PbButton extends StatelessWidget {
@@ -69,13 +71,15 @@ class PbButton extends StatelessWidget {
     final bg = faded(bgColor), fg = faded(fgColor), border = faded(borderColor);
     final filled = variant == ButtonVariant.primary || variant == ButtonVariant.destructive || variant == ButtonVariant.onBrand;
     final plain = variant == ButtonVariant.plain;
-    final height = switch (size) { ButtonSize.sm => 32.0, ButtonSize.md => 44.0, ButtonSize.lg => 50.0 };
-    final hPad = plain ? 0.0 : switch (size) { ButtonSize.sm => 12.0, ButtonSize.md => 16.0, ButtonSize.lg => 20.0 };
+    final tokens = context.design.button;
+    final height = switch (size) { ButtonSize.sm => tokens.heightSm, ButtonSize.md => tokens.heightMd, ButtonSize.lg => tokens.heightLg };
+    final hPad = plain ? 0.0 : switch (size) { ButtonSize.sm => tokens.paddingSm, ButtonSize.md => tokens.paddingMd, ButtonSize.lg => tokens.paddingLg };
     final textVariant = switch (size) { ButtonSize.sm => TextVariant.footnoteStrong, ButtonSize.md => TextVariant.calloutStrong, ButtonSize.lg => TextVariant.headline };
+    final radius = tokens.shape == ButtonShape.pill ? PbRadii.pill : context.radii.control;
     final content = Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
       if (icon != null) ...[Icon(icon, size: size == ButtonSize.sm ? 16 : 18, color: fg), const SizedBox(width: 6)],
       Flexible(
-        child: PbText(label, variant: textVariant, color: fg, maxLines: 1, maxScale: 1.5, weight: size == ButtonSize.sm ? FontWeight.w600 : null, semanticsLabel: semanticLabel),
+        child: PbText(label, variant: textVariant, color: fg, maxLines: 1, maxScale: 1.5, weight: fontWeightOf(tokens.labelWeight), semanticsLabel: semanticLabel),
       ),
     ]);
     return PressableScale(
@@ -103,7 +107,7 @@ class PbButton extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: hPad, vertical: plain ? 4 : 6),
               decoration: BoxDecoration(
                 color: pressed && !inactive ? pressedBg : bg,
-                borderRadius: BorderRadius.circular(Radii.control),
+                borderRadius: BorderRadius.circular(radius),
                 border: Border.all(color: border),
               ),
               child: child,
@@ -232,7 +236,9 @@ class PbIconButton extends StatelessWidget {
 }
 
 /// Option chip (expoPrintbotApp components/ui/Chip.tsx): a pill; selected = brand ring + brand-subtle fill + strong
-/// text (state never by colour alone). Chips with a hint line use a 14 pt radius.
+/// text (state never by colour alone). Chips with a hint line use a 14 pt radius. A design file's `components.chip`
+/// sets the drawn height, side padding, outline, shape (rounded = the buttons-and-inputs radius) and the selected look
+/// (filled = accent with text on accent); the tap area around the drawn chip stays at least 48 dp tall.
 class PbChip extends StatelessWidget {
   const PbChip({super.key, required this.label, required this.onPressed, this.hint, this.selected = false, this.checkbox = false});
   final String label;
@@ -246,6 +252,11 @@ class PbChip extends StatelessWidget {
     final onCanvas = SurfaceScope.of(context) == SurfaceLevel.canvas;
     final restingBg = onCanvas ? p.surface : p.surfaceSunken;
     final restingBorder = onCanvas ? (context.isDark ? p.borderStrong : p.border) : restingBg;
+    final tokens = context.design.chip;
+    final filled = tokens.selectedStyle == ChipSelectedStyle.filled;
+    final radius = tokens.shape == ChipShape.rounded ? context.radii.control : (hint != null ? 14.0 : PbRadii.pill);
+    final selectedBg = filled ? p.accent : p.accentSubtle;
+    final selectedTone = filled ? TextTone.onAccent : TextTone.accentText;
     return Pressable(
       semanticLabel: hint != null ? '$label, $hint' : label,
       excludeChildSemantics: true,
@@ -256,29 +267,38 @@ class PbChip extends StatelessWidget {
               Haptics.select();
               onPressed!();
             },
-      builder: (context, pressed) => Opacity(
-        opacity: onPressed == null ? 0.4 : 1,
-        child: AnimatedContainer(
-          duration: Motion.of(context, Motion.press),
-          curve: Motion.ease,
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-          decoration: BoxDecoration(
-            color: selected ? p.accentSubtle : (pressed ? p.border : restingBg),
-            borderRadius: BorderRadius.circular(hint != null ? 14 : 999),
-            border: Border.all(color: selected ? p.accent : restingBorder, width: 1.5),
+      // The drawn chip keeps its height; the tap area around it is at least 48 dp tall (Android's minimum).
+      builder: (context, pressed) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: touchTarget),
+        child: Align(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Opacity(
+            opacity: onPressed == null ? 0.4 : 1,
+            child: AnimatedContainer(
+              duration: Motion.of(context, Motion.press),
+              curve: Motion.ease,
+              constraints: BoxConstraints(minHeight: tokens.minHeight),
+              padding: EdgeInsets.symmetric(horizontal: tokens.paddingX, vertical: 7),
+              decoration: BoxDecoration(
+                color: selected ? selectedBg : (pressed ? p.border : restingBg),
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(color: selected ? p.accent : restingBorder, width: tokens.borderWidth),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                PbText(label, variant: selected ? TextVariant.subheadStrong : TextVariant.subhead, tone: selected ? selectedTone : TextTone.text, maxLines: 2),
+                if (hint != null) ...[const SizedBox(height: 1), PbText(hint!, variant: TextVariant.caption, tone: selected ? selectedTone : TextTone.textTertiary, maxLines: 2)],
+              ]),
+            ),
           ),
-          child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            PbText(label, variant: selected ? TextVariant.subheadStrong : TextVariant.subhead, tone: selected ? TextTone.accentText : TextTone.text, maxLines: 2),
-            if (hint != null) ...[const SizedBox(height: 1), PbText(hint!, variant: TextVariant.caption, tone: selected ? TextTone.accentText : TextTone.textTertiary, maxLines: 2)],
-          ]),
         ),
       ),
     );
   }
 }
 
-/// Wrapping row of chips (or a horizontal scroller with the 16 pt gutter).
+/// Wrapping row of chips (or a horizontal scroller with the 16 pt gutter). Rows of chips are 8 dp apart where they are
+/// drawn: each chip's tap area already holds the air above and below a chip drawn shorter than 48 dp.
 class ChipGroup extends StatelessWidget {
   const ChipGroup({super.key, required this.children, this.scroll = false});
   final List<Widget> children;
@@ -288,10 +308,10 @@ class ChipGroup extends StatelessWidget {
   Widget build(BuildContext context) => scroll
       ? SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: gutter,
+          padding: context.gutter,
           child: Row(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 8), children[i]]]),
         )
-      : Wrap(spacing: 8, runSpacing: 8, children: children);
+      : Wrap(spacing: 8, runSpacing: math.max(0, 8 - (touchTarget - context.design.chip.minHeight)), children: children);
 }
 
 /// Switch tinted with the brand colour (Material 3 proportions, compact). On: a brand track with a white thumb at
@@ -623,14 +643,18 @@ class SegmentBar<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: SegmentedControl<T>(segments: segments, value: value, onChanged: onChanged, semanticLabel: semanticLabel),
       );
 }
 
-/// Filled input (expoPrintbotApp components/ui/TextField.tsx): label above, 44 pt, radius 10, `surfaceSunken` fill with
-/// no border; focus = white fill + 2 pt brand ring; error = danger ring + message. On the light canvas the fill would
+/// Filled input (expoPrintbotApp components/ui/TextField.tsx): label above, radius 10, `surfaceSunken` fill with no
+/// border; focus = white fill + 2 pt brand ring; error = danger ring + message. On the light canvas the fill would
 /// vanish, so there it is white with a hairline border. The field is its own accessibility item.
+///
+/// The text field fills the box, at least 48 dp tall (Android's minimum tap target): a tap anywhere on the box (but on
+/// its icon or the password eye) focuses it, and the screen reader's box is the field. The ring is drawn over the box's edge, so it never pushes the
+/// field in. A design file's `components.input` sets the minimum height (above 48 dp), the side padding and the ring.
 class PbTextField extends StatefulWidget {
   const PbTextField({
     super.key,
@@ -708,24 +732,39 @@ class _PbTextFieldState extends State<PbTextField> {
     final onCanvas = SurfaceScope.of(context) == SurfaceLevel.canvas && !context.isDark;
     final multiline = (widget.maxLines ?? 2) > 1;
     final restingFill = onCanvas ? p.surface : p.surfaceSunken;
+    final tokens = context.design.input;
     final ring = error ? p.danger : (focused ? p.accent : (onCanvas ? p.border : Colors.transparent));
-    final borderWidth = error || focused ? 2.0 : (onCanvas ? 1.0 : 2.0);
+    final borderWidth = error || focused ? tokens.focusRingWidth : (onCanvas ? 1.0 : tokens.focusRingWidth);
     final bg = !widget.enabled ? p.surfaceSunken : (focused ? p.surface : restingFill);
     final inputStyle = widget.mono
         ? PbText.styleOf(context, TextVariant.monoStrong, color: widget.enabled ? p.text : p.textSecondary).copyWith(fontSize: 18, letterSpacing: 2)
         : PbText.styleOf(context, TextVariant.body, color: widget.enabled ? p.text : p.textSecondary);
+    // One line of text at the reader's text size, centred in a field at least as tall as the design's minimum and the
+    // 48 dp tap target; the text keeps at least the 2 dp ring plus 11 dp above and below as it grows.
+    final lineHeight = MediaQuery.textScalerOf(context).scale(inputStyle.fontSize!) * (inputStyle.height ?? 1);
+    final fieldHeight = math.max(tokens.minHeight, touchTarget);
+    final vPad = multiline ? 12.0 : math.max(tokens.focusRingWidth + 11, (fieldHeight - lineHeight) / 2);
+    // The content starts the ring's width plus the side padding in from the edge, whichever ring is drawn; a password
+    // field's eye sits in a 48 dp box whose icon keeps the place it had in the old 32 dp box.
+    final inset = tokens.paddingX + tokens.focusRingWidth;
+    final endInset = widget.password ? math.max(0.0, inset - (touchTarget - 32) / 2) : inset;
+    // Where nothing sits beside the text, the text field itself takes the inset, so the whole box is the field.
+    final leading = widget.icon != null || widget.glyph != null;
+    final trailing = widget.password || widget.trailing != null;
+    final shape = BorderRadius.circular(context.radii.control);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       if (!widget.hideLabel) ...[ExcludeSemantics(child: PbText(widget.label, variant: TextVariant.footnoteStrong, tone: TextTone.textSecondary)), const SizedBox(height: 6)],
       AnimatedContainer(
         duration: Motion.of(context, Motion.press),
         curve: Motion.ease,
-        constraints: BoxConstraints(minHeight: multiline ? 104 : 44),
-        padding: EdgeInsets.symmetric(horizontal: error || focused || !onCanvas ? 12 : 13),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.control), border: Border.all(color: ring, width: borderWidth)),
+        constraints: BoxConstraints(minHeight: multiline ? 104 : fieldHeight),
+        padding: EdgeInsetsDirectional.only(start: leading ? inset : 0, end: trailing ? endInset : 0),
+        decoration: BoxDecoration(color: bg, borderRadius: shape),
+        foregroundDecoration: BoxDecoration(borderRadius: shape, border: Border.all(color: ring, width: borderWidth)),
         child: Row(crossAxisAlignment: multiline ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
           if (widget.icon != null || widget.glyph != null) ...[
             Padding(
-              padding: EdgeInsets.only(top: multiline ? 12 : 0),
+              padding: EdgeInsets.only(top: multiline ? 14 : 0),
               child: widget.glyph != null ? widget.glyph!(focused ? p.accent : p.textTertiary, 18) : Icon(widget.icon, size: 18, color: focused ? p.accent : p.textTertiary),
             ),
             const SizedBox(width: 8),
@@ -765,7 +804,7 @@ class _PbTextFieldState extends State<PbTextField> {
                   counterText: '',
                   hintText: widget.placeholder,
                   hintStyle: inputStyle.copyWith(color: p.textTertiary, letterSpacing: widget.mono ? 2 : null),
-                  contentPadding: EdgeInsets.symmetric(vertical: multiline ? 10 : 11),
+                  contentPadding: EdgeInsetsDirectional.only(start: leading ? 0 : inset, end: trailing ? 0 : inset, top: vPad, bottom: vPad),
                 ),
               ),
             ),
@@ -777,7 +816,8 @@ class _PbTextFieldState extends State<PbTextField> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => setState(() => _hidden = !_hidden),
-                child: SizedBox(width: 32, height: 40, child: Icon(_hidden ? LucideIcons.eye_off : LucideIcons.eye, size: 18, color: p.textTertiary)),
+                // 48 × 48 (Android's minimum tap target), the icon where it was.
+                child: SizedBox(width: touchTarget, height: touchTarget, child: Icon(_hidden ? LucideIcons.eye_off : LucideIcons.eye, size: 18, color: p.textTertiary)),
               ),
             ),
           ?widget.trailing,
@@ -796,7 +836,8 @@ class _PbTextFieldState extends State<PbTextField> {
 
 /// A message box that starts one line tall and grows with the text up to 140 pt, then scrolls (the support and admin
 /// ticket reply boxes, RN `<TextInput multiline style={{ minHeight: 44, maxHeight: 140 }}>`): the §4 filled input,
-/// sunken fill at rest, white fill and a 2 pt brand ring while typing. No label above it; [semanticLabel] names it.
+/// sunken fill at rest, white fill and a 2 pt brand ring while typing. No label above it; [semanticLabel] names it. As
+/// [PbTextField], the text field fills the box, at least 48 dp tall, and the ring is drawn over its edge.
 class GrowingTextField extends StatefulWidget {
   const GrowingTextField({
     super.key,
@@ -842,16 +883,17 @@ class _GrowingTextFieldState extends State<GrowingTextField> {
     final p = context.pb;
     final focused = _focus.hasFocus;
     final style = PbText.styleOf(context, TextVariant.body);
+    final tokens = context.design.input;
+    final lineHeight = MediaQuery.textScalerOf(context).scale(style.fontSize!) * (style.height ?? 1);
+    final fieldHeight = math.max(tokens.minHeight, touchTarget);
+    final vPad = math.max(tokens.focusRingWidth + 10, (fieldHeight - lineHeight) / 2);
+    final shape = BorderRadius.circular(context.radii.control);
     return AnimatedContainer(
       duration: Motion.of(context, Motion.press),
       curve: Motion.ease,
-      constraints: const BoxConstraints(minHeight: 44, maxHeight: 140),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: focused ? p.surface : p.surfaceSunken,
-        borderRadius: BorderRadius.circular(Radii.control),
-        border: Border.all(color: focused ? p.accent : Colors.transparent, width: 2),
-      ),
+      constraints: BoxConstraints(minHeight: fieldHeight, maxHeight: math.max(140, fieldHeight)),
+      decoration: BoxDecoration(color: focused ? p.surface : p.surfaceSunken, borderRadius: shape),
+      foregroundDecoration: BoxDecoration(borderRadius: shape, border: Border.all(color: focused ? p.accent : Colors.transparent, width: tokens.focusRingWidth)),
       child: Semantics(
         container: true,
         label: widget.semanticLabel,
@@ -874,7 +916,7 @@ class _GrowingTextFieldState extends State<GrowingTextField> {
             focusedBorder: InputBorder.none,
             hintText: widget.placeholder,
             hintStyle: style.copyWith(color: p.textTertiary),
-            contentPadding: const EdgeInsets.symmetric(vertical: 10),
+            contentPadding: EdgeInsets.symmetric(horizontal: tokens.paddingX + tokens.focusRingWidth, vertical: vPad),
           ),
         ),
       ),

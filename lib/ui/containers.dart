@@ -57,7 +57,8 @@ TextTone textToneOf(StatusTone tone) => switch (tone) {
     };
 
 /// Icon tile (expoPrintbotApp components/ui/IconTile.tsx): a tinted rounded square with a centred icon. 40 pt with a
-/// 20 pt icon by default, radius 12 scaled for other sizes. Hidden from screen readers (the row says what it is).
+/// 20 pt icon by default, the design's tile radius (12) scaled for other sizes. Hidden from screen readers (the row
+/// says what it is).
 class IconTile extends StatelessWidget {
   const IconTile(IconData this.icon, {super.key, this.tone = TileTone.brand, this.size = 40, this.iconSize, this.round = false, this.background}) : glyph = null;
 
@@ -80,7 +81,7 @@ class IconTile extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: background ?? c.bg, borderRadius: BorderRadius.circular(round ? size / 2 : (size * 12 / 40).roundToDouble())),
+        decoration: BoxDecoration(color: background ?? c.bg, borderRadius: BorderRadius.circular(round ? size / 2 : (size * context.radii.tile / 40).roundToDouble())),
         alignment: Alignment.center,
         child: glyph != null ? glyph!(c.fg, iconSize ?? (size / 2).roundToDouble()) : Icon(icon, size: iconSize ?? (size / 2).roundToDouble(), color: c.fg),
       ),
@@ -89,23 +90,27 @@ class IconTile extends StatelessWidget {
 }
 
 /// v4 card (expoPrintbotApp components/ui/Panel.tsx `Card`): surface, radius 16, soft depth; children see a "surface"
-/// background. `flat` = border only (static information); [onPressed] makes it a pressable card.
+/// background. `flat` = border only (static information); [onPressed] makes it a pressable card. The radius, padding
+/// and style come from the design (`radii.card`, `components.card`).
 class PbCard extends StatelessWidget {
-  const PbCard({super.key, required this.child, this.padded = true, this.inset = true, this.flat = false, this.onPressed, this.radius = Radii.card, this.semanticLabel});
+  const PbCard({super.key, required this.child, this.padded = true, this.inset = true, this.flat = false, this.onPressed, this.radius, this.semanticLabel});
   final Widget child;
   final bool padded, inset, flat;
   final VoidCallback? onPressed;
-  final double radius;
+
+  /// Defaults to the design's card radius.
+  final double? radius;
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
+    final radius = this.radius ?? context.radii.card;
     // The outline is painted above the content so a row drawn to the edge can't hide the rounded corners.
     Widget card = Container(
       decoration: flat ? BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(radius)) : Depth.raisedFill(context, radius: radius),
-      foregroundDecoration: Depth.outline(flat ? Border.all(color: p.border) : Depth.raisedBorder(context), radius: radius),
-      padding: padded ? const EdgeInsets.all(16) : null,
+      foregroundDecoration: Depth.outline(context, flat ? Border.all(color: p.border) : Depth.raisedBorder(context), radius: radius),
+      padding: padded ? EdgeInsets.all(context.design.card.padding) : null,
       child: SurfaceScope(level: SurfaceLevel.surface, child: child),
     );
     if (onPressed != null) {
@@ -118,19 +123,17 @@ class PbCard extends StatelessWidget {
         child: card,
       );
     }
-    return inset ? Padding(padding: gutter, child: card) : card;
+    return inset ? Padding(padding: context.gutter, child: card) : card;
   }
 }
 
-const _rowPadding = 16.0;
 const _iconSize = 20.0;
 const _tileSize = 36.0;
 const _iconGap = 12.0;
-const iconInset = _rowPadding + _iconSize + _iconGap;
-const tileInset = _rowPadding + _tileSize + _iconGap;
 
-/// Row heights: 56 dp with a leading tile, avatar or picture, 52 dp otherwise; 13 dp above and below the text.
-const _rowHeight = 52.0, _leadingRowHeight = 56.0, _rowTextPadding = 13.0;
+/// 13 dp above and below a row's text. Row heights (56 dp with a leading tile, avatar or picture, 52 dp otherwise) and
+/// the side padding (16 dp) are design tokens (`components.list_row`); a row you can tap is never below 48 dp.
+const _rowTextPadding = 13.0;
 
 final _hasLetters = RegExp(r'\p{L}', unicode: true);
 
@@ -170,9 +173,9 @@ class ListSection extends StatelessWidget {
         ),
       if (rows.isNotEmpty)
         Container(
-          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(Radii.card), boxShadow: bordered ? null : Depth.raisedShadow(context)),
+          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(context.radii.card), boxShadow: bordered ? null : Depth.raisedShadow(context)),
           // Above the rows, so they don't hide the rounded corners.
-          foregroundDecoration: Depth.outline(bordered ? Border.all(color: p.border) : Depth.raisedBorder(context)),
+          foregroundDecoration: Depth.outline(context, bordered ? Border.all(color: p.border) : Depth.raisedBorder(context)),
           clipBehavior: Clip.antiAlias,
           child: SurfaceScope(
             level: SurfaceLevel.surface,
@@ -187,7 +190,7 @@ class ListSection extends StatelessWidget {
           child: footer is String ? PbText(footer as String, variant: TextVariant.footnote, tone: TextTone.textTertiary) : footer as Widget,
         ),
     ]);
-    return inset ? Padding(padding: gutter, child: section) : section;
+    return inset ? Padding(padding: context.gutter, child: section) : section;
   }
 }
 
@@ -255,9 +258,11 @@ class ListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
+    final tokens = context.design.listRow;
+    final rowPadding = tokens.paddingX;
     final showChevron = chevron ?? (onPressed != null && trailing == null && selected == null);
     final tiled = icon != null && iconTone != null;
-    final inset = leading != null ? _rowPadding + leadingWidth + _iconGap : (tiled ? tileInset : (icon != null ? iconInset : _rowPadding));
+    final inset = rowPadding + (leading != null ? leadingWidth + _iconGap : (tiled ? _tileSize + _iconGap : (icon != null ? _iconSize + _iconGap : 0)));
     final titleTone = destructive ? TextTone.dangerText : (tint ? TextTone.link : TextTone.text);
     final leadingView = leading ??
         (tiled
@@ -267,11 +272,12 @@ class ListRow extends StatelessWidget {
                 : null);
     final showSeparator = separator ?? RowSeparator.of(context);
     final badgeTrailing = trailing is Pill || trailing is StatusBadge;
-    final minHeight = leading != null || tiled ? _leadingRowHeight : _rowHeight;
+    final designHeight = leading != null || tiled ? tokens.leadingMinHeight : tokens.minHeight;
+    final minHeight = onPressed != null || onLongPress != null ? math.max(designHeight, touchTarget) : designHeight;
     final titleVariant = monoTitle ? TextVariant.monoStrong : TextVariant.body;
     // The first line's height at the reader's text size (PbText caps body text at 1.8×): the leading icon is centred
     // on a band this tall plus the padding, which is the whole row when the text fits on one line.
-    final titleStyle = typeScale[titleVariant]!;
+    final titleStyle = context.design.typeScale[titleVariant]!;
     final lineHeight = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.8).scale(titleStyle.fontSize!) * titleStyle.height!;
     final firstLineBand = math.max(minHeight, lineHeight + 2 * _rowTextPadding);
 
@@ -333,7 +339,7 @@ class ListRow extends StatelessWidget {
           )
         : Row(children: [Expanded(child: labels), ...ends]);
     final content = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SizedBox(width: _rowPadding),
+      SizedBox(width: rowPadding),
       if (leadingView != null) ...[
         SizedBox(height: firstLineBand, child: Center(child: leadingView)),
         const SizedBox(width: _iconGap),
@@ -341,7 +347,7 @@ class ListRow extends StatelessWidget {
       Expanded(
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: minHeight),
-          child: Padding(padding: const EdgeInsetsDirectional.only(end: _rowPadding), child: main),
+          child: Padding(padding: EdgeInsetsDirectional.only(end: rowPadding), child: main),
         ),
       ),
     ]);
@@ -537,10 +543,12 @@ class RenderRowLabels extends RenderBox with ContainerRenderObjectMixin<RenderBo
 
 /// Custom content inside a ListSection (padding and separator handled).
 class ListItem extends StatelessWidget {
-  const ListItem({super.key, required this.child, this.separator, this.padding = const EdgeInsets.symmetric(horizontal: _rowPadding, vertical: 14), this.color});
+  const ListItem({super.key, required this.child, this.separator, this.padding, this.color});
   final Widget child;
   final bool? separator;
-  final EdgeInsets padding;
+
+  /// Defaults to the rows' side padding (`components.list_row.padding_x`) and 14 dp above and below.
+  final EdgeInsets? padding;
 
   /// Background instead of the surface (RN `style={{ backgroundColor }}`: the sunken total row of a breakdown).
   final Color? color;
@@ -549,11 +557,15 @@ class ListItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pb;
     final show = separator ?? RowSeparator.of(context);
+    final row = context.design.listRow;
     return ColoredBox(
       color: color ?? p.surface,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        ConstrainedBox(constraints: const BoxConstraints(minHeight: 52), child: Padding(padding: padding, child: Align(alignment: Alignment.centerLeft, child: child))),
-        if (show) Container(height: 0.6, margin: const EdgeInsets.only(left: _rowPadding), color: p.border),
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: row.minHeight),
+          child: Padding(padding: padding ?? EdgeInsets.symmetric(horizontal: row.paddingX, vertical: 14), child: Align(alignment: Alignment.centerLeft, child: child)),
+        ),
+        if (show) Container(height: 0.6, margin: EdgeInsets.only(left: row.paddingX), color: p.border),
       ]),
     );
   }
@@ -609,7 +621,7 @@ class PbBanner extends StatelessWidget {
       liveRegion: tone == BannerTone.danger,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.panel)),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(context.radii.panel)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon ?? defaultIcon, size: 18, color: fg)),
           const SizedBox(width: 10),
@@ -640,7 +652,7 @@ class PbBanner extends StatelessWidget {
       ),
     );
     final animated = FadeSlideIn(child: banner);
-    return inset ? Padding(padding: gutter, child: animated) : animated;
+    return inset ? Padding(padding: context.gutter, child: animated) : animated;
   }
 }
 
@@ -678,7 +690,7 @@ class EmptyState extends StatelessWidget {
         ],
       ]),
     );
-    return ownCard ? Padding(padding: gutter, child: FadeSlideIn(child: body)) : FadeSlideIn(child: body);
+    return ownCard ? Padding(padding: context.gutter, child: FadeSlideIn(child: body)) : FadeSlideIn(child: body);
   }
 }
 
@@ -737,7 +749,7 @@ class SkeletonRows extends StatelessWidget {
     return Semantics(
       label: 'Loading',
       child: Padding(
-        padding: inset ? gutter : EdgeInsets.zero,
+        padding: inset ? context.gutter : EdgeInsets.zero,
         child: Container(
           decoration: Depth.raised(context),
           child: Column(children: [
@@ -871,7 +883,7 @@ class BottomBar extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16, 14, 16, (insetBottom ? (bottom > 12 ? bottom : 12) : 12) + 4),
       decoration: BoxDecoration(
         color: p.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(context.radii.sheet)),
         border: context.isDark ? Border(top: BorderSide(color: p.border), left: BorderSide(color: p.border), right: BorderSide(color: p.border)) : null,
         boxShadow: context.isDark ? null : const [BoxShadow(color: Color(0x14121826), offset: Offset(0, -4), blurRadius: 13)],
       ),
@@ -881,7 +893,7 @@ class BottomBar extends StatelessWidget {
         alignment: Alignment.topCenter,
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: contentMaxWidth - 2 * Space.md),
+          constraints: BoxConstraints(maxWidth: contentMaxWidth - 2 * context.spacing.gutter),
           child: SurfaceScope(
             level: SurfaceLevel.surface,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1051,16 +1063,17 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
       );
 }
 
-/// A dashed rounded border (RN `borderStyle: "dashed"`), painted over its child.
+/// A dashed rounded border (RN `borderStyle: "dashed"`), painted over its child; [radius] defaults to the card radius.
 class DashedBorder extends StatelessWidget {
-  const DashedBorder({super.key, required this.child, required this.color, this.radius = Radii.card, this.width = 1.5, this.dash = 6, this.gap = 4});
+  const DashedBorder({super.key, required this.child, required this.color, this.radius, this.width = 1.5, this.dash = 6, this.gap = 4});
   final Widget child;
   final Color color;
-  final double radius, width, dash, gap;
+  final double? radius;
+  final double width, dash, gap;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-        foregroundPainter: _DashedRRectPainter(color: color, radius: radius, strokeWidth: width, dash: dash, gap: gap),
+        foregroundPainter: _DashedRRectPainter(color: color, radius: radius ?? context.radii.card, strokeWidth: width, dash: dash, gap: gap),
         child: child,
       );
 }

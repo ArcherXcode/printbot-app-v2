@@ -570,7 +570,7 @@ class _ProcessingCard extends StatelessWidget {
           const SizedBox(height: 24),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(Radii.tile)),
+            decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.tile)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _Step(state: steps[0], label: 'Prepare your payment'),
               const SizedBox(height: 12),
@@ -798,7 +798,7 @@ class _ResultCard extends StatelessWidget {
             const SizedBox(height: 18),
             Container(
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(Radii.tile)),
+              decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.tile)),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Padding(padding: const EdgeInsets.only(top: 1), child: Icon(LucideIcons.info, size: 16, color: p.textSecondary)),
                 const SizedBox(width: 8),

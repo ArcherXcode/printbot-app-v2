@@ -305,7 +305,7 @@ class _FilterBar extends StatelessWidget {
     final p = context.pb;
     return FadeSlideIn(
       child: Container(
-        margin: gutter,
+        margin: context.gutter,
         constraints: const BoxConstraints(minHeight: 40),
         padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
         decoration: BoxDecoration(color: p.accentSubtle, borderRadius: BorderRadius.circular(999)),

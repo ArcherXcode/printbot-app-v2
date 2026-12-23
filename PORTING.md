@@ -15,7 +15,8 @@ anyone porting a screen are in `PORTING_RULES.md`.
 
 | Part | Where | Notes |
 | --- | --- | --- |
-| Design tokens, light and dark | `lib/core/theme/` | Colours, service colours, spacing, radii and type scale from `lib/theme/tokens.ts`; Inter bundled (OFL). Account → Appearance follows the phone or forces light/dark |
+| Design tokens, light and dark | `lib/core/theme/` | Colours, service colours, spacing, radii and type scale from `lib/theme/tokens.ts`; Inter bundled (OFL). Account → Appearance follows the phone or forces light/dark. Since 23 December 2026 the tokens are runtime values (`PbDesign`, `context.design`, `context.radii`, `context.gutter`): the built-in design is the app as it shipped |
+| Design files (appearance over the air) | `lib/core/design/` | Signed design files from our own API change colours, sizes, type, component styles and optional sections without a store build: verified (Ed25519, trusted keys), kept, applied at a safe moment, with a crash guard. Data only, never code. Release builds trust the production key `d3fe02bc9baf5afd` only: `docs/design-files.md` |
 | Kit | `lib/ui/` | A file-by-file translation of `expoPrintbotApp/components/ui`: text, buttons, fields, chips, segmented control, lists, cards, banners, sheets, brand header, tab bar, pickup ticket, timeline, step tracker, dialogs, toasts. Barrel: `lib/ui/ui.dart` |
 | Motion | `lib/ui/foundation.dart`, `feedback.dart`, `transitions.dart` | 150–200 ms ease-out, press scale 0.98, sheets 250 ms, no bounce. Pages slide in from the right (the outgoing page drifts and dims); modals slide up. `SuccessCheck`, `Shake`, `StaggeredIn`, toasts with haptics. Everything is instant with Reduce Motion |
 | API client | `lib/core/api/` | Same envelope, error messages and domain codes (`reason`), one refresh at a time, retry after a 401, 429 with `Retry-After` |
@@ -112,7 +113,9 @@ Not testable with the demo data: payout holds and marking a payout paid (there a
 - **Payments**: the WebView checkout is kept, so the local mock and the existing tests work unchanged. Razorpay's
   native Flutter SDK is an option later; it changes the flow and needs Razorpay test keys.
 - **Over-the-air updates**: Flutter has nothing like EAS Update. Without Shorebird, every fix ships through the stores.
-  The version shown in Account comes from `flutter build --build-name` (`appVersion` in `lib/core/format.dart`).
+  Appearance changes don't (owner decision, 23 December 2026): they come as signed design files from our own API
+  (`docs/design-files.md`); store builds only when dependencies or SDKs change. The version shown in Account comes from
+  `flutter build --build-name` (`appVersion` in `lib/core/format.dart`); design files are targeted by it.
 - **Store identity**: release builds use `cloud.printbot.app` (nothing is in the stores yet). Debug builds are
   `cloud.printbot.app.flutter` ("PrintBot (Flutter)").
 - **Release build** (22 December 2026): signed with the release key kept outside the repository, the PrintBot icon from
@@ -127,6 +130,9 @@ faked API and walk through the main actions.
 
 ## Still to do
 
+0. **Before 1.0.6** (design files, `docs/design-files.md` "Before 1.0.6"): the production design signing key exists
+   (generated on the API server 23 December 2026, `d3fe02bc9baf5afd`, already in `productionDesignKeys`); set
+   `DESIGN_SIGNING_KEY_FILE` on the server, build 1.0.6, then switch on the `app-design` route group.
 1. Live Activity (iOS, needs a Mac).
 2. Play Store listing (an app bundle with `flutter build appbundle`, the same key as upload key) when wanted.
 3. iOS on a Mac.

@@ -32,7 +32,7 @@ class FileThumb extends StatelessWidget {
       final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
       return ExcludeSemantics(
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.control),
+          borderRadius: BorderRadius.circular(context.radii.control),
           child: Container(
             width: size,
             height: size,
@@ -58,7 +58,7 @@ class FileThumb extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(Radii.control)),
+        decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(context.radii.control)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(LucideIcons.file_text, size: (size * (tag != null ? 0.36 : 0.45)).roundToDouble(), color: tint.fg),
           if (tag != null) ...[
@@ -115,7 +115,7 @@ class _ItemImage extends ConsumerWidget {
     final token = ref.watch(sessionProvider.select((s) => s.accessToken));
     if (item.photoUrl != null) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(Radii.tile),
+        borderRadius: BorderRadius.circular(context.radii.tile),
         child: Container(
           width: size,
           height: size,
@@ -212,7 +212,7 @@ class _ExtraCard extends ConsumerWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: p.surface,
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: BorderRadius.circular(context.radii.card),
         boxShadow: Depth.raisedShadow(context),
         border: Border.all(color: added ? p.accent : (context.isDark ? p.border : Colors.transparent), width: 1.5),
       ),
@@ -318,7 +318,7 @@ class StationeryList extends StatelessWidget {
             ),
           )
         : Padding(
-            padding: gutter,
+            padding: context.gutter,
             child: Column(children: [
               for (var i = 0; i < visible.length; i += 2) ...[
                 if (i > 0) const SizedBox(height: 12),

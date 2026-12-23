@@ -149,7 +149,7 @@ class _LocationPickerSheetState extends ConsumerState<LocationPickerSheet> {
         : ListSection(children: [ListRow(icon: LucideIcons.chevron_left, title: 'All states', onPressed: () => _openState(null), chevron: false)]);
 
     final search = Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: SearchField(controller: _query, placeholder: state != null ? 'Search cities in $state' : 'Search a city, town or area', onChanged: _onQuery),
     );
 

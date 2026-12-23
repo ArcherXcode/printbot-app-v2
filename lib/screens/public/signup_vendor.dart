@@ -375,7 +375,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
             duration: Motion.of(context, Motion.sheet),
             curve: Motion.ease,
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: saved ? p.successSubtle : p.accentSubtle, borderRadius: BorderRadius.circular(Radii.card)),
+            decoration: BoxDecoration(color: saved ? p.successSubtle : p.accentSubtle, borderRadius: BorderRadius.circular(context.radii.card)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
               Row(children: [
                 AnimatedSwitcher(
@@ -434,7 +434,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
         ),
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: p.accentSubtle, borderRadius: BorderRadius.circular(Radii.card)),
+          decoration: BoxDecoration(color: p.accentSubtle, borderRadius: BorderRadius.circular(context.radii.card)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
             const PbText('How fees work', variant: TextVariant.headline),
             AnimatedSwitcher(

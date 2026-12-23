@@ -97,7 +97,7 @@ class FileCard extends StatelessWidget {
     final showActions = failed || (file.isImage && !uploading);
     // A file that stops uploading shakes once (with the error haptic), so the failure is noticed.
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Shake(
         trigger: wrong ? '${file.status.name}:${file.error}:$problem' : null,
         child: AnimatedContainer(
@@ -105,7 +105,7 @@ class FileCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
         decoration: BoxDecoration(
           color: p.surface,
-          borderRadius: BorderRadius.circular(Radii.card),
+          borderRadius: BorderRadius.circular(context.radii.card),
           boxShadow: Depth.raisedShadow(context),
           border: wrong ? Border.all(color: p.danger, width: 1.5) : (context.isDark ? Border.all(color: p.border, width: 1.5) : Border.all(color: Colors.transparent, width: 1.5)),
         ),

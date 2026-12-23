@@ -36,12 +36,12 @@ class DropZone extends StatelessWidget {
     final primary = actions.isNotEmpty ? actions.first : null;
     final rest = actions.skip(1).toList();
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: DashedBorder(
         color: tint.fg.withValues(alpha: 0.35),
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
-          decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(Radii.card)),
+          decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(context.radii.card)),
           child: Column(children: [
             ExcludeSemantics(
               child: Container(
@@ -134,7 +134,7 @@ class AddMoreBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: DashedBorder(
           color: context.pb.borderStrong,
           child: Padding(

@@ -3,6 +3,7 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../features/fees/fee_widgets.dart';
 import '../../features/fees/fees.dart';
 import '../../core/api/json.dart';
@@ -184,7 +185,8 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
               : const ListSection(header: 'Last 30 days', children: [
                   ListRow(title: 'No collected orders yet', subtitle: 'Your sales, fees and earnings show here once customers collect their orders.'),
                 ]),
-        if (data != null && derived != null)
+        // "Sales per day" (a design file may hide it: `sections.earnings.sales_chart`).
+        if (data != null && derived != null && context.shows(DesignSection.earningsSalesChart))
           ListSection(
             header: 'Sales per day',
             footer: '${formatPrice(derived.total)} from ${pluralize(derived.orders, 'order')}, before fees',

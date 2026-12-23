@@ -183,7 +183,7 @@ class StatGrid extends StatelessWidget {
       rows.add(stats.sublist(i, math.min(i + columns, stats.length)));
     }
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (var r = 0; r < rows.length; r++) ...[
           if (r > 0) const SizedBox(height: 12),

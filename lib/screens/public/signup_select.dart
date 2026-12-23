@@ -76,7 +76,7 @@ class ChoiceCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: pressed ? p.accentSubtle : p.surface,
-          borderRadius: BorderRadius.circular(Radii.card),
+          borderRadius: BorderRadius.circular(context.radii.card),
           border: Border.all(color: pressed ? p.accent : p.border, width: 1.5),
         ),
         child: child,

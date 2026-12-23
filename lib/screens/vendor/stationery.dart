@@ -7,7 +7,6 @@ import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
 import '../../core/config.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/theme/tokens.dart';
 import '../../ui/ui.dart';
 import 'data/vendor_api.dart';
 import 'logic/stationery.dart';
@@ -29,7 +28,7 @@ class _ItemImage extends ConsumerWidget {
     if (photo == null) return tile;
     final token = ref.watch(sessionProvider.select((s) => s.accessToken));
     return ClipRRect(
-      borderRadius: BorderRadius.circular(Radii.tile),
+      borderRadius: BorderRadius.circular(context.radii.tile),
       child: Container(
         width: 40,
         height: 40,
@@ -166,7 +165,7 @@ class _StationeryScreenState extends ConsumerState<StationeryScreen> {
               },
             ),
           if (items.length >= _searchFrom)
-            Padding(padding: gutter, child: SearchField(controller: _search, placeholder: 'Search stationery', onChanged: (_) => setState(() {}))),
+            Padding(padding: context.gutter, child: SearchField(controller: _search, placeholder: 'Search stationery', onChanged: (_) => setState(() {}))),
           if (matching.isEmpty)
             EmptyState(
               icon: LucideIcons.package,

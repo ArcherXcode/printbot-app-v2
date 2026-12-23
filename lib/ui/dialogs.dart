@@ -83,10 +83,10 @@ class _AlertCard extends StatelessWidget {
                 explicitChildNodes: true,
                 label: title,
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(24, 22, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(24, 22, 12, 8),
                   decoration: BoxDecoration(
                     color: p.surface,
-                    borderRadius: BorderRadius.circular(Radii.sheet),
+                    borderRadius: BorderRadius.circular(context.radii.sheet),
                     boxShadow: Depth.overlayShadow(context),
                     border: context.isDark ? Border.all(color: p.borderStrong) : null,
                   ),
@@ -101,7 +101,7 @@ class _AlertCard extends StatelessWidget {
                         const SizedBox(height: 8),
                         Padding(padding: const EdgeInsets.only(right: 12), child: PbText(message!, variant: TextVariant.callout, tone: TextTone.textSecondary)),
                       ],
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       Wrap(alignment: WrapAlignment.end, spacing: 4, children: buttons),
                     ]),
                   ),
@@ -127,13 +127,13 @@ class _AlertButton extends StatelessWidget {
         semanticLabel: label,
         excludeChildSemantics: true,
         onPressed: onPressed,
-        // Sized to its label (at least 64 × 44), so Cancel and the confirm button sit side by side on the right like
-        // Android's alert buttons.
+        // Sized to its label (at least 64 × 48: Android's minimum tap target), so Cancel and the confirm button sit
+        // side by side on the right like Android's alert buttons.
         builder: (context, pressed) => AnimatedOpacity(
           duration: const Duration(milliseconds: 100),
           opacity: pressed ? 0.5 : 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44, minWidth: 64),
+            constraints: const BoxConstraints(minHeight: touchTarget, minWidth: 64),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Center(widthFactor: 1, heightFactor: 1, child: PbText(label, variant: strong ? TextVariant.calloutStrong : TextVariant.callout, tone: tone)),

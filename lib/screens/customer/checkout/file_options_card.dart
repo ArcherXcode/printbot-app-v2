@@ -92,7 +92,7 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
     final duration = Motion.of(context, const Duration(milliseconds: 200));
 
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Container(
         decoration: Depth.raised(context),
         child: SurfaceScope(
@@ -149,7 +149,7 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
                 decoration: BoxDecoration(
                   color: pressed ? p.surfaceSunken : Colors.transparent,
                   border: Border(top: BorderSide(color: p.border, width: 0.6)),
-                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(Radii.card)),
+                  borderRadius: BorderRadius.vertical(bottom: Radius.circular(context.radii.card)),
                 ),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   AnimatedSwitcher(

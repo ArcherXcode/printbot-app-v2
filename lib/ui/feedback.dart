@@ -102,7 +102,7 @@ class _ToastCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
                 decoration: BoxDecoration(
                   color: p.surface,
-                  borderRadius: BorderRadius.circular(Radii.card),
+                  borderRadius: BorderRadius.circular(context.radii.card),
                   boxShadow: Depth.overlayShadow(context),
                   border: context.isDark ? Border.all(color: p.borderStrong) : null,
                 ),

@@ -294,7 +294,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
 }
 
 const _tile = 40.0;
-const _rowPadding = 16.0;
 const _gap = 12.0;
 
 /// One notification inside a day card: kind tile · title (bold when unread) · message · ref and time · unread dot.
@@ -339,7 +338,7 @@ class _NotificationRow extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(_rowPadding, 14, 12, 14),
+              padding: EdgeInsets.fromLTRB(context.design.listRow.paddingX, 14, 12, 14),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 IconTile(kind.icon, tone: kind.tone, size: _tile),
                 const SizedBox(width: _gap),
@@ -372,7 +371,7 @@ class _NotificationRow extends StatelessWidget {
               ]),
             ),
           ),
-          if (separator) Container(height: 0.6, margin: const EdgeInsets.only(left: _rowPadding + _tile + _gap), color: p.border),
+          if (separator) Container(height: 0.6, margin: EdgeInsets.only(left: context.design.listRow.paddingX + _tile + _gap), color: p.border),
         ]),
       ),
     );

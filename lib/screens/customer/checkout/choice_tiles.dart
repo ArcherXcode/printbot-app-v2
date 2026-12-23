@@ -89,7 +89,7 @@ class _Tile<T> extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: selected ? p.accentSubtle : (pressed ? p.surfaceSunken : p.surface),
-              borderRadius: BorderRadius.circular(Radii.tile),
+              borderRadius: BorderRadius.circular(context.radii.tile),
               border: Border.all(color: selected ? p.accent : p.border, width: 1.5),
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -177,7 +177,7 @@ class _PageSelectorState extends State<PageSelector> {
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     color: on ? p.accentSubtle : (pressed ? p.surfaceSunken : p.surface),
-                                    borderRadius: BorderRadius.circular(Radii.control),
+                                    borderRadius: BorderRadius.circular(context.radii.control),
                                     border: Border.all(color: on ? p.accent : p.borderStrong),
                                   ),
                                   child: PbText('$number', variant: on ? TextVariant.subheadStrong : TextVariant.subhead, tone: on ? TextTone.accentText : TextTone.textSecondary, tabular: true, maxScale: 1.4),

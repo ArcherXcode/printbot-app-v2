@@ -3,6 +3,7 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/api/api_error.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/biometrics.dart';
@@ -271,7 +272,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     if (!unprotected) return section;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: PbBanner(
           tone: BannerTone.warning,
           icon: LucideIcons.shield_ellipsis,
@@ -378,7 +379,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             ]),
           ),
         ),
-        if (meQuery.isLoading && sessionUser.isEmpty) const Padding(padding: gutter, child: Skeleton(height: 44)),
+        if (meQuery.isLoading && sessionUser.isEmpty) Padding(padding: context.gutter, child: const Skeleton(height: 44)),
 
         // Shops: their payouts depend on this account, so its security comes first.
         if (isVendor) signInSecurity,

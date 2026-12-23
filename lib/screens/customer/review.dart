@@ -166,9 +166,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
           // The receipt: shop → items → price.
           Padding(
-            padding: gutter,
+            padding: context.gutter,
             child: Container(
-              decoration: Depth.raised(context, radius: Radii.ticket),
+              decoration: Depth.raised(context, radius: context.radii.ticket),
               child: SurfaceScope(
                 level: SurfaceLevel.surface,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -285,22 +285,24 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
           if (quote != null && payload != null && error == null) FadeSlideIn(child: OffersSection(quote: quote, couponCode: draftQuote.couponCode, updating: updating)),
 
-          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Semantics(header: true, child: const PbText('Pickup', variant: TextVariant.headline))),
-            const SizedBox(height: 10),
-            Padding(
-              padding: gutter,
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: Depth.raised(context),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-                  _PickupRow(icon: LucideIcons.map_pin, title: vendor.name, detail: address.isNotEmpty ? address : "Collect from the shop's counter."),
-                  if (eta != null) _PickupRow(icon: LucideIcons.clock, title: 'Usually ready in about $eta', detail: "We tell you as soon as the shop accepts and when it's ready."),
-                  const _PickupRow(icon: LucideIcons.ticket, title: 'Show your pickup code', detail: "It appears in your order when it's ready to collect."),
-                ], 14)),
+          // "Pickup" (a design file may hide it: `sections.review.pickup`).
+          if (context.shows(DesignSection.reviewPickup))
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Semantics(header: true, child: const PbText('Pickup', variant: TextVariant.headline))),
+              const SizedBox(height: 10),
+              Padding(
+                padding: context.gutter,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: Depth.raised(context),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+                    _PickupRow(icon: LucideIcons.map_pin, title: vendor.name, detail: address.isNotEmpty ? address : "Collect from the shop's counter."),
+                    if (eta != null) _PickupRow(icon: LucideIcons.clock, title: 'Usually ready in about $eta', detail: "We tell you as soon as the shop accepts and when it's ready."),
+                    const _PickupRow(icon: LucideIcons.ticket, title: 'Show your pickup code', detail: "It appears in your order when it's ready to collect."),
+                  ], 14)),
+                ),
               ),
-            ),
-          ]),
+            ]),
 
           PullUp(
             by: 8,

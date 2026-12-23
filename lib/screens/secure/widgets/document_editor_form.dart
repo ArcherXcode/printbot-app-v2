@@ -260,12 +260,12 @@ class _DocumentEditorState extends State<DocumentEditor> {
       final picking = _pickingId == block.id;
       blocks.add(Padding(
         key: ValueKey(block.id),
-        padding: gutter,
+        padding: context.gutter,
         child: AnimatedContainer(
           duration: Motion.of(context, Motion.press),
           decoration: BoxDecoration(
             color: p.surface,
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: BorderRadius.circular(context.radii.card),
             border: Border.all(color: focused ? p.accent : p.border, width: focused ? 1.5 : 1),
           ),
           child: SurfaceScope(
@@ -281,7 +281,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
                     builder: (context, pressed) => Container(
                       constraints: const BoxConstraints(minHeight: 32),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(color: pressed ? p.border : p.surfaceSunken, borderRadius: BorderRadius.circular(Radii.control)),
+                      decoration: BoxDecoration(color: pressed ? p.border : p.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.control)),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(_blockIcons[block.type], size: 16, color: p.textSecondary),
                         const SizedBox(width: 6),
@@ -407,7 +407,7 @@ class _DocumentEditorState extends State<DocumentEditor> {
       ...blocks,
       if (!readOnly)
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Icon(LucideIcons.plus, size: 18, color: p.textSecondary),

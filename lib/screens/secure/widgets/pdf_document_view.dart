@@ -81,13 +81,13 @@ class _PdfDocumentViewState extends State<PdfDocumentView> {
       );
     }
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Semantics(
         label: 'PDF document, $_pages',
         child: Container(
           height: 560,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(Radii.tile), border: Border.all(color: p.border, width: 0.6)),
+          decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.tile), border: Border.all(color: p.border, width: 0.6)),
           child: WebViewWidget(controller: controller),
         ),
       ),

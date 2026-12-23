@@ -365,7 +365,7 @@ class _EditorBodyState extends ConsumerState<_EditorBody> {
         ),
         children: [
           Padding(
-            padding: gutter,
+            padding: context.gutter,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               PbBanner(tone: BannerTone.info, icon: LucideIcons.lock_keyhole, text: 'End-to-end encrypted: only you and $otherSide can open it. Deleted after 24 hours.'),
               const SizedBox(height: 12),
@@ -430,7 +430,7 @@ class _EditorBodyState extends ConsumerState<_EditorBody> {
                     TextDocumentPreview(document: document, pageCount: pages),
                     const SizedBox(height: 12),
                     Padding(
-                      padding: gutter,
+                      padding: context.gutter,
                       child: PbButton(label: 'Back to writing', icon: LucideIcons.pen_line, variant: ButtonVariant.tinted, onPressed: () => setState(() => _mode = _Mode.write)),
                     ),
                   ]),

@@ -221,7 +221,7 @@ class _Contents extends StatelessWidget {
     return PbCard(
       padded: false,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: BorderRadius.circular(context.radii.card),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 6), child: _CardLabel(icon: LucideIcons.list_ordered, label: 'On this page')),
           for (var i = 0; i < sections.length; i++)
@@ -326,7 +326,7 @@ class _TableBlock extends StatelessWidget {
           Expanded(flex: 12, child: value),
         ]);
     return Container(
-      decoration: BoxDecoration(border: Border.all(color: p.border, width: _hairline), borderRadius: BorderRadius.circular(Radii.tile)),
+      decoration: BoxDecoration(border: Border.all(color: p.border, width: _hairline), borderRadius: BorderRadius.circular(context.radii.tile)),
       clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         ExcludeSemantics(
@@ -378,7 +378,7 @@ class _ContactBlock extends StatelessWidget {
       (LucideIcons.map_pin, TileTone.neutral, 'Office', support.office, null),
     ];
     return Container(
-      decoration: BoxDecoration(border: Border.all(color: p.border, width: _hairline), borderRadius: BorderRadius.circular(Radii.tile)),
+      decoration: BoxDecoration(border: Border.all(color: p.border, width: _hairline), borderRadius: BorderRadius.circular(context.radii.tile)),
       clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (var i = 0; i < lines.length; i++)

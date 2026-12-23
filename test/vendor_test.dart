@@ -28,6 +28,8 @@ import 'package:printbot/screens/vendor/logic/pricing.dart';
 import 'package:printbot/screens/vendor/logic/stationery.dart';
 import 'package:printbot/screens/vendor/logic/vendor_format.dart';
 
+import 'support/design_fakes.dart';
+
 void main() {
   group('board', () {
     test('one next action per status, reject only before printing', () {
@@ -588,7 +590,7 @@ final _overrides = [
       ]),
 ];
 
-Future<void> _pump(WidgetTester tester, String path, {Brightness brightness = Brightness.light, Size logicalSize = const Size(1080 / 2.625, 2400 / 2.625), double textScale = 1}) async {
+Future<void> _pump(WidgetTester tester, String path, {Brightness brightness = Brightness.light, Size logicalSize = const Size(1080 / 2.625, 2400 / 2.625), double textScale = 1, PbDesign? design}) async {
   tester.view.physicalSize = logicalSize * 2.625;
   tester.view.devicePixelRatio = 2.625;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -607,7 +609,7 @@ Future<void> _pump(WidgetTester tester, String path, {Brightness brightness = Br
   addTearDown(router.dispose);
   await tester.pumpWidget(ProviderScope(
     overrides: _overrides,
-    child: MaterialApp.router(theme: buildTheme(brightness), routerConfig: router, builder: (context, child) => ToastHost(child: child!)),
+    child: MaterialApp.router(theme: buildTheme(brightness, design), routerConfig: router, builder: (context, child) => ToastHost(child: child!)),
   ));
   for (var i = 0; i < 10; i++) {
     await tester.pump(const Duration(milliseconds: 100));
@@ -702,6 +704,17 @@ void screenTests() {
     testWidgets('board in dark mode renders', (tester) async {
       await _pump(tester, '/board', brightness: Brightness.dark);
       expect(find.text('Sharma Xerox'), findsOneWidget);
+      await _finish(tester);
+    });
+
+    testWidgets('earnings: a design file can hide the "Sales per day" chart', (tester) async {
+      final design = PbDesign.fromJson(withValue(builtInDesignJson(), 'sections.earnings.sales_chart', false), version: 2, versionId: 'v2');
+      await _pump(tester, '/earnings', design: design);
+      final scrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.widgetWithText(ListRow, '₹450.50'), 300, scrollable: scrollable);
+      expect(find.text('Sales per day'), findsNothing);
+      expect(find.byType(BarChart), findsNothing);
+      expect(find.text('Last 30 days'), findsOneWidget, reason: 'only the chart goes');
       await _finish(tester);
     });
 
@@ -867,40 +880,44 @@ void screenTests() {
 /// text contrast, 48 dp Android and 44 pt iOS tap targets, labelled tap targets, in light and dark; 200% text without
 /// overflow; and the tablet layout (side-by-side board and ticket).
 void storeChecks() {
-  group('store checks', () {
-    // The Prices screen looks for this phone's legal-document key; tests have no keychain.
-    setUp(() => FlutterSecureStorage.setMockInitialValues({}));
-    const screens = ['/board', '/earnings', '/vendor-order/order-0000-aaaaaa', '/prices'];
-    for (final brightness in Brightness.values) {
+  // With the built-in design, and with a published design file (test/fixtures/design_teal.json) whose touch targets
+  // must still be 48 dp.
+  for (final (designName, design) in [('', null), (', with a published design', tealDesign())]) {
+    group('store checks$designName', () {
+      // The Prices screen looks for this phone's legal-document key; tests have no keychain.
+      setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+      const screens = ['/board', '/earnings', '/vendor-order/order-0000-aaaaaa', '/prices'];
+      for (final brightness in Brightness.values) {
+        for (final path in screens) {
+          testWidgets('$path in ${brightness.name}: contrast, tap targets, labels', (tester) async {
+            final semantics = tester.ensureSemantics();
+            await _pump(tester, path, brightness: brightness, design: design);
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+            await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+            await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+            semantics.dispose();
+            await _finish(tester);
+          });
+        }
+      }
       for (final path in screens) {
-        testWidgets('$path in ${brightness.name}: contrast, tap targets, labels', (tester) async {
-          final semantics = tester.ensureSemantics();
-          await _pump(tester, path, brightness: brightness);
-          await expectLater(tester, meetsGuideline(textContrastGuideline));
-          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
-          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-          semantics.dispose();
+        testWidgets('$path at 200% text: nothing overflows', (tester) async {
+          await _pump(tester, path, textScale: 2, design: design);
+          expect(tester.takeException(), isNull);
           await _finish(tester);
         });
       }
-    }
-    for (final path in screens) {
-      testWidgets('$path at 200% text: nothing overflows', (tester) async {
-        await _pump(tester, path, textScale: 2);
-        expect(tester.takeException(), isNull);
+      testWidgets('tablet: the board and the open order side by side', (tester) async {
+        await _pump(tester, '/board', logicalSize: const Size(1280, 800));
+        expect(find.text('Choose an order'), findsOneWidget);
+        expect(find.byType(VerticalDivider), findsOneWidget);
+        await tester.tap(find.text('Asha').first);
+        await _settle(tester);
+        expect(find.text('Print ticket · Documents'), findsOneWidget, reason: 'the ticket opens in the right pane, not as a new screen');
+        expect(find.byType(VendorBoardScreen), findsOneWidget);
         await _finish(tester);
       });
-    }
-    testWidgets('tablet: the board and the open order side by side', (tester) async {
-      await _pump(tester, '/board', logicalSize: const Size(1280, 800));
-      expect(find.text('Choose an order'), findsOneWidget);
-      expect(find.byType(VerticalDivider), findsOneWidget);
-      await tester.tap(find.text('Asha').first);
-      await _settle(tester);
-      expect(find.text('Print ticket · Documents'), findsOneWidget, reason: 'the ticket opens in the right pane, not as a new screen');
-      expect(find.byType(VendorBoardScreen), findsOneWidget);
-      await _finish(tester);
     });
-  });
+  }
 }

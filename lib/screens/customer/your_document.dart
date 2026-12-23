@@ -168,7 +168,7 @@ class _YourDocumentScreenState extends ConsumerState<YourDocumentScreen> {
                     Container(
                       width: 56,
                       height: 64,
-                      decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(Radii.tile)),
+                      decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(context.radii.tile)),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -354,7 +354,7 @@ class _ChoiceCard extends StatelessWidget {
     final p = context.pb;
     final tint = context.service(ServiceKey.legal);
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: PressableScale(
         semanticLabel: '$title. $body $meta',
         excludeChildSemantics: true,
@@ -377,7 +377,7 @@ class _ChoiceCard extends StatelessWidget {
                     width: 44,
                     height: 44,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(Radii.tile)),
+                    decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(context.radii.tile)),
                     child: busy
                         ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: tint.fg))
                         : Icon(icon, size: 22, color: tint.fg),

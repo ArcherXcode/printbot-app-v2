@@ -117,14 +117,14 @@ class EncryptedBanner extends StatelessWidget {
     final p = context.pb;
     final tint = context.service(ServiceKey.legal);
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Semantics(
         container: true,
         label: '$title. Only you and $shopName can open it. Deleted after 24 hours.',
         excludeSemantics: true,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(Radii.panel)),
+          decoration: BoxDecoration(color: tint.bg, borderRadius: BorderRadius.circular(context.radii.panel)),
           child: Row(children: [
             IconTile(LucideIcons.lock_keyhole, tone: TileTone.legal, size: 36, iconSize: 18, background: context.isDark ? p.brandOverlay : p.surface),
             const SizedBox(width: 12),

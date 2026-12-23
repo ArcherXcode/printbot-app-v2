@@ -80,7 +80,7 @@ class ShopSummary extends StatelessWidget {
             excludeSemantics: true,
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(Radii.tile)),
+              decoration: BoxDecoration(color: p.surfaceSunken, borderRadius: BorderRadius.circular(context.radii.tile)),
               child: IntrinsicHeight(
                 child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   for (var i = 0; i < facts.length; i++) ...[
@@ -125,7 +125,7 @@ class ShopSummarySkeleton extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             decoration: Depth.raised(context),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Skeleton(width: 44, height: 44, radius: Radii.tile),
+              Skeleton(width: 44, height: 44, radius: context.radii.tile),
               const SizedBox(height: 12),
               Skeleton(widthFactor: title, height: 16, radius: 7),
               const SizedBox(height: 12),
@@ -155,17 +155,17 @@ class ShopSummarySkeleton extends StatelessWidget {
               ),
             ]),
             const Align(alignment: Alignment.centerLeft, child: Skeleton(width: 150, height: 22, radius: 11)),
-            const Skeleton(height: 60, radius: Radii.tile),
-            const Row(children: [
-              Expanded(child: Skeleton(height: 44, radius: Radii.control)),
-              SizedBox(width: 10),
-              Expanded(child: Skeleton(height: 44, radius: Radii.control)),
+            Skeleton(height: 60, radius: context.radii.tile),
+            Row(children: [
+              Expanded(child: Skeleton(height: 44, radius: context.radii.control)),
+              const SizedBox(width: 10),
+              Expanded(child: Skeleton(height: 44, radius: context.radii.control)),
             ]),
           ], 16)),
         ),
         const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Align(alignment: Alignment.centerLeft, child: Skeleton(width: 220, height: 20, radius: 8))),
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: Column(children: spaced([
             Row(children: [tile(0.6, 0.85), const SizedBox(width: 12), tile(0.55, 0.8)]),
             Row(children: [tile(0.6, 0.85), const SizedBox(width: 12), tile(0.55, 0.8)]),
@@ -371,6 +371,6 @@ class ShopServiceGrid extends StatelessWidget {
         ]),
       ));
     }
-    return Padding(padding: gutter, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(rows, 12)));
+    return Padding(padding: context.gutter, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(rows, context.spacing.stackGap)));
   }
 }

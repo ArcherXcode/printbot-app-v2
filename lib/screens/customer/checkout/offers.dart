@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/format.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/models.dart';
@@ -195,7 +196,7 @@ class _AllOffersState extends ConsumerState<_AllOffers> {
     final usable = widget.offers.where((o) => o.eligible).toList();
     final later = widget.offers.where((o) => !o.eligible).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-      if (_error != null) Padding(padding: gutter, child: Shake(trigger: _shake, child: PbBanner(tone: BannerTone.danger, text: _error!))),
+      if (_error != null) Padding(padding: context.gutter, child: Shake(trigger: _shake, child: PbBanner(tone: BannerTone.danger, text: _error!))),
       if (usable.isNotEmpty)
         ListSection(header: 'For this order', footer: 'One offer per order.', children: [
           for (var i = 0; i < usable.length; i++)
@@ -234,9 +235,9 @@ class _AllOffersState extends ConsumerState<_AllOffers> {
             ListItem(padding: EdgeInsets.zero, child: OfferItem(tone: TileTone.neutral, icon: LucideIcons.ticket_percent, code: offer.code, summary: offer.summary, note: offer.reason, dim: true)),
         ]),
       if (widget.offers.isEmpty)
-        const Padding(
-          padding: gutter,
-          child: PbText('No offers for this order right now. Have a code? Enter it on the Review screen.', variant: TextVariant.subhead, tone: TextTone.textSecondary),
+        Padding(
+          padding: context.gutter,
+          child: const PbText('No offers for this order right now. Have a code? Enter it on the Review screen.', variant: TextVariant.subhead, tone: TextTone.textSecondary),
         ),
     ], 24));
   }
@@ -293,7 +294,7 @@ class _CouponCodeField extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: ListenableBuilder(
           listenable: form,
           builder: (context, _) => Shake(

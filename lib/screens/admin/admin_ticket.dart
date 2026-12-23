@@ -289,7 +289,7 @@ class _Message extends StatelessWidget {
         ),
       );
     }
-    const radius = Radius.circular(Radii.card);
+    final radius = Radius.circular(context.radii.card);
     return Container(
       margin: staff ? const EdgeInsets.only(left: 48, right: 16) : const EdgeInsets.only(left: 16, right: 48),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

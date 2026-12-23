@@ -55,11 +55,13 @@ class _HeadRow extends StatelessWidget {
 Widget _pair(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)]);
 
 /// The sheet body: 16 pt gutters, the form shaken when it's refused.
-Widget _body(SheetForm form, {double gap = 16, required List<Widget?> children}) => Padding(
-      padding: gutter,
-      child: Shake(
-        trigger: form.shake == 0 ? null : form.shake,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(children, gap)),
+Widget _body(SheetForm form, {double gap = 16, required List<Widget?> children}) => Builder(
+      builder: (context) => Padding(
+        padding: context.gutter,
+        child: Shake(
+          trigger: form.shake == 0 ? null : form.shake,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(children, gap)),
+        ),
       ),
     );
 
@@ -340,7 +342,7 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
     final p = context.pb;
     if (_recoveryCodes case final codes?) {
       return Padding(
-        padding: gutter,
+        padding: context.gutter,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
           const _HeadRow(
             icon: LucideIcons.shield_check,
@@ -469,7 +471,7 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
       ];
     }
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Shake(
         trigger: _shake == 0 ? null : _shake,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
@@ -603,13 +605,13 @@ Future<void> showShopDetailsSheet(BuildContext context, WidgetRef ref, Json vend
     builder: (context) => Shake(
       trigger: form.shake == 0 ? null : form.shake,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-        if (form.error != null) Padding(padding: gutter, child: PbBanner(tone: BannerTone.danger, text: form.error!)),
+        if (form.error != null) Padding(padding: context.gutter, child: PbBanner(tone: BannerTone.danger, text: form.error!)),
         ListSection(header: 'Business details', footer: 'Contact support to change business details.', children: [
           ListRow(icon: LucideIcons.store, title: 'Shop name', subtitle: asString(vendor['business_legal_name']) ?? 'Not set'),
           ListRow(icon: LucideIcons.file_text, title: 'GSTIN', value: gstin ?? 'Not added', monoValue: gstin != null),
         ]),
         Padding(
-          padding: gutter,
+          padding: context.gutter,
           child: _FieldGroup(title: 'Opening hours', children: [
             _pair(
               PbTextField(label: 'Opens at', icon: LucideIcons.clock, controller: form.opening, placeholder: '09:00', keyboardType: TextInputType.datetime),

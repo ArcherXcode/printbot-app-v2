@@ -236,7 +236,8 @@ class _ShopBody extends ConsumerWidget {
             text: 'You can get your order ready now, and pay once the shop opens.',
           ),
       ], 12)),
-      if (offers.isNotEmpty) ShopOffers(offers: offers),
+      // The offers strip (a design file may hide it: `sections.shop.offers`).
+      if (offers.isNotEmpty && context.shows(DesignSection.shopOffers)) ShopOffers(offers: offers),
       if (services.isEmpty)
         const EmptyState(icon: LucideIcons.printer, title: "This shop isn't taking orders in the app right now.", message: 'Try another shop near you.')
       else

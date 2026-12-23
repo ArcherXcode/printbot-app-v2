@@ -76,11 +76,13 @@ class GoogleButton extends StatelessWidget {
             heightFactor: 1,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 100),
-              constraints: const BoxConstraints(minHeight: 50, minWidth: double.infinity),
+              // As tall and as round as the large buttons next to it (a design file may change both); Google's own
+              // colours, mark and type stay.
+              constraints: BoxConstraints(minHeight: context.design.button.heightLg, minWidth: double.infinity),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 color: pressed && !loading ? pressedBackground : background,
-                borderRadius: BorderRadius.circular(Radii.control),
+                borderRadius: BorderRadius.circular(context.design.button.shape == ButtonShape.pill ? PbRadii.pill : context.radii.control),
                 border: Border.all(color: border),
               ),
               child: child,

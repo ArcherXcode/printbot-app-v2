@@ -330,7 +330,8 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
           onPressed: () => context.push(firstCheckoutStep(draftService)),
         ),
       ));
-    } else if (lastShop != null && activeOrders.isEmpty) {
+    } else if (lastShop != null && activeOrders.isEmpty && context.shows(DesignSection.homePrintAgain)) {
+      // "Print at … again" (a design file may hide it: `sections.home.print_again`).
       topCards.add(StaggeredIn(
         key: ValueKey('again:${lastShop.id}'),
         index: topCards.length,
@@ -343,34 +344,37 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       ));
     }
 
-    topCards.add(PbCard(
-      key: const ValueKey('services'),
-      padded: false,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Semantics(header: true, child: const PbText('Print something', variant: TextVariant.headline)),
-              const SizedBox(height: 2),
-              const PbText('Pick what you need, then a shop near you.', variant: TextVariant.footnote, tone: TextTone.textSecondary),
-            ]),
-          ),
-          // The tiles line up with the card's title (16 dp in).
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: ServiceTileGrid(inset: false, children: [
-              for (final service in homeServices)
-                Builder(builder: (context) {
-                  final tile = serviceInfo(service);
-                  return ServiceTile(label: tile.label, hint: tile.blurb, icon: tile.icon, tone: tile.tone, selected: wanted == service, onPressed: () => _pickService(service));
-                }),
-            ]),
-          ),
-        ]),
-      ),
-    ));
+    // "Print something" (a design file may hide it: `sections.home.print_something`).
+    if (context.shows(DesignSection.homePrintSomething)) {
+      topCards.add(PbCard(
+        key: const ValueKey('services'),
+        padded: false,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Semantics(header: true, child: const PbText('Print something', variant: TextVariant.headline)),
+                const SizedBox(height: 2),
+                const PbText('Pick what you need, then a shop near you.', variant: TextVariant.footnote, tone: TextTone.textSecondary),
+              ]),
+            ),
+            // The tiles line up with the card's title (16 dp in).
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ServiceTileGrid(inset: false, children: [
+                for (final service in homeServices)
+                  Builder(builder: (context) {
+                    final tile = serviceInfo(service);
+                    return ServiceTile(label: tile.label, hint: tile.blurb, icon: tile.icon, tone: tile.tone, selected: wanted == service, onPressed: () => _pickService(service));
+                  }),
+              ]),
+            ),
+          ]),
+        ),
+      ));
+    }
 
     // ---- "Shops near you" ----
     final wantedLabel = wanted != null ? serviceInfo(wanted).label : null;
@@ -416,7 +420,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
           duration: Motion.of(context, const Duration(milliseconds: 220)),
           curve: Motion.ease,
           alignment: Alignment.topCenter,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(topCards, 12)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(topCards, context.spacing.stackGap)),
         ),
       )),
       maxWidth(KeyedSubtree(

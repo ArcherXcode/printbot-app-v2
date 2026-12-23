@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -87,7 +88,7 @@ class _DevGoogleMockState extends ConsumerState<_DevGoogleMock> {
   Widget build(BuildContext context) {
     final sub = _account.text.trim();
     return Padding(
-      padding: gutter,
+      padding: context.gutter,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
         PbBanner(
           tone: BannerTone.warning,

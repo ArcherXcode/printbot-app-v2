@@ -360,7 +360,7 @@ class _OpenRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: context.pb.brandOverlay, borderRadius: BorderRadius.circular(Radii.card)),
+        decoration: BoxDecoration(color: context.pb.brandOverlay, borderRadius: BorderRadius.circular(context.radii.card)),
         child: Row(children: [
           Expanded(
             child: AnimatedSwitcher(
