@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -113,6 +114,27 @@ class VendorApi {
   // ---- legal documents ----
 
   Future<Json> sealedFile(String fileId) async => asJson(await _client.get('/sealed-files/${_id(fileId)}'));
+
+  // ---- viewing an order's files (backend docs/printing-api.md "Print sessions"; data/shop_files.dart) ----
+
+  /// Opening a session can take a while the first time: the server makes the order's print plan then, drawing photo
+  /// sheets and converting Word files (up to 30 s in the queue plus 45 s per conversion), so it gets longer than the
+  /// usual 30 s without an answer. The content route converts a Word file too if that hasn't happened yet.
+  static const viewSessionTimeout = Duration(seconds: 90);
+
+  /// `POST /vendor/orders/:id/print-session` in `view` mode: 15 minutes in which the items' content can be fetched
+  /// (nothing can be marked printed).
+  Future<Json> openViewSession(String orderId) async =>
+      asJson(await _client.send('POST', '/vendor/orders/${_id(orderId)}/print-session', body: const {'mode': 'view'}, timeout: viewSessionTimeout));
+
+  /// `GET /print/sessions/:sid/items/:item/content`: the item's bytes (a PDF, a Word file as its converted PDF, or the
+  /// picture), `no-store`, kept in memory by the caller.
+  Future<Uint8List> viewSessionContent(String sessionId, String orderItemId) async =>
+      await _client.send('GET', '/print/sessions/${_id(sessionId)}/items/${_id(orderItemId)}/content', binary: true, timeout: viewSessionTimeout) as Uint8List;
+
+  /// `GET /files/:id`, only for an API without print sessions (before the printing routes are switched on; the Rust
+  /// API answers shops 403 `PRINT_FROM_PRINT_VIEW`).
+  Future<Uint8List> fileBytes(String fileId) => _client.getBytes('/files/${_id(fileId)}');
 }
 
 final vendorApiProvider = Provider<VendorApi>((ref) => VendorApi(ref.watch(apiClientProvider)));

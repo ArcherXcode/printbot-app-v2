@@ -16,6 +16,7 @@ import 'package:printbot/screens/vendor/earnings.dart';
 import 'package:printbot/screens/vendor/offers.dart';
 import 'package:printbot/screens/vendor/prices.dart';
 import 'package:printbot/screens/vendor/stationery.dart';
+import 'package:printbot/screens/vendor/order_file.dart' show checkBeforeAcceptNote;
 import 'package:printbot/screens/vendor/vendor_order.dart';
 import 'package:printbot/ui/ui.dart';
 import 'package:printbot/screens/vendor/logic/board_logic.dart';
@@ -422,6 +423,9 @@ String _ago(Duration d) => DateTime.now().toUtc().subtract(d).toIso8601String();
 /// Set by a test that needs a different board (reset after it).
 List<Json>? _boardOrders;
 
+/// Set by a test that needs the ticket in another status (reset after it).
+String? _orderStatus;
+
 final _openOrders = <Json>[
   {'id': 'order-0000-aaaaaa', 'status': 'PAID', 'customer_name': 'Asha Rao', 'item_count': 2, 'total_pages': 14, 'total_price': '40.00', 'service_type': 'NORMAL_PRINT', 'created_at': _ago(const Duration(hours: 20))},
   {'id': 'order-0000-bbbbbb', 'status': 'PAID', 'customer_name': 'Vikram', 'item_count': 1, 'total_price': 120, 'service_type': 'PASSPORT_PHOTOS', 'created_at': _ago(const Duration(hours: 2))},
@@ -506,7 +510,7 @@ final _overrides = [
   openVendorOrdersProvider.overrideWith((ref) async => _boardOrders ?? _openOrders),
   notificationHistoryProvider.overrideWith((ref, limit) async => const PageOf(items: [{'id': 'n1', 'read_at': null}], page: 1, limit: 20, total: 1)),
   shopHasPricesProvider.overrideWith((ref, id) async => false),
-  vendorOrderProvider.overrideWith((ref, id) async => _order),
+  vendorOrderProvider.overrideWith((ref, id) async => _orderStatus == null ? _order : {..._order, 'status': _orderStatus}),
   vendorDashboardProvider.overrideWith((ref) async => {
         'summary': {'today_revenue': 1240, 'today_orders': 18, 'queue_waiting': 3, 'queue_processing': 2, 'new_orders_count': 3},
         'graphs': {
@@ -737,9 +741,13 @@ void screenTests() {
       expect(find.text('Accept order'), findsOneWidget);
       expect(find.text('Reject'), findsOneWidget);
       final scrollable = find.byType(Scrollable).first;
-      await tester.scrollUntilVisible(find.text('Thesis.pdf'), 300, scrollable: scrollable);
-      expect(find.text('Open'), findsOneWidget);
-      expect(find.text("This phone can't show Word files. Open it in the web dashboard."), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Notes.docx'), 300, scrollable: scrollable);
+      // A new order: its files open (view only) so the shop can check them before accepting or rejecting it.
+      expect(find.text('Open'), findsNWidgets(2));
+      expect(find.text('Accept the order to see its files.'), findsNothing);
+      expect(find.text(checkBeforeAcceptNote), findsOneWidget);
+      expect(find.text('To print, open this order in the PrintBot web dashboard on the shop computer.'), findsNothing);
+      expect(find.bySemanticsLabel('Open Thesis.pdf'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Your earning'), 300, scrollable: scrollable);
       await tester.scrollUntilVisible(find.text('Share print ticket'), 300, scrollable: scrollable);
       await tester.tap(find.text('Reject'));
@@ -748,6 +756,33 @@ void screenTests() {
       await tester.tap(find.text('Reject and refund'));
       await _settle(tester);
       expect(find.text('Tell the customer why in a few words.'), findsOneWidget);
+      await _finish(tester);
+    });
+
+    testWidgets('ticket of an accepted order: Open on every file, Word included, through a view session', (tester) async {
+      _orderStatus = 'ACCEPTED';
+      addTearDown(() => _orderStatus = null);
+      await _pump(tester, '/vendor-order/order-0000-aaaaaa');
+      expect(find.text('Start printing'), findsOneWidget);
+      final scrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text('Notes.docx'), 300, scrollable: scrollable);
+      expect(find.text('Open'), findsNWidgets(2));
+      expect(find.text(checkBeforeAcceptNote), findsNothing);
+      expect(find.text('To print, open this order in the PrintBot web dashboard on the shop computer.'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Open Notes.docx'));
+      await _settle(tester);
+      expect(find.text('route /order-file/f2?orderId=order-0000-aaaaaa'), findsOneWidget);
+      await _finish(tester);
+    });
+
+    testWidgets('ticket once ready: the files are closed, no Open', (tester) async {
+      _orderStatus = 'READY';
+      addTearDown(() => _orderStatus = null);
+      await _pump(tester, '/vendor-order/order-0000-aaaaaa');
+      final scrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text('Notes.docx'), 300, scrollable: scrollable);
+      expect(find.text('Open'), findsNothing);
+      expect(find.text(checkBeforeAcceptNote), findsNothing);
       await _finish(tester);
     });
 

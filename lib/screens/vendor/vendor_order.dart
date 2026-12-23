@@ -15,8 +15,10 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/orders/invoices.dart';
 import '../../ui/ui.dart';
+import 'data/shop_files.dart' show shopCanOpenFiles;
 import 'data/vendor_api.dart';
 import 'logic/board_logic.dart';
+import 'order_file.dart' show checkBeforeAcceptNote, printOnComputerNote;
 import 'logic/vendor_format.dart';
 import '../secure/widgets/legal_document_item.dart' show LegalDocumentItem;
 import 'widgets/setting_tags.dart';
@@ -24,14 +26,6 @@ import 'widgets/reject_sheet.dart';
 import 'widgets/screen_focus.dart';
 import 'widgets/vendor_actions.dart';
 import 'widgets/verify_code_sheet.dart';
-
-/// How the app can show an order's file (expoPrintbotApp components/vendor/orderFiles.ts): PDFs and photos. Null for
-/// Word files (and encrypted legal documents).
-String? viewableKind(Json item) {
-  if (asBool(item['sealed']) == true || asString(item['file_id']) == null) return null;
-  if (item['type'] != 'document') return 'image';
-  return RegExp(r'\.pdf$', caseSensitive: false).hasMatch(asString(item['original_name']) ?? '') ? 'pdf' : null;
-}
 
 /// The plain-text print ticket the shop can share (WhatsApp to the shop computer, a note…).
 String ticketText(Json order) {
@@ -273,8 +267,8 @@ class _TicketBodyState extends ConsumerState<_TicketBody> {
     final items = asJsonList(order['items']);
     final stationery = asJsonList(order['stationery_items']);
     final notes = items.where((item) => asString(asJson(item['settings'])['notes']) != null).toList();
-    // The API gives a shop the files only while the order is in progress.
-    final filesOpen = isActiveStatus(status);
+    // The API gives a shop the files from a new order (to check them before accepting) until it's ready (view sessions).
+    final filesOpen = shopCanOpenFiles(status);
     final customer = asJson(order['customer']);
     final hasCustomer = order['customer'] is Map;
     final customerName = hasCustomer ? personName(customer['first_name'], customer['last_name'], 'Customer') : 'Customer';
@@ -354,10 +348,10 @@ class _TicketBodyState extends ConsumerState<_TicketBody> {
           asBool(item['sealed']) == true
               ? PbCard(flat: true, child: LegalDocumentItem(item: item, audience: 'shop', framed: true))
               : _ItemCard(item: item, orderId: '${order['id']}', canOpen: filesOpen),
-        if (filesOpen && items.any((item) => asBool(item['sealed']) != true && item['file_available'] != false))
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
-            child: PbText('To print, open this order in the PrintBot web dashboard on the shop computer.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
+        if (isActiveStatus(status) && items.any((item) => asBool(item['sealed']) != true && item['file_available'] != false))
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: PbText(status == 'PAID' ? checkBeforeAcceptNote : printOnComputerNote, variant: TextVariant.footnote, tone: TextTone.textTertiary),
           ),
         if (stationery.isNotEmpty)
           ListSection(children: [
@@ -444,7 +438,9 @@ class _EarningSection extends StatelessWidget {
   }
 }
 
-/// One file to print: type tile, name and pages, every setting as a tag so it reads at the counter, then Open.
+/// One file to print: type tile, name and pages, every setting as a tag so it reads at the counter, then Open (view
+/// only, through a view session: PDFs, photos, and Word files as the PDF the server makes of them), from a new order
+/// (so the shop can check it before accepting) until the order is ready.
 class _ItemCard extends StatelessWidget {
   const _ItemCard({required this.item, required this.orderId, required this.canOpen});
   final Json item;
@@ -479,9 +475,7 @@ class _ItemCard extends StatelessWidget {
             const SizedBox(width: 6),
             const Expanded(child: PbText('File deleted after 24 hours.', variant: TextVariant.footnote, tone: TextTone.warningText)),
           ])
-        else if (!canOpen)
-          null
-        else if (viewableKind(item) != null && fileId != null)
+        else if (canOpen && fileId != null)
           PbButton(
             label: 'Open',
             icon: LucideIcons.eye,
@@ -489,9 +483,7 @@ class _ItemCard extends StatelessWidget {
             fullWidth: true,
             semanticLabel: 'Open $name',
             onPressed: () => context.push('/order-file/${Uri.encodeComponent(fileId)}?orderId=${Uri.encodeQueryComponent(orderId)}'),
-          )
-        else
-          const PbText("This phone can't show Word files. Open it in the web dashboard.", variant: TextVariant.footnote, tone: TextTone.textTertiary),
+          ),
       ], 12)),
     );
   }
