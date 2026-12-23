@@ -177,8 +177,8 @@ const double touchTarget = 48;
 /// Design files don't change these (they aren't in schema 1); the gutter, gaps, radii and card padding they sit with are
 /// design tokens (`context.spacing`, `context.radii`, `context.design.card`).
 abstract final class Layout {
-  /// The page header's row (`--topbar-height`): back arrow, title with its tags and the subtitle line, actions.
-  static const double headerHeight = 56;
+  /// The brand page header's row under the status bar: back arrow, title with its tags and the subtitle line, actions.
+  static const double headerHeight = 72;
 
   /// Tags and status pills (`--tag-height`); the 6 dp dot sits inside.
   static const double tagHeight = 20;

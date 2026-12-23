@@ -263,11 +263,20 @@ class ShopCard extends StatelessWidget {
   }
 }
 
-/// The quiet tile behind a service (website/web app v5 `ServiceTile`): on a card, a neutral fill (a hairline in light
-/// mode); on the canvas, a raised card. An accent ring when [selected]. The service colour stays on the icon tile.
-BoxDecoration serviceTileDecoration(BuildContext context, {bool selected = false}) {
+/// The tile behind a service, filled with the service's own colour ([tone]) with a hairline a shade darker; its icon
+/// sits on a surface-coloured tile. An accent ring when [selected]. Without a tone: a neutral fill on a card, a raised
+/// card on the canvas.
+BoxDecoration serviceTileDecoration(BuildContext context, {bool selected = false, TileTone? tone}) {
   final p = context.pb;
   final ring = selected ? Border.all(color: p.accent, width: 2) : null;
+  if (tone != null) {
+    final c = tileColors(context, tone);
+    return BoxDecoration(
+      color: c.bg,
+      borderRadius: BorderRadius.circular(context.radii.card),
+      border: ring ?? Border.all(color: Color.alphaBlend(c.fg.withValues(alpha: 0.12), c.bg)),
+    );
+  }
   if (SurfaceScope.of(context) == SurfaceLevel.canvas) {
     final raised = Depth.raised(context);
     return raised.copyWith(border: ring ?? raised.border ?? Border.all(color: Colors.transparent));
@@ -279,7 +288,7 @@ BoxDecoration serviceTileDecoration(BuildContext context, {bool selected = false
   );
 }
 
-/// Service tile (website/web app v5 ServiceTile): a neutral tile with the service's tinted icon tile, the name and a
+/// Service tile (website/web app v5 ServiceTile): a tile in the service's colour with its icon, the name and a
 /// one-line hint; an accent ring when selected.
 class ServiceTile extends StatelessWidget {
   const ServiceTile({
@@ -323,9 +332,9 @@ class ServiceTile extends StatelessWidget {
           // The 2 dp selection ring replaces the 1 dp hairline: one less dp of padding keeps the content still.
           padding: EdgeInsets.all(selected ? 11 : 12),
           constraints: const BoxConstraints(minHeight: 112),
-          decoration: serviceTileDecoration(context, selected: selected),
+          decoration: serviceTileDecoration(context, selected: selected, tone: tone),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            IconTile(icon, tone: tone, size: 36, iconSize: 18),
+            IconTile(icon, tone: tone, size: 36, iconSize: 18, background: context.pb.surface),
             const SizedBox(height: 12),
             // Capped at 1.4× so a one-word name ("Documents", "Stationery") fits a half-width tile instead of breaking.
             PbText(label, variant: TextVariant.headline, maxLines: 2, maxScale: 1.4),

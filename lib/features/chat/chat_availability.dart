@@ -104,7 +104,7 @@ class StoredChatHistory implements ChatHistoryCache {
   Future<void> clear() => store.remove(chatHistorySlot);
 }
 
-/// The active chat and past ones, for the Help screen's entry (unread replies, "Open chat").
+/// The active chat and past ones, for the Help screen's way back to it (unread replies, "Open chat").
 /// Offline, the saved copy's conversation stands in for the active one.
 final chatOverviewProvider = FutureProvider.autoDispose<ChatOverview?>((ref) async {
   if (!ref.watch(chatAvailabilityProvider.select((state) => state.available))) return null;
@@ -121,6 +121,13 @@ final chatOverviewProvider = FutureProvider.autoDispose<ChatOverview?>((ref) asy
     if (saved == null || saved.conversation.resolved) rethrow;
     return ChatOverview(items: [saved.conversation], active: saved.conversation);
   }
+}, retry: (_, _) => null);
+
+/// The chat as one support request's page shows it: whether it can start from there, and the account's active chat.
+final ticketChatProvider = FutureProvider.autoDispose.family<ChatOverview?, String>((ref, ticketId) async {
+  if (!ref.watch(chatAvailabilityProvider.select((state) => state.available))) return null;
+  if (!canChat(ref.watch(sessionProvider.select((session) => session.role)))) return null;
+  return ref.watch(chatApiProvider).conversations(limit: 1, ticketId: ticketId);
 }, retry: (_, _) => null);
 
 /// Checks for a chat when a customer or shop owner is signed in, and again on resume (at most every 10 minutes).

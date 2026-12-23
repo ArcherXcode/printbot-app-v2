@@ -117,8 +117,7 @@ class DetailPane extends InheritedWidget {
   bool updateShouldNotify(DetailPane oldWidget) => false;
 }
 
-/// The detail pane of a [ListDetail] before anything is chosen. Its top is a page header's bar (surface, the bottom
-/// border), so the list's header runs on across the pane.
+/// The detail pane of a [ListDetail] before anything is chosen. Its top is a page header's blue bar, so the list's header runs on across the pane.
 class ListDetailPlaceholder extends StatelessWidget {
   const ListDetailPlaceholder({super.key, required this.empty});
 
@@ -133,7 +132,7 @@ class ListDetailPlaceholder extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
           height: MediaQuery.viewPaddingOf(context).top + Layout.headerHeight,
-          decoration: BoxDecoration(color: p.surface, border: Border(bottom: BorderSide(color: p.border))),
+          color: p.brandSurface,
         ),
         Expanded(child: Center(child: Padding(padding: const EdgeInsets.all(24), child: empty))),
       ]),

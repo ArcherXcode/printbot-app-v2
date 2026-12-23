@@ -299,19 +299,41 @@ class ChatBlock {
   static ChatBlock? tryParse(Object? value) => value is Map ? ChatBlock(until: asString(value['until'])) : null;
 }
 
+/// Whether a chat can start from a support request: only while it isn't solved, and only some time (an hour) after it
+/// was raised. `state`: `waiting` (until [availableAt]) · `open` · `solved`.
+class ChatTicket {
+  const ChatTicket({required this.id, this.canChat = false, this.state = 'solved', this.availableAt});
+  final String id, state;
+  final bool canChat;
+  final String? availableAt;
+
+  bool get waiting => state == 'waiting';
+
+  static ChatTicket? tryParse(Object? value) {
+    final json = asJson(value);
+    final id = asString(json['id']);
+    if (id == null || id.isEmpty) return null;
+    return ChatTicket(id: id, canChat: json['can_chat'] == true, state: asString(json['state']) ?? 'solved', availableAt: asString(json['available_at']));
+  }
+}
+
 /// `GET /chat/conversations`: newest first, the active one (at most one, not resolved) and a block.
 class ChatOverview {
-  const ChatOverview({this.items = const [], this.active, this.blocked});
+  const ChatOverview({this.items = const [], this.active, this.blocked, this.ticket});
 
   factory ChatOverview.fromJson(Json json) => ChatOverview(
         items: [for (final item in asJsonList(json['items'])) ?ChatConversation.tryParse(item)],
         active: ChatConversation.tryParse(json['active']),
         blocked: ChatBlock.tryParse(json['blocked']),
+        ticket: ChatTicket.tryParse(json['ticket']),
       );
 
   final List<ChatConversation> items;
   final ChatConversation? active;
   final ChatBlock? blocked;
+
+  /// The support request asked about, when one was.
+  final ChatTicket? ticket;
 
   /// Ended chats, for "Earlier chats".
   List<ChatConversation> get past => [for (final item in items) if (item.resolved) item];
@@ -339,10 +361,4 @@ class ChatPollResult {
   final List<ChatMessage> messages;
   final bool typing;
   final String? typingName;
-}
-
-/// An order the chat can be about, for the optional "Which order?" choice.
-class ChatOrderChoice {
-  const ChatOrderChoice({required this.id, required this.label});
-  final String id, label;
 }

@@ -27,7 +27,10 @@ const androidOrdersChannelId = 'orders';
 /// Vendor "New order #A1B2C3" alerts, with sound.
 const androidNewOrdersChannelId = 'new-orders';
 
-/// Both channels, as Expo creates them. No sound of ours: the phone's own notification sound. Android keeps a channel
+/// Replies and updates from PrintBot support: requests and live chat.
+const androidSupportChannelId = 'support';
+
+/// The channels: the first two as Expo created them. No sound of ours: the phone's own notification sound. Android keeps a channel
 /// as it was first created, so a change only shows after reinstalling the app.
 const pushChannels = [
   PushChannel(
@@ -45,6 +48,14 @@ const pushChannels = [
     importance: PushImportance.max,
     vibrationPattern: [0, 400, 200, 400],
     lockscreenVisibility: PushVisibility.public,
+  ),
+  PushChannel(
+    id: androidSupportChannelId,
+    name: 'Support messages',
+    description: 'Replies in your support requests and live chat.',
+    importance: PushImportance.high,
+    vibrationPattern: [0, 250, 250, 250],
+    lockscreenVisibility: PushVisibility.private,
   ),
 ];
 
@@ -131,7 +142,7 @@ class PushController {
     _deviceRegistered = false;
   }
 
-  /// Android only shows pushes once their channel exists, so both channels are created at startup (before any token
+  /// Android only shows pushes once their channel exists, so the channels are created at startup (before any token
   /// registration). Creating a channel never prompts for permission.
   Future<void> ensureAndroidNotificationChannels() {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return Future.value();

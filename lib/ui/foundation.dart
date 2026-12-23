@@ -161,12 +161,19 @@ class PbText extends StatelessWidget {
     return style;
   }
 
+  /// On a brand surface the text colours are the brand's: white, and the pale blue for everything quieter.
+  TextTone _toneOn(BuildContext context) => switch (tone) {
+        TextTone.text || TextTone.textSecondary || TextTone.textTertiary when SurfaceScope.of(context) == SurfaceLevel.brand =>
+          tone == TextTone.text ? TextTone.onBrand : TextTone.onBrandSecondary,
+        _ => tone,
+      };
+
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: maxScale ?? (_big.contains(variant) ? 1.3 : 1.8));
     return Text(
       text,
-      style: styleOf(context, variant, color: color ?? tone.of(context.pb), tabular: tabular, weight: weight),
+      style: styleOf(context, variant, color: color ?? _toneOn(context).of(context.pb), tabular: tabular, weight: weight),
       textAlign: align,
       maxLines: maxLines,
       overflow: overflow ?? (maxLines != null ? TextOverflow.ellipsis : null),

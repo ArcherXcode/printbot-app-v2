@@ -68,7 +68,7 @@ class PbButton extends StatelessWidget {
       ButtonVariant.destructiveSecondary => (p.surface, p.dangerSubtle, p.dangerText, p.borderStrong),
       ButtonVariant.onBrand => (p.onBrand, p.onBrandSecondary, p.brandSurface, Colors.transparent),
       ButtonVariant.onBrandSecondary => (p.brandOverlay, p.brandOverlay, p.onBrand, Colors.transparent),
-      ButtonVariant.plain => (Colors.transparent, Colors.transparent, p.link, Colors.transparent),
+      ButtonVariant.plain => (Colors.transparent, Colors.transparent, onBrandSurface ? p.onBrand : p.link, Colors.transparent),
     };
     // Disabled is RN's `opacity: 0.4` on the button, which Android applies to each view: the fill, the outline and the
     // label each fade on their own (a faint label on a pale fill), not as one composited layer.
@@ -186,13 +186,14 @@ class PbIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
-    final onBrand = tone == IconButtonTone.onBrand;
+    // A page header's button on the header's blue: white in a darker circle.
+    final onBrand = tone == IconButtonTone.onBrand || (tone == IconButtonTone.header && SurfaceScope.of(context) == SurfaceLevel.brand);
     final tint = switch (tone) {
       IconButtonTone.nav => p.link,
       IconButtonTone.destructive => p.dangerText,
       IconButtonTone.onBrand => p.onBrand,
       IconButtonTone.plain => p.textSecondary,
-      IconButtonTone.header => p.text,
+      IconButtonTone.header => onBrand ? p.onBrand : p.text,
     };
     return Pressable(
       semanticLabel: label,
@@ -961,8 +962,8 @@ class SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
-    final level = SurfaceScope.of(context);
-    final brand = onBrand ?? level == SurfaceLevel.brand;
+    // The same white field on the header's blue as on the canvas, like the sign-in sheet on its blue.
+    final brand = onBrand ?? false;
     final bg = brand ? p.brandOverlay : p.surface;
     final fg = brand ? p.onBrand : p.text;
     final muted = brand ? p.onBrandSecondary : p.textTertiary;

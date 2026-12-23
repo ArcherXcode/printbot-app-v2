@@ -8,6 +8,7 @@ import 'package:printbot/features/chat/chat_connection.dart';
 import 'package:printbot/screens/customer/chat.dart';
 import 'package:printbot/screens/customer/notifications.dart' show NotificationsScreen, notificationKind;
 import 'package:printbot/screens/customer/support.dart';
+import 'package:printbot/screens/customer/support_ticket.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/sign_in_fakes.dart';
@@ -16,6 +17,13 @@ import 'support/sign_in_fakes.dart';
 /// fake API and a fake socket server: every state (start form, away form, live conversation, sending and its errors,
 /// ended, blocked, unavailable, load error, reconnecting, earlier chats), the store checks in light and dark and at
 /// 200 % text, and where `support.chat` notifications lead.
+
+const ticketId = 'd0000000-0000-4000-8000-000000000001';
+const chatPath = '/support/chat?ticket=$ticketId';
+
+/// Whether a chat can start from the request: `open`, `waiting` (until [availableAt]) or `solved`.
+Map<String, Object?> ticketState(String state, {DateTime? availableAt}) =>
+    {'id': ticketId, 'can_chat': state == 'open', 'state': state, 'available_at': availableAt == null ? null : iso(availableAt)};
 
 class _Chat {
   _Chat({String role = 'USER'}) : api = FakeApi(role: role);
@@ -31,15 +39,29 @@ class _Chat {
     List<Map<String, Object?>> past = const [],
     Map<String, Object?>? blocked,
     int configStatus = 200,
+    Map<String, Object?>? ticket,
+    String ticketStatus = 'open',
   }) {
     api.routes['GET /chat/config'] = (_) => configStatus == 200 ? Reply.ok(config ?? configJson()) : Reply.fail(configStatus, 'Not Found', code: 'HTTP_$configStatus');
-    api.routes['GET /chat/conversations'] = (_) => Reply.ok({'items': [?active, ...past], 'active': active, 'blocked': blocked});
+    api.routes['GET /chat/conversations'] = (_) => Reply.ok({'items': [?active, ...past], 'active': active, 'blocked': blocked, 'ticket': ?ticket});
+    api.routes['GET /support/tickets/$ticketId'] = (_) => Reply.ok({
+          'id': ticketId,
+          'user_id': 'u1',
+          'subject': 'Refund is late',
+          'category': 'refund',
+          'subcategory': 'refund_delay',
+          'status': ticketStatus,
+          'created_at': iso(DateTime.now().subtract(const Duration(hours: 2))),
+          'messages': [
+            {'id': 'tm1', 'sender_type': 'user', 'sender_id': 'u1', 'message': 'My refund is late', 'message_type': 'text', 'created_at': iso(DateTime.now())},
+          ],
+        });
     if (active != null) api.routes['GET /chat/conversations/${active['id']}'] = (_) => Reply.ok({'conversation': active, 'messages': messages});
     api.routes['GET /support/tickets'] = (_) => Reply.ok({'items': [], 'page': 1, 'limit': 50, 'total': 0});
     api.routes['GET /orders/history'] = (_) => Reply.ok({'items': [], 'page': 1, 'limit': 20, 'total': 0});
   }
 
-  Future<void> pump(WidgetTester tester, {String path = '/support/chat', Brightness brightness = Brightness.light, double textScale = 1}) async {
+  Future<void> pump(WidgetTester tester, {String path = chatPath, Brightness brightness = Brightness.light, double textScale = 1}) async {
     await tester.runAsync(() async => app = await create(path));
     await app.pump(tester, brightness: brightness, textScale: textScale);
   }
@@ -51,9 +73,11 @@ class _Chat {
       initial: path,
       screens: {
         '/support': (_) => const SupportScreen(),
-        '/support/chat': (_) => const ChatScreen(),
+        '/support/chat': (state) => ChatScreen(ticketId: state.uri.queryParameters['ticket']),
         '/support/create': (_) => const Scaffold(body: Text('new support request')),
-        '/support/ticket/:id': (state) => Scaffold(body: Text('request ${state.pathParameters['id']}')),
+        '/support/ticket/:id': (state) => state.pathParameters['id'] == ticketId
+            ? const SupportTicketScreen(ticketId: ticketId)
+            : Scaffold(body: Text('request ${state.pathParameters['id']}')),
       },
       extraOverrides: [
         chatConnectionFactoryProvider.overrideWith((ref) => (listener, config) => ChatConnection(
@@ -96,35 +120,95 @@ void main() {
       });
     }
 
-    testWidgets('shown when the server has a chat: open, away, an open chat with unread replies; opens the chat screen', (tester) async {
+    testWidgets('no chat is offered directly: only the way back to one that is open, with unread replies', (tester) async {
       final chat = _Chat()..routes();
       await chat.pump(tester, path: '/support');
-      expect(find.text('Chat with PrintBot support'), findsOneWidget);
-      expect(find.text('Online · usually replies in a few minutes'), findsOneWidget);
-      expect(find.text('Chat with us'), findsOneWidget);
-      await finish(tester);
-
-      final away = _Chat()..routes(config: configJson(openNow: false));
-      await away.pump(tester, path: '/support');
-      expect(find.text('Leave a message'), findsOneWidget);
-      expect(find.text("We're away · leave a message"), findsOneWidget);
+      expect(find.text('Get help'), findsOneWidget);
+      expect(find.text('Chat with PrintBot support'), findsNothing);
+      expect(find.text('Chat with us'), findsNothing);
       await finish(tester);
 
       final replied = _Chat()..routes(active: conversationJson(lastSeq: 3, unread: 2), messages: [messageJson(1)]);
       await replied.pump(tester, path: '/support');
       expect(find.text('PrintBot replied · 2 new messages'), findsOneWidget);
-      expect(find.text('Open chat · 2 new'), findsOneWidget);
       expect(find.bySemanticsLabel('Open chat, 2 new messages'), findsOneWidget);
       await tap(tester, find.text('Open chat · 2 new'));
-      expect(find.text('PrintBot support'), findsWidgets);
       expect(find.byType(ChatScreen), findsOneWidget);
       await finish(tester);
     });
+  });
 
-    testWidgets('shops see it on their Help too', (tester) async {
-      final chat = _Chat(role: 'VENDOR')..routes();
-      await chat.pump(tester, path: '/support');
-      expect(find.text('Chat with PrintBot support'), findsOneWidget);
+  group('a support request: the chat after an hour', () {
+    const path = '/support/ticket/$ticketId';
+
+    testWidgets('new: says from when; no button', (tester) async {
+      final chat = _Chat()..routes(ticket: ticketState('waiting', availableAt: DateTime.now().add(const Duration(minutes: 40))));
+      await chat.pump(tester, path: path);
+      expect(find.textContaining("We're looking at this. If it isn't solved by"), findsOneWidget);
+      expect(find.text('Chat with us'), findsNothing);
+      // The hour passes while the page is open.
+      chat.routes(ticket: ticketState('open'));
+      await tester.pump(const Duration(minutes: 41));
+      await settle(tester);
+      expect(find.text('Chat with us'), findsOneWidget);
+      await finish(tester);
+    });
+
+    for (final role in ['USER', 'VENDOR']) {
+      testWidgets('unsolved after an hour ($role): the chat starts, tied to the request', (tester) async {
+        final chat = _Chat(role: role)..routes(ticket: ticketState('open'));
+        var started = <String, dynamic>{};
+        chat.api.routes['POST /chat/conversations'] = (body) {
+          started = body;
+          return Reply.ok({'conversation': conversationJson(lastSeq: 1, ticketId: ticketId), 'message': messageJson(1, body: body['message'] as String), 'created': true}, status: 201);
+        };
+        await chat.pump(tester, path: path);
+        expect(find.text('Still not solved? Chat with us'), findsOneWidget);
+        await tap(tester, find.text('Chat with us'));
+        await tester.enterText(find.byType(EditableText).last, 'Still waiting');
+        await settle(tester);
+        await tap(tester, find.bySemanticsLabel('Start chat'));
+        expect(started['ticket_id'], ticketId);
+        await finish(tester);
+      });
+    }
+
+    testWidgets('outside office hours: "Leave a message"', (tester) async {
+      final chat = _Chat()..routes(config: configJson(openNow: false), ticket: ticketState('open'));
+      await chat.pump(tester, path: path);
+      expect(find.text('Leave a message'), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('its chat is open: the way back; one about another request: says so', (tester) async {
+      final chat = _Chat()..routes(active: conversationJson(ticketId: ticketId, unread: 1), ticket: ticketState('open'));
+      await chat.pump(tester, path: path);
+      expect(find.text('Open chat · 1 new'), findsOneWidget);
+      await finish(tester);
+      final other = _Chat()..routes(active: conversationJson(ticketId: 'another'), ticket: ticketState('open'));
+      await other.pump(tester, path: path);
+      expect(find.text('You have a chat open about another request'), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('solved, or no chat on this server: nothing', (tester) async {
+      final solved = _Chat()..routes(ticket: ticketState('solved'), ticketStatus: 'resolved');
+      await solved.pump(tester, path: path);
+      expect(find.text('Chat with us'), findsNothing);
+      await finish(tester);
+      final off = _Chat()..routes(configStatus: 404);
+      await off.pump(tester, path: path);
+      expect(find.text('My refund is late'), findsOneWidget);
+      expect(find.text('Chat with us'), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('the chat screen without a request or an open chat points to Help, and still lists earlier chats', (tester) async {
+      final chat = _Chat()..routes(past: [conversationJson(id: otherConvId, status: 'resolved', lastMessage: 'Thanks!')]);
+      await chat.pump(tester, path: '/support/chat');
+      expect(find.text('Chat starts from a support request.'), findsOneWidget);
+      expect(find.byType(EditableText), findsNothing);
+      expect(find.text('Thanks!'), findsOneWidget);
       await finish(tester);
     });
   });
@@ -141,7 +225,6 @@ void main() {
       expect(find.text('Hi Ananya, how can we help?'), findsOneWidget);
       expect(find.text("What's it about? (optional)"), findsOneWidget);
       expect(find.text('My shop'), findsNothing, reason: 'customers don\'t see the shop topic');
-      expect(find.text('Which order?'), findsOneWidget);
       // Nothing written: the button stays off.
       await tap(tester, find.bySemanticsLabel('Start chat'));
       expect(chat.api.calls, isNot(contains('POST /chat/conversations')));
@@ -151,6 +234,7 @@ void main() {
       await tap(tester, find.bySemanticsLabel('Start chat'));
       expect(started['message'], 'My refund is late');
       expect(started['topic'], 'payment');
+      expect(started['ticket_id'], ticketId);
       expect(started['client_id'], isA<String>());
       expect(find.text('My refund is late'), findsOneWidget);
       expect(find.text('End chat'), findsOneWidget);
@@ -277,6 +361,7 @@ void main() {
       await settle(tester);
       await tap(tester, find.text('Leave a message'));
       expect(sent['topic'], 'account');
+      expect(sent['ticket_id'], ticketId);
       expect(sent['message'], 'Please change my phone number');
       expect(find.text('Thanks, we got your message'), findsOneWidget);
       expect(find.text('Please change my phone number'), findsOneWidget);
@@ -296,7 +381,7 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('End chat: asks first, then read-only with "Start a new chat" (back to the start form)', (tester) async {
+    testWidgets('End chat: asks first, then read-only with "Chat again" (back to the start form)', (tester) async {
       final chat = _Chat()..routes(active: conversationJson(lastSeq: 1, assigned: 'Asha'), messages: [messageJson(1)]);
       chat.api.routes['POST /chat/conversations/$convId/end'] = (_) => Reply.ok({'conversation': conversationJson(lastSeq: 2, status: 'resolved', canReply: false)}, status: 201);
       await chat.pump(tester);
@@ -310,7 +395,7 @@ void main() {
       expect(find.text('End chat'), findsNothing);
       expect(find.byType(EditableText), findsNothing, reason: 'no composer on an ended chat');
       chat.api.routes['GET /chat/conversations'] = (_) => Reply.ok({'items': [conversationJson(status: 'resolved', lastMessage: 'Hello')], 'active': null, 'blocked': null});
-      await tap(tester, find.text('Start a new chat'));
+      await tap(tester, find.text('Chat again'));
       expect(find.text('Hi Ananya, how can we help?'), findsOneWidget);
       expect(find.text('Earlier chats'), findsOneWidget);
       await finish(tester);
@@ -328,7 +413,7 @@ void main() {
       await chat.pump(tester);
       await tap(tester, find.text('Thanks!'));
       expect(find.text('Where is my order?'), findsOneWidget);
-      expect(find.textContaining('We follow up in your support request.'), findsOneWidget);
+      expect(find.textContaining('You can keep writing in your support request.'), findsOneWidget);
       await tap(tester, find.text('View request'));
       expect(find.text('request t9'), findsOneWidget);
       chat.app.router.pop();
@@ -462,6 +547,21 @@ void main() {
       'blocked': (tester, brightness, textScale) async {
         final chat = _Chat()..routes(blocked: {'until': null});
         await chat.pump(tester, brightness: brightness, textScale: textScale);
+        return chat;
+      },
+      'a request with its chat': (tester, brightness, textScale) async {
+        final chat = _Chat()..routes(ticket: ticketState('open'));
+        await chat.pump(tester, path: '/support/ticket/$ticketId', brightness: brightness, textScale: textScale);
+        return chat;
+      },
+      'a new request, before the chat': (tester, brightness, textScale) async {
+        final chat = _Chat()..routes(ticket: ticketState('waiting', availableAt: DateTime.now().add(const Duration(minutes: 40))));
+        await chat.pump(tester, path: '/support/ticket/$ticketId', brightness: brightness, textScale: textScale);
+        return chat;
+      },
+      'the chat screen without a request': (tester, brightness, textScale) async {
+        final chat = _Chat()..routes();
+        await chat.pump(tester, path: '/support/chat', brightness: brightness, textScale: textScale);
         return chat;
       },
       'Help with the chat entry': (tester, brightness, textScale) async {

@@ -13,6 +13,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/orders/common.dart';
 import '../../ui/ui.dart';
+import '../../features/chat/chat_availability.dart';
+import 'chat.dart' show TicketChatCard;
 import 'orders/order_format.dart';
 import 'support/tickets.dart';
 
@@ -40,13 +42,22 @@ class _SupportTicketScreenState extends ConsumerState<SupportTicketScreen> with 
   @override
   void initState() {
     super.initState();
+    // Office hours as they are now, for the chat an unsolved request offers.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && canChat(ref.read(sessionProvider).role)) unawaited(ref.read(chatAvailabilityProvider.notifier).check(maxAge: const Duration(minutes: 1)));
+    });
     _poll = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted && screenIsLive(context)) ref.invalidate(supportTicketProvider(widget.ticketId));
+      if (mounted && screenIsLive(context)) _reload();
     });
   }
 
   @override
-  void reloadOnResume() => ref.invalidate(supportTicketProvider(widget.ticketId));
+  void reloadOnResume() => _reload();
+
+  void _reload() {
+    ref.invalidate(supportTicketProvider(widget.ticketId));
+    ref.invalidate(ticketChatProvider(widget.ticketId));
+  }
 
   @override
   void dispose() {
@@ -156,6 +167,8 @@ class _SupportTicketScreenState extends ConsumerState<SupportTicketScreen> with 
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
           for (final entry in messages) _MessageView(key: ValueKey(entry['id']), entry: entry, ticket: ticket, viewer: viewer),
         ], 10)),
+        // Raised an hour ago and still not solved: the chat (or from when, before that).
+        if (own && !finished && canChat(role)) TicketChatCard(ticketId: widget.ticketId),
         if (!own && !finished)
           Padding(
             padding: context.gutter,
@@ -272,9 +285,9 @@ class _MessageView extends StatelessWidget {
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             ExcludeSemantics(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                Expanded(child: PbText(sender.name, variant: TextVariant.footnoteStrong, tone: mine ? TextTone.accentText : TextTone.textSecondary)),
-                const SizedBox(width: 8),
+              // The time moves under the name when large text leaves no room beside it.
+              child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                PbText(sender.name, variant: TextVariant.footnoteStrong, tone: mine ? TextTone.accentText : TextTone.textSecondary),
                 PbText(time ?? '', variant: TextVariant.caption, tone: TextTone.textTertiary, tabular: true),
               ]),
             ),

@@ -230,7 +230,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       _route('/support', (_) => const SupportScreen()),
       _route('/support/create', (_) => const SupportCreateScreen(), modal: true),
       // Live chat with PrintBot support (customers and shop owners; the screen says so to anyone else).
-      _route('/support/chat', (_) => const ChatScreen()),
+      _route('/support/chat', (state) => ChatScreen(ticketId: state.uri.queryParameters['ticket'])),
       _route('/support/ticket/:id', (s) => SupportTicketScreen(ticketId: s.pathParameters['id']!)),
       _route('/payments', (_) => const PaymentsScreen()),
       _route('/vendor-order/:id', (s) => VendorOrderScreen(orderId: s.pathParameters['id']!)),

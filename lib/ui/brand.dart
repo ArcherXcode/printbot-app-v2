@@ -128,7 +128,7 @@ class Wordmark extends StatelessWidget {
 /// The header of a tab's root screen, described the earlier way (expoPrintbotApp components/ui/BrandHeader.tsx: wordmark
 /// and actions, greeting, headline, then a search field or chips). In the voltrack language it is a [PageHeader]: the
 /// title, the subtitle (or the greeting), the actions, and the chips that only state something as tags beside the
-/// title; the search field and the chips you can tap lead the page on the canvas ([PageHeaderParts.lead]). The
+/// title; the search field and the chips you can tap lead the page on the header's blue band ([PageHeaderParts.lead]). The
 /// wordmark (`leading`) is left out: the page title says where you are, the sidebar on tablets shows the logo.
 class BrandHeader extends StatelessWidget implements PageHeaderSource {
   const BrandHeader({
@@ -183,10 +183,7 @@ class PageHeaderBlock extends StatelessWidget {
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         parts.header,
         if (parts.lead.isNotEmpty)
-          Padding(
-            padding: EdgeInsets.only(top: context.spacing.screenTop),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: spaced(parts.lead, context.spacing.stackGap)),
-          ),
+          PageHeaderBand(children: parts.lead),
       ]);
 }
 
@@ -226,7 +223,8 @@ class _Gutter extends StatelessWidget {
 }
 
 /// A chip under a page header (location "Near Indiranagar", a filter "3 New", "₹187.93 on the way"). One you can tap
-/// is a 36 dp outlined pill on the surface (selected: the filled brand pill, white text) in a 48 dp tap area; one that
+/// is a 36 dp outlined pill on the surface (selected: the filled brand pill, white text), or a darker inset with white
+/// text on the header's blue (selected: white with blue text), in a 48 dp tap area; one that
 /// only states something is a tag ([asTag]) — beside the title when it is in a header's children.
 class BrandChip extends StatelessWidget {
   const BrandChip({super.key, required this.label, this.value, this.icon, this.trailingIcon, this.onPressed, this.selected, this.semanticLabel, this.semanticHint, this.tone});
@@ -251,17 +249,20 @@ class BrandChip extends StatelessWidget {
     if (onPressed == null) return asTag();
     final p = context.pb;
     final isSelected = selected ?? false;
-    final fg = isSelected ? p.onAccent : p.text;
-    final muted = isSelected ? p.onAccent : p.textSecondary;
+    final onBrand = SurfaceScope.of(context) == SurfaceLevel.brand;
+    final fg = onBrand ? (isSelected ? p.brandSurface : p.onBrand) : (isSelected ? p.onAccent : p.text);
+    final muted = onBrand ? (isSelected ? p.brandSurface : p.onBrandSecondary) : (isSelected ? p.onAccent : p.textSecondary);
+    final fill = onBrand ? (isSelected ? p.onBrand : p.brandOverlay) : (isSelected ? p.accent : p.surface);
+    final outline = onBrand ? Colors.transparent : (isSelected ? p.accent : p.borderStrong);
     final spoken = semanticLabel ?? (value != null ? '$value $label' : label);
     Widget chip(bool pressed) => AnimatedContainer(
           duration: Motion.of(context, Motion.press),
           constraints: const BoxConstraints(minHeight: 36),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: isSelected ? p.accent : (pressed ? p.surfaceSunken : p.surface),
+            color: !pressed || isSelected ? fill : (onBrand ? Color.alphaBlend(p.brandOverlay, p.brandOverlay) : p.surfaceSunken),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: isSelected ? p.accent : p.borderStrong),
+            border: Border.all(color: outline),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (icon != null) ...[Icon(icon, size: 16, color: muted), const SizedBox(width: 6)],

@@ -229,7 +229,7 @@ class PanelHeader extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(padX, 10, trailing != null ? padX - 4 : padX, 10),
       decoration: BoxDecoration(border: divider ? Border(bottom: BorderSide(color: p.border)) : null),
       child: Row(children: [
-        if (icon != null) ...[Icon(icon, size: Layout.panelIcon, color: p.textTertiary), const SizedBox(width: 12)],
+        if (icon != null) ...[Icon(icon, size: Layout.panelIcon, color: p.accent), const SizedBox(width: 12)],
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             if (title.isNotEmpty) Semantics(header: true, child: PbText(title, variant: TextVariant.calloutStrong)),

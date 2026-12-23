@@ -9,7 +9,7 @@ import 'foundation.dart';
 import 'page_header.dart';
 
 /// Which header a screen has: none (the screen draws its own top), the page header with the screen's [PbScreen.title]
-/// (`canvas`), or the page header a [BrandHeader] / [BrandHero] describes (`brand`). Every header is the voltrack page
+/// (`canvas`), or the page header a [BrandHeader] / [BrandHero] describes (`brand`). Every header is the blue page
 /// header ([PageHeader]); the names are the earlier design's.
 enum NavBarStyle { none, canvas, brand }
 
@@ -94,7 +94,8 @@ class _PbScreenState extends State<PbScreen> {
         ? null
         : PageHeader(title: widget.title, titleWidget: widget.titleWidget, actions: widget.navActions, back: back, onBack: widget.onBack);
     final legacyTop = source == null ? widget.brandHeader : null;
-    final children = [...?parts?.lead, ...widget.children.whereType<Widget>()];
+    final lead = parts?.lead ?? const <Widget>[];
+    final children = widget.children.whereType<Widget>().toList();
     final bottomPad = widget.footer != null ? 24.0 : 32.0;
     Widget content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(children, widget.gap ?? spacing.sectionGap));
     if (widget.padded) content = Padding(padding: context.gutter, child: content);
@@ -102,7 +103,7 @@ class _PbScreenState extends State<PbScreen> {
 
     Widget body;
     if (!widget.scroll) {
-      body = content;
+      body = lead.isEmpty ? content : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [PageHeaderBand(children: lead), Expanded(child: content)]);
     } else {
       body = SingleChildScrollView(
         controller: _controller,
@@ -110,6 +111,7 @@ class _PbScreenState extends State<PbScreen> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           ?legacyTop,
+          if (lead.isNotEmpty) PageHeaderBand(children: lead),
           Padding(padding: EdgeInsets.only(top: widget.topPadding ?? spacing.screenTop), child: content),
           SizedBox(height: bottomPad),
         ]),
@@ -133,11 +135,11 @@ class _PbScreenState extends State<PbScreen> {
       body: header == null ? body : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [header, Expanded(child: body)]),
       bottomNavigationBar: widget.footer,
     );
-    return AnnotatedRegion<SystemUiOverlayStyle>(value: canvasStatusBar(context), child: scaffold);
+    return AnnotatedRegion<SystemUiOverlayStyle>(value: header == null ? canvasStatusBar(context) : brandStatusBar(context), child: scaffold);
   }
 }
 
-/// The nav bar for a screen with its own Scaffold: the page header ([PageHeader]) with the title, 56 dp under the
+/// The nav bar for a screen with its own Scaffold: the page header ([PageHeader]) with the title under the
 /// status bar. [brand] is kept for the earlier API (the header is the same).
 class PbNavBar extends StatelessWidget implements PreferredSizeWidget {
   const PbNavBar({super.key, this.title = '', this.titleWidget, this.brand = false, this.actions = const [], this.showBack = true, this.onBack});

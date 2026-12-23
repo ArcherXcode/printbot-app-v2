@@ -427,8 +427,8 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
   // ---- starting and ending ----
 
   /// Starts a chat (or adds to the active one). Throws the API's error for the form (409 CHAT_CLOSED: the away form).
-  Future<ChatStarted> startChat({required String message, String? topic, String? orderId}) async {
-    final result = await api.start(message: message, topic: topic, orderId: orderId, clientId: _newClientId());
+  Future<ChatStarted> startChat({required String message, required String? ticketId, String? topic}) async {
+    final result = await api.start(message: message, ticketId: ticketId, topic: topic, clientId: _newClientId());
     mode = ChatMode.auto;
     offlineSent = false;
     adopt(result.conversation, initial: [?result.message]);
@@ -437,8 +437,8 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
   }
 
   /// The away form. Throws the API's error for the form.
-  Future<ChatStarted> sendOffline({required String message, required String topic, String? orderId}) async {
-    final result = await api.offline(message: message, topic: topic, orderId: orderId, clientId: _newClientId());
+  Future<ChatStarted> sendOffline({required String message, required String? ticketId, required String topic}) async {
+    final result = await api.offline(message: message, ticketId: ticketId, topic: topic, clientId: _newClientId());
     mode = ChatMode.auto;
     offlineSent = true;
     adopt(result.conversation, initial: [?result.message]);

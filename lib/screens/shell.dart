@@ -180,32 +180,31 @@ class PbSidebar extends StatelessWidget {
     final insets = MediaQuery.viewPaddingOf(context);
     final who = _who(session);
     final textScaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
-    return Container(
+    return _RailSurface(
       width: width + insets.left,
-      padding: EdgeInsets.only(left: insets.left, top: insets.top, bottom: insets.bottom),
-      decoration: BoxDecoration(color: p.surface, border: Border(right: BorderSide(color: p.border))),
+      bottomInset: insets.bottom,
       child: MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: textScaler),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          // Logo row: as tall as the page header, so both bottom borders line up.
+          // Logo row: the page header's blue, as tall as it and behind the status bar too, so the two are one band.
           Container(
-            height: Layout.headerHeight,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+            height: insets.top + Layout.headerHeight,
+            padding: EdgeInsets.only(left: insets.left + 12, right: 12, top: insets.top),
+            color: p.brandSurface,
             child: Semantics(
               header: true,
               label: 'PrintBot',
               excludeSemantics: true,
               child: Row(children: [
-                const BrandMark(size: 32),
+                const BrandMark(size: 32, onBrand: true),
                 const SizedBox(width: 10),
-                PbText('PrintBot', variant: TextVariant.title3, weight: FontWeight.w700, maxLines: 1),
+                PbText('PrintBot', variant: TextVariant.title3, tone: TextTone.onBrand, weight: FontWeight.w700, maxLines: 1),
               ]),
             ),
           ),
           if (who.workspace != null)
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.fromLTRB(insets.left + 12, 12, 12, 12),
               decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
               child: Container(
                 padding: const EdgeInsets.all(8),
@@ -229,7 +228,7 @@ class PbSidebar extends StatelessWidget {
               ),
             ),
           Expanded(
-            child: ListView(padding: const EdgeInsets.all(12), children: [
+            child: ListView(padding: EdgeInsets.fromLTRB(insets.left + 12, 12, 12, 12), children: [
               for (var i = 0; i < tabs.length; i++) ...[
                 if (tabs[i].group != null)
                   Padding(
@@ -265,7 +264,7 @@ class PbSidebar extends StatelessWidget {
             ]),
           ),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.fromLTRB(insets.left + 12, 12, 12, 12),
             decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
             child: _UserCard(session: session, onTap: onAccount),
           ),
@@ -294,17 +293,19 @@ class PbNavRail extends StatelessWidget {
     final p = context.pb;
     final insets = MediaQuery.viewPaddingOf(context);
     final nav = context.design.navBar;
-    return Container(
+    return _RailSurface(
       width: width + insets.left,
-      padding: EdgeInsets.only(left: insets.left, top: insets.top, bottom: insets.bottom),
-      decoration: BoxDecoration(color: p.surface, border: Border(right: BorderSide(color: p.border))),
+      bottomInset: insets.bottom,
       child: Column(children: [
         Container(
-          height: Layout.headerHeight,
+          width: double.infinity,
+          height: insets.top + Layout.headerHeight,
+          padding: EdgeInsets.only(left: insets.left, top: insets.top),
           alignment: Alignment.center,
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
-          child: const BrandMark(size: 32),
+          color: p.brandSurface,
+          child: const BrandMark(size: 32, onBrand: true),
         ),
+        Expanded(child: Padding(padding: EdgeInsets.only(left: insets.left), child: Column(children: [
         const SizedBox(height: 8),
         for (var i = 0; i < tabs.length; i++) ...[
           if (i > 0 && tabs[i].group != null) Container(width: 32, height: 1, margin: const EdgeInsets.symmetric(vertical: 4), color: p.border),
@@ -351,9 +352,27 @@ class PbNavRail extends StatelessWidget {
             decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
             child: _UserCard(session: session!, onTap: onAccount!, compact: true),
           ),
+        ]))),
       ]),
     );
   }
+}
+
+/// The side navigation's surface with a 1 px line at its right. The line is painted under the content (a [Container]
+/// would inset the content by it), so the blue header row covers it and joins the page header without a seam.
+class _RailSurface extends StatelessWidget {
+  const _RailSurface({required this.width, required this.bottomInset, required this.child});
+  final double width, bottomInset;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: width,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: context.pb.surface, border: Border(right: BorderSide(color: context.pb.border))),
+          child: Padding(padding: EdgeInsets.only(bottom: bottomInset), child: child),
+        ),
+      );
 }
 
 /// The bottom tab bar on phones: the surface with a 1 px top border, 24 dp Lucide icons and 12 dp labels. The current

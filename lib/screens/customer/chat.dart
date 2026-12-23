@@ -43,10 +43,14 @@ final chatConnectionFactoryProvider = Provider<ChatConnection Function(ChatConne
 
 /// Chat with PrintBot support (nestPrintbotBackend docs/live-chat.md, "The contract for the Flutter app"; the web app's
 /// ChatPanel), for customers and shop owners: the active conversation live, or the start form during office hours and
-/// the away form outside them, earlier chats read-only, and a block. Opened from Help and by `support.chat`
-/// notifications.
+/// the away form outside them, earlier chats read-only, and a block. A chat starts from a support request that is still
+/// unsolved after an hour ([ticketId], from its page); without one the screen only shows the chats there are. Opened
+/// from a support request, from Help while a chat is active, and by `support.chat` notifications.
 class ChatScreen extends ConsumerStatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({super.key, this.ticketId});
+
+  /// The support request a new chat is about.
+  final String? ticketId;
 
   @override
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
@@ -58,8 +62,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _draft = TextEditingController();
   final _scroll = ScrollController();
   String? _composerError, _topic;
-  ChatOrderChoice? _order;
   bool _starting = false;
+
+  /// The request a new chat is about: the one this screen was opened from, or the chat that just ended.
+  late String? _ticketId = widget.ticketId;
 
   /// A live start was refused because office hours just ended: the away form, with the message kept.
   String? _closedDraft;
@@ -156,11 +162,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _starting = true;
     });
     try {
-      await _session.startChat(message: _draft.text.trim(), topic: _topic, orderId: _order?.id);
+      await _session.startChat(message: _draft.text.trim(), ticketId: _ticketId, topic: _topic);
       Haptics.success();
       _draft.clear();
       _topic = null;
-      _order = null;
     } catch (error) {
       if (!mounted) return;
       final code = chatErrorCode(error);
@@ -182,7 +187,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final ok = await confirmAction(
       context,
       title: 'End this chat?',
-      message: 'You can start a new one any time. Support can still see this conversation.',
+      message: 'You can chat again from your support request while it isn’t solved. Support can still see this conversation.',
       confirmLabel: 'Yes, end chat',
       destructive: true,
     );
@@ -197,13 +202,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _startNew() {
+    _ticketId = _session.current?.ticketId ?? _ticketId;
     _session.startNew();
     _draft.clear();
     setState(() {
       _composerError = null;
       _closedDraft = null;
       _topic = null;
-      _order = null;
     });
     unawaited(ref.read(chatAvailabilityProvider.notifier).check(force: true));
   }
@@ -216,29 +221,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (active != null && !active.resolved) _session.adopt(active);
   }
 
-  Future<void> _chooseOrder() async {
-    final shop = ref.read(sessionProvider).role == Role.vendor;
-    List<ChatOrderChoice> orders;
-    try {
-      orders = await ref.read(chatApiProvider).recentOrders(shop: shop);
-    } catch (error) {
-      Toasts.error("Couldn't load your orders", description: asApiError(error).message);
-      return;
-    }
-    if (!mounted) return;
-    await showActionSheet(
-      context,
-      title: 'Which order?',
-      message: orders.isEmpty ? 'No recent orders.' : null,
-      options: [
-        SheetOption('Not about an order', () => setState(() => _order = null)),
-        for (final order in orders) SheetOption(order.label, () => setState(() => _order = order)),
-      ],
-    );
-  }
-
-  Future<void> _sendOffline({required String topic, required String message, ChatOrderChoice? order}) async {
-    await _session.sendOffline(message: message, topic: topic, orderId: order?.id);
+  Future<void> _sendOffline({required String topic, required String message}) async {
+    await _session.sendOffline(message: message, ticketId: _ticketId, topic: topic);
     Haptics.success();
     _draft.clear();
     if (mounted) setState(() => _closedDraft = null);
@@ -330,12 +314,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (resolved) {
         final history = session.mode == ChatMode.history;
         final ended = history ? 'This chat ended ${formatDateTimeOf(current.resolvedAt ?? current.lastMessageAt) ?? ''}.'.replaceAll(' .', '.') : 'This chat has ended.';
-        final canStart = session.blocked == null && session.activeElsewhere == null;
+        final canStart = session.blocked == null && session.activeElsewhere == null && (current.ticketId ?? _ticketId) != null;
         footer = BottomBar(
-          hint: '$ended${current.ticketId != null ? ' We follow up in your support request.' : ''}',
+          hint: '$ended${current.ticketId != null ? ' You can keep writing in your support request.' : ''}',
           children: [
             if (history) PbButton(size: ButtonSize.lg, variant: ButtonVariant.secondary, label: 'Back', onPressed: _back, fullWidth: true),
-            if (canStart) PbButton(size: ButtonSize.lg, label: 'Start a new chat', onPressed: _startNew, fullWidth: true),
+            if (canStart) PbButton(size: ButtonSize.lg, label: 'Chat again', onPressed: _startNew, fullWidth: true),
           ],
         );
       } else if (session.blocked == null) {
@@ -358,13 +342,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         Padding(padding: context.gutter, child: BlockedNotice(block: session.blocked!)),
         _earlier(session),
       ], 24));
+    } else if (_ticketId == null) {
+      body = ListView(padding: const EdgeInsets.fromLTRB(0, 16, 0, 32), children: spaced([
+        Padding(
+          padding: context.gutter,
+          child: EmptyState(
+            icon: LucideIcons.messages_square,
+            title: 'Chat starts from a support request.',
+            message: "Tell us what's wrong first. If it isn't solved within an hour, you can chat with us from your request.",
+            actionLabel: 'Go to Help and support',
+            onAction: () => context.canPop() ? context.pop() : context.go('/support'),
+          ),
+        ),
+        _earlier(session),
+      ], 24));
     } else if (_closedDraft != null || !config.openNow) {
       body = _OfflineForm(
         key: const ValueKey('offline'),
         config: config,
         shop: role == Role.vendor,
         initialMessage: _closedDraft ?? _draft.text,
-        onChooseOrder: _pickOrder,
         onSubmit: _sendOffline,
         onBlocked: session.loadOverview,
         earlier: _earlier(session),
@@ -403,7 +400,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onChanged: (value) => setState(() => _topic = value),
             ),
           ),
-          OrderChoiceRow(value: _order, onPressed: _chooseOrder),
           _earlier(session),
         ], 24),
       );
@@ -440,32 +436,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final current = session.current;
     if (current != null) return 'conversation:${current.id}';
     if (session.blocked != null) return 'blocked';
+    if (_ticketId == null) return session.overview == null ? 'loading' : 'none';
     if (_closedDraft != null || !session.config.openNow) return 'offline';
     return session.overview == null ? 'loading' : 'start';
-  }
-
-  /// The away form's order choice: like [_chooseOrder], answering with the choice.
-  Future<ChatOrderChoice?> _pickOrder(ChatOrderChoice? currentChoice) async {
-    final shop = ref.read(sessionProvider).role == Role.vendor;
-    List<ChatOrderChoice> orders;
-    try {
-      orders = await ref.read(chatApiProvider).recentOrders(shop: shop);
-    } catch (error) {
-      Toasts.error("Couldn't load your orders", description: asApiError(error).message);
-      return currentChoice;
-    }
-    if (!mounted) return currentChoice;
-    var chosen = currentChoice;
-    await showActionSheet(
-      context,
-      title: 'Which order?',
-      message: orders.isEmpty ? 'No recent orders.' : null,
-      options: [
-        SheetOption('Not about an order', () => chosen = null),
-        for (final order in orders) SheetOption(order.label, () => chosen = order),
-      ],
-    );
-    return chosen;
   }
 
   Widget _centered(Widget child) => ListView(padding: EdgeInsets.fromLTRB(context.spacing.gutter, 24, context.spacing.gutter, 24), children: [child]);
@@ -566,7 +539,6 @@ class _OfflineForm extends StatefulWidget {
     required this.config,
     required this.shop,
     required this.initialMessage,
-    required this.onChooseOrder,
     required this.onSubmit,
     required this.onBlocked,
     required this.earlier,
@@ -575,8 +547,7 @@ class _OfflineForm extends StatefulWidget {
   final ChatConfig config;
   final bool shop;
   final String initialMessage;
-  final Future<ChatOrderChoice?> Function(ChatOrderChoice? current) onChooseOrder;
-  final Future<void> Function({required String topic, required String message, ChatOrderChoice? order}) onSubmit;
+  final Future<void> Function({required String topic, required String message}) onSubmit;
   final Future<void> Function() onBlocked;
   final Widget earlier;
 
@@ -587,7 +558,6 @@ class _OfflineForm extends StatefulWidget {
 class _OfflineFormState extends State<_OfflineForm> {
   late final _message = TextEditingController(text: widget.initialMessage);
   String? _topic, _topicError, _messageError, _formError;
-  ChatOrderChoice? _order;
   bool _busy = false;
   int _shake = 0;
 
@@ -610,7 +580,7 @@ class _OfflineFormState extends State<_OfflineForm> {
     }
     setState(() => _busy = true);
     try {
-      await widget.onSubmit(topic: _topic!, message: _message.text.trim(), order: _order);
+      await widget.onSubmit(topic: _topic!, message: _message.text.trim());
     } catch (error) {
       if (chatErrorCode(error) == 'CHAT_BLOCKED') unawaited(widget.onBlocked());
       if (mounted) {
@@ -669,13 +639,6 @@ class _OfflineFormState extends State<_OfflineForm> {
                 }),
               ),
             ),
-            OrderChoiceRow(
-              value: _order,
-              onPressed: () async {
-                final chosen = await widget.onChooseOrder(_order);
-                if (mounted) setState(() => _order = chosen);
-              },
-            ),
             Padding(
               padding: context.gutter,
               child: PbTextField(
@@ -710,41 +673,120 @@ class _OfflineFormState extends State<_OfflineForm> {
   }
 }
 
-/// The Help screen's way into the chat (contract 1): only when the server has a chat and this account can use it.
-/// Says whether PrintBot answered, and opens the chat screen.
-class ChatEntryCard extends ConsumerWidget {
-  const ChatEntryCard({super.key});
+/// The chat on a support request's page (contract 1), for the person who raised it: from when it can be opened while
+/// the request is new, then the way in; or the way back to the chat that is open already.
+class TicketChatCard extends ConsumerStatefulWidget {
+  const TicketChatCard({super.key, required this.ticketId});
+  final String ticketId;
+
+  @override
+  ConsumerState<TicketChatCard> createState() => _TicketChatCardState();
+}
+
+class _TicketChatCardState extends ConsumerState<TicketChatCard> {
+  Timer? _opens;
+  String? _opensAt;
+
+  @override
+  void dispose() {
+    _opens?.cancel();
+    super.dispose();
+  }
+
+  /// Asks again the moment the chat opens.
+  void _watchOpening(ChatTicket? ticket) {
+    final at = ticket != null && ticket.waiting ? ticket.availableAt : null;
+    if (at == _opensAt) return;
+    _opensAt = at;
+    _opens?.cancel();
+    final opens = parseDate(at);
+    if (opens == null) return;
+    final left = opens.difference(DateTime.now()) + const Duration(seconds: 1);
+    _opens = Timer(left.isNegative ? const Duration(seconds: 1) : left, () {
+      _opensAt = null;
+      if (mounted) ref.invalidate(ticketChatProvider(widget.ticketId));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ticketId = widget.ticketId;
+    final config = ref.watch(chatAvailabilityProvider).config;
+    final overview = ref.watch(ticketChatProvider(ticketId)).value;
+    final ticket = overview?.ticket;
+    _watchOpening(ticket);
+    if (config == null || !config.enabled || overview == null || ticket == null || overview.blocked != null) return const SizedBox.shrink();
+    final active = overview.active;
+    if (active != null) {
+      final other = active.ticketId != null && active.ticketId != ticketId;
+      if (other && !ticket.canChat) return const SizedBox.shrink();
+      return _ChatCard(
+        config: config,
+        active: active,
+        title: other ? 'You have a chat open about another request' : null,
+        line: other ? 'End that chat to talk about this one.' : null,
+        onPressed: () => context.push('/support/chat'),
+      );
+    }
+    if (ticket.waiting) {
+      final opens = parseDate(ticket.availableAt)?.toLocal();
+      if (opens == null) return const SizedBox.shrink();
+      return PbBanner(inset: true, icon: LucideIcons.clock, text: "We're looking at this. If it isn't solved by ${formatTime(opens)}, you can chat with us here.");
+    }
+    if (!ticket.canChat) return const SizedBox.shrink();
+    return _ChatCard(
+      config: config,
+      title: 'Still not solved? Chat with us',
+      onPressed: () => context.push('/support/chat?ticket=${Uri.encodeQueryComponent(ticketId)}'),
+    );
+  }
+}
+
+/// Help's way back to the chat that is open (nothing without one: a chat starts from a support request).
+class ActiveChatCard extends ConsumerWidget {
+  const ActiveChatCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final availability = ref.watch(chatAvailabilityProvider);
-    final role = ref.watch(sessionProvider.select((session) => session.role));
-    final config = availability.config;
-    if (config == null || !availability.available || !canChat(role)) return const SizedBox.shrink();
-    final overview = ref.watch(chatOverviewProvider).value;
-    final active = overview?.active;
+    final config = ref.watch(chatAvailabilityProvider).config;
+    final active = ref.watch(chatOverviewProvider).value?.active;
+    if (config == null || !config.enabled || active == null) return const SizedBox.shrink();
+    return _ChatCard(config: config, active: active, onPressed: () => context.push('/support/chat'));
+  }
+}
+
+class _ChatCard extends StatelessWidget {
+  const _ChatCard({required this.config, required this.onPressed, this.active, this.title, this.line});
+  final ChatConfig config;
+  final ChatConversation? active;
+  final String? title, line;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
     final unread = active?.unread ?? 0;
-    final live = supportAvailability(config);
-    final line = unread > 0
-        ? 'PrintBot replied · ${pluralize(unread, 'new message')}'
-        : active != null
-            ? 'Your chat is open · pick up where you left off'
-            : live.line;
+    final heading = title ?? 'Chat with PrintBot support';
+    final text = line ??
+        (unread > 0
+            ? 'PrintBot replied · ${pluralize(unread, 'new message')}'
+            : active != null
+                ? 'Your chat is open · pick up where you left off'
+                : supportAvailability(config).line);
     final label = active != null ? 'Open chat' : (config.openNow ? 'Chat with us' : 'Leave a message');
     return PbCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Semantics(
           container: true,
-          label: 'Chat with PrintBot support. $line',
+          label: '$heading. $text',
           excludeSemantics: true,
           child: Row(children: [
             SupportAvatar(config: config, size: 44),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const PbText('Chat with PrintBot support', variant: TextVariant.headline),
+                PbText(heading, variant: TextVariant.headline),
                 const SizedBox(height: 2),
-                PbText(line, variant: TextVariant.subhead, tone: unread > 0 ? TextTone.accentText : TextTone.textSecondary),
+                PbText(text, variant: TextVariant.subhead, tone: unread > 0 ? TextTone.accentText : TextTone.textSecondary),
               ]),
             ),
           ]),
@@ -756,7 +798,7 @@ class ChatEntryCard extends ConsumerWidget {
           size: ButtonSize.lg,
           fullWidth: true,
           semanticLabel: unread > 0 ? '$label, ${pluralize(unread, 'new message')}' : label,
-          onPressed: () => context.push('/support/chat'),
+          onPressed: onPressed,
         ),
       ]),
     );

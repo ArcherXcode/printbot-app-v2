@@ -616,21 +616,3 @@ class TopicChips extends StatelessWidget {
         ],
       ]);
 }
-
-/// "Which order? (optional)": a row that opens the account's recent orders.
-class OrderChoiceRow extends StatelessWidget {
-  const OrderChoiceRow({super.key, required this.value, required this.onPressed});
-  final ChatOrderChoice? value;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => ListSection(children: [
-        ListRow(
-          icon: LucideIcons.receipt_text,
-          iconTone: TileTone.brand,
-          title: 'Which order?',
-          subtitle: value?.label ?? 'Optional · not about an order',
-          onPressed: onPressed,
-        ),
-      ]);
-}

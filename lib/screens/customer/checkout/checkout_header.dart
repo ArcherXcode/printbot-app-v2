@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_lucide/flutter_lucide.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
@@ -19,44 +18,27 @@ List<String> checkoutStepsFor(String? serviceType) {
 /// Maps the 1–4 step number to the service's own list (stationery skips the files step).
 int _stepIndex(int step, String? serviceType) => serviceType == 'STATIONERY_ITEMS' ? (step <= 1 ? 1 : step - 1) : step;
 
-/// Nav bar of a checkout step (`CheckoutNavTitle`): on the surface colour with no shadow, so the step tracker below
-/// joins it; the shop's name with the service tag (service colour and icon) under it, or [subtitle].
+/// Nav bar of a checkout step (`CheckoutNavTitle`): the blue page header; the shop's name with the service tag (service colour and icon) under it, or [subtitle].
 class CheckoutNavBar extends StatelessWidget implements PreferredSizeWidget {
   const CheckoutNavBar({super.key, required this.shopName, this.serviceType, this.subtitle});
   final String shopName;
   final String? serviceType, subtitle;
 
   @override
-  Size get preferredSize => const Size.fromHeight(56);
+  Size get preferredSize => const Size.fromHeight(Layout.headerHeight);
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pb;
     final tile = serviceInfo(serviceType);
     final tagged = serviceType != null && subtitle == null;
-    final back = Navigator.of(context).canPop();
-    return AppBar(
-      backgroundColor: p.surface,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      systemOverlayStyle: canvasStatusBar(context),
-      automaticallyImplyLeading: false,
-      titleSpacing: back ? 0 : context.spacing.gutter + 4,
-      leading: back
-          ? Semantics(
-              button: true,
-              label: 'Back',
-              excludeSemantics: true,
-              child: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: Icon(LucideIcons.arrow_left, size: 22, color: p.text)),
-            )
-          : null,
-      title: NavTitle(title: shopName, subtitle: subtitle ?? tile.label, tone: tagged ? tile.tone : null, icon: tagged ? tile.icon : null),
+    return PageHeader(
+      title: shopName,
+      titleWidget: NavTitle(title: shopName, subtitle: subtitle ?? tile.label, tone: tagged ? tile.tone : null, icon: tagged ? tile.icon : null),
     );
   }
 }
 
-/// A checkout step's frame: the surface nav bar over a canvas screen (scroll, pull to refresh, bottom bar). The first
+/// A checkout step's frame: the blue nav bar over a canvas screen (scroll, pull to refresh, bottom bar). The first
 /// child is usually a [CheckoutStepHeader]; children are 12 dp apart ([PullUp] for less).
 class CheckoutScaffold extends StatelessWidget {
   const CheckoutScaffold({super.key, required this.shopName, required this.serviceType, required this.children, this.navSubtitle, this.footer, this.onRefresh});
@@ -74,8 +56,8 @@ class CheckoutScaffold extends StatelessWidget {
       );
 }
 
-/// The header every checkout step shares (§1.4 "always show where you are"): the step tracker on the nav bar's surface
-/// right below it, then an optional heading and one line on the canvas.
+/// The header every checkout step shares (§1.4 "always show where you are"): the step tracker on a white strip
+/// right below the nav bar, then an optional heading and one line on the canvas.
 class CheckoutStepHeader extends StatelessWidget {
   const CheckoutStepHeader({super.key, required this.step, required this.serviceType, this.title, this.note});
 

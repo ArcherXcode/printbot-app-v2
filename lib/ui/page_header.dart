@@ -5,14 +5,14 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
 import 'adaptive.dart';
-import 'brand.dart' show canvasStatusBar;
+import 'brand.dart' show brandStatusBar;
 import 'foundation.dart';
 
-/// The page header of the voltrack design language (reactPrintbotDashboard docs/design-system.md §0.3 and §0.8): a
-/// `surface` bar under the status bar with a 1 px `border` under it. A back arrow on pushed screens, the title
-/// (`title3`, 18/24 600) with its tags right beside it (under it when they don't fit), a one-line subtitle under the
+/// The page header: a brand-blue bar (`brandSurface`; a neutral band in dark mode) that runs behind the status bar, as
+/// on the sign-in screens. A back arrow on pushed screens, the title (`title2` on a tab's root screen, `title3` on
+/// pushed ones) with its tags right beside it (under it when they don't fit), a one-line subtitle under the
 /// title — what the page is for, or "Updated 9:03 pm. New orders appear instantly." — and the actions (48 dp icon
-/// buttons: the bell) at the right. At least 56 dp tall; it grows with large text instead of clipping.
+/// buttons: the bell) at the right. At least [Layout.headerHeight] tall; it grows with large text instead of clipping.
 ///
 /// On tablets and foldables the row lines up with the screen's content column, as the cards under it do.
 class PageHeader extends StatelessWidget {
@@ -33,7 +33,7 @@ class PageHeader extends StatelessWidget {
   /// Replaces the title text (a search field, a step bar's title).
   final Widget? titleWidget;
 
-  /// The line under the title (13/18 `textSecondary`, up to two lines).
+  /// The line under the title (13/18 `onBrandSecondary`, up to two lines).
   final String? subtitle;
 
   /// Status tags beside the title (`Pill(ring: true)`): "Open", "1 new · 2 printing".
@@ -62,7 +62,7 @@ class PageHeader extends StatelessWidget {
     final titleView = titleWidget ??
         Semantics(
           header: true,
-          child: PbText(title, variant: TextVariant.title3, maxLines: titleLines, maxScale: 1.4),
+          child: PbText(title, variant: showBack ? TextVariant.title3 : TextVariant.title2, maxLines: titleLines, maxScale: 1.4),
         );
     final heading = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (tags.isEmpty)
@@ -86,7 +86,7 @@ class PageHeader extends StatelessWidget {
               excludeSemantics: true,
               child: IconButton(
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                icon: Icon(LucideIcons.arrow_left, size: 22, color: p.text),
+                icon: Icon(LucideIcons.arrow_left, size: 22, color: p.onBrand),
                 constraints: const BoxConstraints.tightFor(width: touchTarget, height: touchTarget),
                 padding: EdgeInsets.zero,
               ),
@@ -94,32 +94,55 @@ class PageHeader extends StatelessWidget {
           )
         else
           SizedBox(width: gutter + 4),
-        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: heading)),
+        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: heading)),
         if (actions.isNotEmpty) ...[const SizedBox(width: 4), ...actions, const SizedBox(width: 4)] else SizedBox(width: gutter),
       ]),
     );
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: canvasStatusBar(context),
+      value: brandStatusBar(context),
       child: Container(
-        decoration: BoxDecoration(color: p.surface, border: Border(bottom: BorderSide(color: p.border))),
+        color: p.brandSurface,
         padding: EdgeInsets.only(top: insets.top, left: insets.left, right: insets.right),
         child: Center(
           heightFactor: 1,
-          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: contentMaxWidth), child: SurfaceScope(level: SurfaceLevel.surface, child: row)),
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: contentMaxWidth), child: SurfaceScope(level: SurfaceLevel.brand, child: row)),
         ),
       ),
     );
   }
 }
 
+/// The rest of the brand header under a [PageHeader]: the search field, chips and actions that lead the page, on the
+/// same blue. It scrolls away with the content while the title stays pinned.
+class PageHeaderBand extends StatelessWidget {
+  const PageHeaderBand({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        color: context.pb.brandSurface,
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+            child: SurfaceScope(
+              level: SurfaceLevel.brand,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: spaced(children, 8)),
+            ),
+          ),
+        ),
+      );
+}
+
 /// What a page header and the blocks that lead the page are made of: [PbScreen] pins [header] above the scrolling
-/// content and puts [lead] first in it. The brand headers of the earlier design ([BrandHeader], [BrandHero]) describe
-/// themselves this way, so a screen that still builds one gets the voltrack header.
+/// content and puts [lead] first in it, in a [PageHeaderBand]. The brand headers of the earlier design ([BrandHeader], [BrandHero]) describe
+/// themselves this way, so a screen that still builds one gets the same header.
 class PageHeaderParts {
   const PageHeaderParts({required this.header, this.lead = const []});
   final PageHeader header;
 
-  /// Blocks under the header, on the canvas in the gutter: a search field, a location chip, an intro line.
+  /// Blocks under the header, on its blue band in the gutter: a search field, a location chip, an intro line.
   final List<Widget> lead;
 }
 
@@ -128,7 +151,7 @@ abstract interface class PageHeaderSource {
   PageHeaderParts pageHeader({bool? back, VoidCallback? onBack});
 }
 
-/// The short intro line that leads a page when its header's subtitle is already taken (13/18 `textSecondary`).
+/// The short intro line that leads a page when its header's subtitle is already taken (13/18, the secondary text).
 class PageIntro extends StatelessWidget {
   const PageIntro(this.text, {super.key});
   final String text;

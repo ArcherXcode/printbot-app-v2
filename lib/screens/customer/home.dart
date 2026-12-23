@@ -395,7 +395,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     Widget maxWidth(Widget child) => Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: contentMaxWidth), child: child));
     final gap = context.spacing.stackGap;
 
-    // The voltrack page header: "Shops", what the page is for, the bell. The search and the location lead the page.
+    // The page header: "Shops", what the page is for, the bell. The search and the location lead the page.
     final pageHeader = PageHeader(
       title: 'Shops',
       subtitle: 'What are we printing today?',
@@ -404,8 +404,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     );
 
     final header = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SizedBox(height: context.spacing.screenTop),
-      maxWidth(Padding(
+      PageHeaderBand(children: [Padding(
         padding: context.gutter,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SearchField(controller: _searchText, focusNode: _searchFocus, placeholder: 'Search shops', textCapitalization: TextCapitalization.words, onChanged: _onSearch),
@@ -421,8 +420,8 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             ),
           ),
         ]),
-      )),
-      SizedBox(height: gap - 6),
+      )]),
+      SizedBox(height: context.spacing.screenTop),
       maxWidth(AnimatedSize(
         duration: Motion.of(context, const Duration(milliseconds: 220)),
         curve: Motion.ease,
@@ -502,7 +501,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: canvasStatusBar(context),
+      value: brandStatusBar(context),
       child: Scaffold(
         backgroundColor: p.canvas,
         body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

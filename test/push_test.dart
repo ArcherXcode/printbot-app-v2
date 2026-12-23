@@ -199,8 +199,8 @@ Future<void> _pumpFor(WidgetTester tester, Duration total, {Duration step = cons
 void main() {
   // -------------------------------------------------------------------------------------------------------------
   group('Android channels (push.ts ensureAndroidNotificationChannels)', () {
-    test('orders and new-orders, exactly as Expo creates them', () {
-      expect(pushChannels.map((c) => c.id), ['orders', 'new-orders']);
+    test('orders and new-orders as Expo created them, and support messages', () {
+      expect(pushChannels.map((c) => c.id), ['orders', 'new-orders', 'support']);
       final orders = pushChannels[0];
       expect(orders.name, 'Order updates');
       expect(orders.description, 'Accepted, printing, ready to collect and refunds for your orders.');
@@ -236,7 +236,7 @@ void main() {
       await push.ensureAndroidNotificationChannels();
       await push.ensureAndroidNotificationChannels();
       expect(platform.channelCalls, hasLength(2));
-      expect(platform.channelCalls.last.map((c) => c.id), ['orders', 'new-orders']);
+      expect(platform.channelCalls.last.map((c) => c.id), ['orders', 'new-orders', 'support']);
     });
   });
 

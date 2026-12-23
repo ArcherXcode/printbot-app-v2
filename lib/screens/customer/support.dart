@@ -13,7 +13,7 @@ import '../../features/offline/offline.dart';
 import '../../features/orders/common.dart';
 import '../../features/device/contact.dart';
 import '../../ui/ui.dart';
-import 'chat.dart' show ChatEntryCard;
+import 'chat.dart' show ActiveChatCard;
 import 'orders/order_format.dart';
 import 'support/tickets.dart';
 
@@ -76,7 +76,7 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
         if (fromCustomers.isNotEmpty)
           _TicketList(title: 'From your customers', tickets: fromCustomers, viewer: viewer, onOpen: open, footer: 'Questions about orders at your shop. Open one to answer it.'),
         if (own.isNotEmpty)
-          _TicketList(title: 'Your conversations', tickets: own, viewer: viewer, onOpen: open, footer: 'We reply as soon as we can. You get a notification.')
+          _TicketList(title: 'Your conversations', tickets: own, viewer: viewer, onOpen: open, footer: 'We reply as soon as we can. You get a notification.${chatOn ? ' If a request isn’t solved in an hour, open it to chat with us.' : ''}')
         else
           EmptyState(
             icon: LucideIcons.messages_square,
@@ -105,8 +105,8 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
       children: [
         _GetHelpCard(isShop: isShop, onPressed: () => context.push('/support/create')),
         offlineNotice(ref, const [supportTicketsSlot], note: 'New requests and replies need the internet.'),
-        // Live chat, when the server has it (nothing at all otherwise).
-        if (chatOn) const ChatEntryCard(),
+        // The chat that is open, if any (a new one starts from a support request).
+        if (chatOn) const ActiveChatCard(),
         SmoothSwitcher(child: list),
         ListSection(header: 'Email us', footer: supportHours, children: [
           ListRow(icon: LucideIcons.mail, iconTone: TileTone.brand, title: supportEmail, onPressed: email, chevron: false, tint: true, semanticLabel: 'Email $supportEmail'),

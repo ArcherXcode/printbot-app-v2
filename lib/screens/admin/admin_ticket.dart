@@ -173,18 +173,22 @@ class _AdminTicketScreenState extends ConsumerState<AdminTicketScreen> {
     final scroll = SingleChildScrollView(
       controller: _scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.only(top: context.spacing.screenTop, bottom: 24),
-      child: Center(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (parts.lead.isNotEmpty) PageHeaderBand(children: parts.lead),
+        SizedBox(height: context.spacing.screenTop),
+        Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: contentMaxWidth),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([...parts.lead, SmoothSwitcher(child: body)], context.spacing.stackGap)),
+          child: SmoothSwitcher(child: body),
         ),
       ),
+      ]),
     );
 
     final open = ticket != null && ticket['status'] != 'closed';
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: canvasStatusBar(context),
+      value: brandStatusBar(context),
       child: Scaffold(
         backgroundColor: p.canvas,
         resizeToAvoidBottomInset: true,

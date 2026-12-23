@@ -3,7 +3,6 @@ import 'package:dio/dio.dart' show CancelToken;
 import '../../core/api/api_client.dart';
 import '../../core/api/json.dart';
 import '../../core/config.dart';
-import '../../core/format.dart';
 import 'chat_models.dart';
 
 /// What the connection needs over HTTP: the fallback (send + long poll) and catching up. [ChatApi] is the real one;
@@ -31,15 +30,17 @@ class ChatApi implements ChatHttp {
   /// The same, as the server sent it (kept as the phone's saved copy).
   Future<Json> configJson() async => asJson(await client.get('/chat/config'));
 
-  Future<ChatOverview> conversations({int limit = 20}) async => ChatOverview.fromJson(asJson(await client.get('/chat/conversations', query: {'limit': limit})));
+  /// With [ticketId] the answer also says whether a chat can start from that support request.
+  Future<ChatOverview> conversations({int limit = 20, String? ticketId}) async =>
+      ChatOverview.fromJson(asJson(await client.get('/chat/conversations', query: {'limit': limit, 'ticket_id': ?ticketId})));
 
-  /// Starts a chat, or adds the message to the active one (`created: false`). Outside office hours: 409 CHAT_CLOSED.
-  Future<ChatStarted> start({required String message, String? topic, String? orderId, required String clientId}) async =>
-      _started(await client.post('/chat/conversations', {'message': message, 'topic': ?topic, 'order_id': ?orderId, 'client_id': clientId}));
+  /// Starts a chat from the support request [ticketId], or adds the message to the active one (`created: false`). Outside office hours: 409 CHAT_CLOSED.
+  Future<ChatStarted> start({required String message, required String? ticketId, String? topic, required String clientId}) async =>
+      _started(await client.post('/chat/conversations', {'message': message, 'ticket_id': ?ticketId, 'topic': ?topic, 'client_id': clientId}));
 
   /// The away form: a new conversation marked `source: offline` (or the message added to the active one), and an email.
-  Future<ChatStarted> offline({required String message, required String topic, String? orderId, required String clientId}) async =>
-      _started(await client.post('/chat/offline', {'message': message, 'topic': topic, 'order_id': ?orderId, 'client_id': clientId}));
+  Future<ChatStarted> offline({required String message, required String? ticketId, required String topic, required String clientId}) async =>
+      _started(await client.post('/chat/offline', {'message': message, 'ticket_id': ?ticketId, 'topic': topic, 'client_id': clientId}));
 
   static ChatStarted _started(Object? data) {
     final json = asJson(data);
@@ -92,23 +93,6 @@ class ChatApi implements ChatHttp {
       typing: typing is Map,
       typingName: typing is Map ? asString(typing['name']) : null,
     );
-  }
-
-  /// The account's recent orders for "Which order?": a customer's own, or the shop's (newest first, 20).
-  Future<List<ChatOrderChoice>> recentOrders({required bool shop}) async {
-    final page = PageOf.fromJson(await client.get(shop ? '/vendor/orders' : '/orders/history', query: {'limit': 20}), (json) => json);
-    return [
-      for (final order in page.items)
-        if (asString(order['id']) != null)
-          ChatOrderChoice(
-            id: asString(order['id'])!,
-            label: [
-              orderRef(order['id']),
-              (shop ? asString(order['customer_name']) ?? 'Customer' : asString(order['vendor_name']) ?? 'Shop'),
-              if (formatDateTimeOf(order['created_at']) != null) formatDateTimeOf(order['created_at'])!,
-            ].join(' · '),
-          ),
-    ];
   }
 }
 
