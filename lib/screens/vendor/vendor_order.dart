@@ -194,32 +194,31 @@ class _VendorOrderScreenState extends ConsumerState<VendorOrderScreen> {
   }
 }
 
-class _TicketHero extends StatelessWidget {
+/// The print ticket's page header (voltrack): the order number, its status as a tag, the service and when it was
+/// placed under it.
+class _TicketHero extends StatelessWidget implements PageHeaderSource {
   const _TicketHero({required this.order, required this.orderId});
   final Json? order;
   final String orderId;
 
   @override
-  Widget build(BuildContext context) {
+  PageHeaderParts pageHeader({bool? back, VoidCallback? onBack}) {
     final order = this.order;
-    final service = serviceInfo(order?['service_type']);
     final placed = order != null ? formatDateTimeOf(order['created_at']) : null;
-    return BrandHero(
-      icon: service.icon,
-      eyebrow: order != null ? 'Print ticket · ${serviceLabel(order['service_type'])}' : 'Print ticket',
-      title: orderRef(order?['id'] ?? orderId),
-      subtitle: placed != null ? 'Placed $placed' : null,
-      children: [
-        if (order != null)
-          BrandChipRow(children: [
-            AnimatedSwitcher(
-              duration: Motion.of(context, const Duration(milliseconds: 200)),
-              child: BrandChip(key: ValueKey(order['status']), icon: orderStatusIcon(order['status']), label: orderStatusLabel(order['status'], Audience.vendor)),
-            ),
-          ]),
-      ],
+    return PageHeaderParts(
+      header: PageHeader(
+        title: orderRef(order?['id'] ?? orderId),
+        tags: [if (order != null) Pill(label: orderStatusLabel(order['status'], Audience.vendor), tone: orderStatusTone(order['status']), ring: true)],
+        subtitle: order != null ? 'Print ticket · ${serviceLabel(order['service_type'])}' : 'Print ticket',
+        back: back,
+        onBack: onBack,
+      ),
+      lead: [if (placed != null) PageIntro('Placed $placed')],
     );
   }
+
+  @override
+  Widget build(BuildContext context) => PageHeaderBlock(parts: pageHeader());
 }
 
 class _TicketBody extends ConsumerStatefulWidget {
@@ -347,8 +346,8 @@ class _TicketBodyState extends ConsumerState<_TicketBody> {
         ),
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Semantics(header: true, child: PbText('Print (${items.length + stationery.length})', variant: TextVariant.headline)),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Semantics(header: true, child: PbText('Print (${items.length + stationery.length})', variant: TextVariant.calloutStrong)),
         ),
         for (final item in items)
           asBool(item['sealed']) == true
@@ -356,7 +355,7 @@ class _TicketBodyState extends ConsumerState<_TicketBody> {
               : _ItemCard(item: item, orderId: '${order['id']}', canOpen: filesOpen),
         if (isActiveStatus(status) && items.any((item) => asBool(item['sealed']) != true && item['file_available'] != false))
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: PbText(status == 'PAID' ? checkBeforeAcceptNote : printOnComputerNote, variant: TextVariant.footnote, tone: TextTone.textTertiary),
           ),
         if (stationery.isNotEmpty)

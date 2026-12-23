@@ -30,21 +30,20 @@ abstract final class Motion {
   static Duration of(BuildContext context, Duration value) => reduced(context) ? Duration.zero : value;
 }
 
-/// §3.6 depth. Light: the raised card's two soft shadows; dark: no shadow, a 1 px border does the work. A design file's
-/// `components.card.style: outlined` gives every card the flat look instead: an outline in both themes, no shadow.
+/// Depth in the voltrack language (reactPrintbotDashboard docs/design-system.md §0.4): every card has a 1 px `border`
+/// ring; light mode adds the faint `shadow-card` under it (0 1 2, 5 %), dark mode none. A design file's
+/// `components.card.style: outlined` drops the shadow too.
 abstract final class Depth {
   static const _ink = Color(0xFF121826);
+  static const _cardShadow = Color(0xFF101828);
 
   static bool _outlined(BuildContext context) => context.design.card.style == CardStyle.outlined;
 
   static List<BoxShadow> raisedShadow(BuildContext context) => context.isDark || _outlined(context)
       ? const []
-      : [
-          BoxShadow(color: _ink.withValues(alpha: 0.04), offset: const Offset(0, 1), blurRadius: 2),
-          BoxShadow(color: _ink.withValues(alpha: 0.06), offset: const Offset(0, 6), blurRadius: 13),
-        ];
+      : [BoxShadow(color: _cardShadow.withValues(alpha: 0.05), offset: const Offset(0, 1), blurRadius: 2)];
 
-  static Border? raisedBorder(BuildContext context) => context.isDark || _outlined(context) ? Border.all(color: context.pb.border) : null;
+  static Border? raisedBorder(BuildContext context) => Border.all(color: context.pb.border);
 
   /// Toasts, floating menus, sheets: overlay shadow in light mode, none in dark mode.
   static List<BoxShadow> overlayShadow(BuildContext context) =>

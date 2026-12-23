@@ -173,6 +173,27 @@ abstract final class Space {
 /// Minimum tap target: 48 dp, Android's minimum (Apple's is 44 pt), so one value passes both stores' checks.
 const double touchTarget = 48;
 
+/// Layout numbers of the voltrack design language (reactPrintbotDashboard docs/design-system.md §0.1), scaled for touch.
+/// Design files don't change these (they aren't in schema 1); the gutter, gaps, radii and card padding they sit with are
+/// design tokens (`context.spacing`, `context.radii`, `context.design.card`).
+abstract final class Layout {
+  /// The page header's row (`--topbar-height`): back arrow, title with its tags and the subtitle line, actions.
+  static const double headerHeight = 56;
+
+  /// Tags and status pills (`--tag-height`); the 6 dp dot sits inside.
+  static const double tagHeight = 20;
+
+  /// A section card's header row (`--panel-header-height`) and its muted icon.
+  static const double panelHeaderHeight = 48, panelIcon = 16;
+
+  /// KPI tiles: the tinted icon chip and its glyph, the sparkline and the progress bar.
+  static const double kpiChip = 28, kpiGlyph = 16, sparkline = 28, progress = 6;
+
+  /// Tablet and foldable navigation: the sidebar (`--sidebar-width`), the rail (the web's 64 holds no labels; 80 keeps
+  /// each tab's label under its icon) and a nav row (36 on the web, 44 in its drawer: 48 for touch).
+  static const double sidebarWidth = 240, railWidth = 80, navRow = 48;
+}
+
 enum TextVariant {
   largeTitle,
   brandHeadline,

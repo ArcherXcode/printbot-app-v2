@@ -140,7 +140,7 @@ class _SecureDevicesScreenState extends ConsumerState<SecureDevicesScreen> {
           )
         else
           const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
+            padding: EdgeInsets.symmetric(horizontal: 16),
             child: PbText('No devices are set up yet. You can set up up to $_maxDevices.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
           ),
       ], 24));

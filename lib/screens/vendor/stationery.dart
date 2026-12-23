@@ -206,7 +206,7 @@ class _StationeryScreenState extends ConsumerState<StationeryScreen> {
         children: [
           BrandChipRow(children: [
             BrandChip(icon: LucideIcons.plus, label: 'Add item', onPressed: () => _edit(null)),
-            if (outOfStock > 0) BrandChip(icon: LucideIcons.package_x, label: '$outOfStock out of stock'),
+            if (outOfStock > 0) BrandChip(icon: LucideIcons.package_x, label: '$outOfStock out of stock', tone: StatusTone.warning),
           ]),
         ],
       ),

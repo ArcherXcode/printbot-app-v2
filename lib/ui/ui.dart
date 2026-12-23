@@ -14,6 +14,7 @@ export 'domain.dart';
 export 'feedback.dart';
 export 'foundation.dart';
 export 'icons.dart';
+export 'page_header.dart';
 export 'page_selector.dart';
 export 'screen.dart';
 export 'sheet.dart';

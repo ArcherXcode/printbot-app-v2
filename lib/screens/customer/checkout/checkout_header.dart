@@ -42,13 +42,13 @@ class CheckoutNavBar extends StatelessWidget implements PreferredSizeWidget {
       scrolledUnderElevation: 0,
       systemOverlayStyle: canvasStatusBar(context),
       automaticallyImplyLeading: false,
-      titleSpacing: back ? 0 : 16,
+      titleSpacing: back ? 0 : context.spacing.gutter + 4,
       leading: back
           ? Semantics(
               button: true,
               label: 'Back',
               excludeSemantics: true,
-              child: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: Icon(LucideIcons.arrow_left, size: 24, color: p.link)),
+              child: IconButton(onPressed: () => Navigator.of(context).maybePop(), icon: Icon(LucideIcons.arrow_left, size: 22, color: p.text)),
             )
           : null,
       title: NavTitle(title: shopName, subtitle: subtitle ?? tile.label, tone: tagged ? tile.tone : null, icon: tagged ? tile.icon : null),
@@ -57,7 +57,7 @@ class CheckoutNavBar extends StatelessWidget implements PreferredSizeWidget {
 }
 
 /// A checkout step's frame: the surface nav bar over a canvas screen (scroll, pull to refresh, bottom bar). The first
-/// child is usually a [CheckoutStepHeader]; children are 24 pt apart ([PullUp] for less).
+/// child is usually a [CheckoutStepHeader]; children are 12 dp apart ([PullUp] for less).
 class CheckoutScaffold extends StatelessWidget {
   const CheckoutScaffold({super.key, required this.shopName, required this.serviceType, required this.children, this.navSubtitle, this.footer, this.onRefresh});
   final String shopName;
@@ -87,25 +87,22 @@ class CheckoutStepHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pb;
     final band = Container(
-      padding: const EdgeInsets.only(top: 6, bottom: 14),
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: context.isDark ? Border(bottom: BorderSide(color: p.border, width: 0.6)) : null,
-        boxShadow: context.isDark ? null : const [BoxShadow(color: Color(0x1F121826), offset: Offset(0, 6), blurRadius: 12, spreadRadius: -8)],
-      ),
+      // Part of the page header (voltrack): the surface with its 1 px border under the steps.
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      decoration: BoxDecoration(color: p.surface, border: Border(bottom: BorderSide(color: p.border))),
       child: StepTracker(steps: checkoutStepsFor(serviceType), current: _stepIndex(step, serviceType)),
     );
     if (title == null && note == null) return band;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       band,
-      const SizedBox(height: 24),
-      // RN marginBottom -8: the next child sits 16 pt below.
+      const SizedBox(height: 16),
+      // The step's section title (voltrack `SectionTitle`); the next child sits 8 dp below.
       Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+        padding: EdgeInsets.symmetric(horizontal: context.spacing.gutter + 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (title != null) Semantics(header: true, child: AnimatedSwitcher(duration: Motion.of(context, Motion.press), child: PbText(title!, key: ValueKey(title), variant: TextVariant.title2))),
-          if (title != null && note != null) const SizedBox(height: 4),
-          if (note != null) AnimatedSwitcher(duration: Motion.of(context, Motion.press), child: PbText(note!, key: ValueKey(note), variant: TextVariant.subhead, tone: TextTone.textSecondary)),
+          if (title != null) Semantics(header: true, child: AnimatedSwitcher(duration: Motion.of(context, Motion.press), child: PbText(title!, key: ValueKey(title), variant: TextVariant.title3))),
+          if (title != null && note != null) const SizedBox(height: 2),
+          if (note != null) AnimatedSwitcher(duration: Motion.of(context, Motion.press), child: PbText(note!, key: ValueKey(note), variant: TextVariant.footnote, tone: TextTone.textSecondary)),
         ]),
       ),
     ]);
@@ -120,6 +117,6 @@ List<Widget?> withStepHeader(CheckoutStepHeader header, List<Widget?> content) {
   final rest = content.whereType<Widget>().toList();
   if (rest.isEmpty) return [header];
   final first = rest.first;
-  final pull = (header.hasHeading ? 8.0 : 0.0) + (first is PullUp ? first.by : 0.0);
+  final pull = (header.hasHeading ? 4.0 : 0.0) + (first is PullUp ? first.by : 0.0);
   return [header, PullUp(by: pull, child: first is PullUp ? first.child : first), ...rest.skip(1)];
 }

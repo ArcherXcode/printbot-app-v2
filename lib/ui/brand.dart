@@ -4,9 +4,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
+import '../data/status.dart';
 import 'containers.dart';
 import 'foundation.dart';
-import 'adaptive.dart';
+import 'page_header.dart';
 
 String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
@@ -124,29 +125,17 @@ class Wordmark extends StatelessWidget {
       );
 }
 
-/// How far the first card below a brand header overlaps its bottom edge (§4: 24–32).
-const brandOverlap = 28.0;
-
-/// Set by PbScreen: false when nothing is pulled up over the brand header (`brandOverlap: false`), so the header
-/// drops the room it keeps for an overlapping card.
-class BrandOverlap extends InheritedWidget {
-  const BrandOverlap({super.key, required this.overlapped, required super.child});
-  final bool overlapped;
-
-  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<BrandOverlap>()?.overlapped ?? true;
-
-  @override
-  bool updateShouldNotify(BrandOverlap oldWidget) => oldWidget.overlapped != overlapped;
-}
-
-/// Brand header (expoPrintbotApp components/ui/BrandHeader.tsx): the cobalt block at the top of root screens —
-/// wordmark and actions, greeting, headline, and a search pill or chips. Content below overlaps its bottom edge. In
-/// dark mode the band is a neutral grey a step above the canvas that fades into it over its last [_darkFade] dp, so
-/// it has no hard bottom edge behind the first card.
-class BrandHeader extends StatelessWidget {
+/// The header of a tab's root screen, described the earlier way (expoPrintbotApp components/ui/BrandHeader.tsx: wordmark
+/// and actions, greeting, headline, then a search field or chips). In the voltrack language it is a [PageHeader]: the
+/// title, the subtitle (or the greeting), the actions, and the chips that only state something as tags beside the
+/// title; the search field and the chips you can tap lead the page on the canvas ([PageHeaderParts.lead]). The
+/// wordmark (`leading`) is left out: the page title says where you are, the sidebar on tablets shows the logo.
+class BrandHeader extends StatelessWidget implements PageHeaderSource {
   const BrandHeader({
     super.key,
     required this.title,
+    this.pageTitle,
+    this.headlineTone,
     this.greeting,
     this.subtitle,
     this.leading,
@@ -157,81 +146,90 @@ class BrandHeader extends StatelessWidget {
     this.rowGap = 6,
   });
   final String title;
+
+  /// The page's name ("Shops"): the header's title, and [title] (the headline, "2 shops to review") becomes a tag
+  /// beside it in [headlineTone]. Without it [title] is the header's title.
+  final String? pageTitle;
+  final StatusTone? headlineTone;
   final String? greeting, subtitle;
   final Widget? leading;
   final List<Widget> actions, children;
+
+  /// Kept for the earlier API; nothing overlaps a page header.
   final bool overlap;
-
-  /// Defaults to the status bar height + 12 (the screen draws edge to edge), so the wordmark row has room under the
-  /// status bar.
   final double? topPadding;
-
-  /// Between the wordmark/actions row and the greeting. The row's 48 dp tap targets already hold 4–10 dp of air, so
-  /// 6 makes the wordmark, the greeting and the headline read as one group.
   final double rowGap;
 
-  static const _darkFade = 88.0;
-
   @override
-  Widget build(BuildContext context) {
-    final p = context.pb;
-    final overlapped = overlap && BrandOverlap.of(context);
-    final body = Padding(
-      padding: EdgeInsets.fromLTRB(20, topPadding ?? MediaQuery.viewPaddingOf(context).top + 12, 20, overlapped ? brandOverlap + 20 : 20),
-      // The band runs edge to edge; its content lines up with the screen's 720 dp column on tablets and foldables.
-      child: Align(
-        alignment: Alignment.topCenter,
-        heightFactor: 1,
-        child: SurfaceScope(
-          level: SurfaceLevel.brand,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: contentMaxWidth - 2 * context.spacing.gutter),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (leading != null || actions.isNotEmpty) ...[
-                // As tall as the 48 dp action buttons whether or not a tab has one, so the wordmark doesn't move
-                // between tabs (Orders has the bell, Earnings has none).
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Row(children: [Expanded(child: Align(alignment: Alignment.centerLeft, child: leading ?? const SizedBox())), ...actions]),
-                ),
-                SizedBox(height: rowGap),
-              ],
-              if (greeting != null) ...[PbText(greeting!, variant: TextVariant.subheadStrong, tone: TextTone.onBrandSecondary, maxLines: 2), const SizedBox(height: 4)],
-              Semantics(header: true, child: PbText(title, variant: TextVariant.brandHeadline, tone: TextTone.onBrand)),
-              if (subtitle != null) ...[const SizedBox(height: 4), PbText(subtitle!, variant: TextVariant.subhead, tone: TextTone.onBrandSecondary)],
-              if (children.isNotEmpty) ...[const SizedBox(height: 16), ...spaced(children, context.spacing.stackGap)],
-            ]),
-          ),
-        ),
-      ),
+  PageHeaderParts pageHeader({bool? back, VoidCallback? onBack}) {
+    final split = splitHeaderChildren(children);
+    final headlineTag = pageTitle != null ? [Pill(label: title, tone: headlineTone ?? StatusTone.accent, dot: false, ring: true)] : const <Widget>[];
+    return PageHeaderParts(
+      header: PageHeader(title: pageTitle ?? title, subtitle: subtitle ?? greeting, tags: [...headlineTag, ...split.tags], actions: actions, back: back ?? false, onBack: onBack),
+      lead: split.lead,
     );
-    if (!context.isDark) return ColoredBox(color: p.brandSurface, child: body);
-    return CustomPaint(painter: _FadingBandPainter(band: p.brandSurface, canvas: p.canvas, fade: overlapped ? _darkFade : _darkFade / 2), child: body);
-  }
-}
-
-/// The dark header band: [band], then a fade to [canvas] over the last [fade] dp.
-class _FadingBandPainter extends CustomPainter {
-  const _FadingBandPainter({required this.band, required this.canvas, required this.fade});
-  final Color band, canvas;
-  final double fade;
-
-  @override
-  void paint(Canvas c, Size size) {
-    final start = (size.height - fade).clamp(0.0, size.height);
-    c.drawRect(Rect.fromLTWH(0, 0, size.width, start), Paint()..color = band);
-    final rect = Rect.fromLTWH(0, start, size.width, size.height - start);
-    c.drawRect(rect, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [band, canvas]).createShader(rect));
   }
 
   @override
-  bool shouldRepaint(_FadingBandPainter old) => old.band != band || old.canvas != canvas || old.fade != fade;
+  Widget build(BuildContext context) => PageHeaderBlock(parts: pageHeader());
 }
 
-/// Pill on a brand surface (location chip, stat chip "3 New", filter): white text on `brandOverlay`; selected chips are
-/// white with brand text.
+/// A page header and the blocks that lead the page, stacked (for screens that lay out their own scroll view).
+class PageHeaderBlock extends StatelessWidget {
+  const PageHeaderBlock({super.key, required this.parts});
+  final PageHeaderParts parts;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        parts.header,
+        if (parts.lead.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: context.spacing.screenTop),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: spaced(parts.lead, context.spacing.stackGap)),
+          ),
+      ]);
+}
+
+/// Splits a brand header's children: chips that only state something ("Ready to collect", "₹58", "2 items") become
+/// the header's tags; everything else (search fields, chips you can tap, rows of buttons) leads the page, in the
+/// gutter.
+({List<Widget> tags, List<Widget> lead}) splitHeaderChildren(List<Widget> children) {
+  final tags = <Widget>[];
+  final lead = <Widget>[];
+  Widget inGutter(Widget child) => child is PageIntro ? child : _Gutter(child: child);
+  // A chip that only states something, also inside the AnimatedSwitcher that cross-fades it.
+  BrandChip? quietChip(Widget child) => switch (child) {
+        BrandChip(onPressed: null) => child,
+        AnimatedSwitcher(child: final BrandChip inner) when inner.onPressed == null => inner,
+        _ => null,
+      };
+  for (final child in children) {
+    if (quietChip(child) case final chip?) {
+      tags.add(chip.asTag());
+    } else if (child is BrandChipRow) {
+      final quiet = [for (final c in child.children) ?quietChip(c)];
+      final rest = child.children.where((c) => quietChip(c) == null).toList();
+      tags.addAll(quiet.map((c) => c.asTag()));
+      if (rest.isNotEmpty) lead.add(inGutter(BrandChipRow(children: rest)));
+    } else {
+      lead.add(inGutter(child));
+    }
+  }
+  return (tags: tags, lead: lead);
+}
+
+class _Gutter extends StatelessWidget {
+  const _Gutter({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Padding(padding: context.gutter, child: child);
+}
+
+/// A chip under a page header (location "Near Indiranagar", a filter "3 New", "₹187.93 on the way"). One you can tap
+/// is a 36 dp outlined pill on the surface (selected: the filled brand pill, white text) in a 48 dp tap area; one that
+/// only states something is a tag ([asTag]) — beside the title when it is in a header's children.
 class BrandChip extends StatelessWidget {
-  const BrandChip({super.key, required this.label, this.value, this.icon, this.trailingIcon, this.onPressed, this.selected, this.semanticLabel, this.semanticHint});
+  const BrandChip({super.key, required this.label, this.value, this.icon, this.trailingIcon, this.onPressed, this.selected, this.semanticLabel, this.semanticHint, this.tone});
   final String label;
   final Object? value;
   final IconData? icon, trailingIcon;
@@ -242,30 +240,36 @@ class BrandChip extends StatelessWidget {
   /// What tapping does, for screen readers (accessibilityHint): "Shows the orders with this status".
   final String? semanticHint;
 
+  /// The tag's tone when it only states something (neutral when null).
+  final StatusTone? tone;
+
+  /// This chip as a header tag: "2 items", "₹58", "Ready to collect".
+  Widget asTag() => Pill(label: value != null ? '$value $label' : label, tone: tone ?? StatusTone.neutral, dot: tone != null && tone != StatusTone.neutral, ring: true);
+
   @override
   Widget build(BuildContext context) {
+    if (onPressed == null) return asTag();
     final p = context.pb;
     final isSelected = selected ?? false;
-    final fg = isSelected ? p.brandSurface : p.onBrand;
+    final fg = isSelected ? p.onAccent : p.text;
+    final muted = isSelected ? p.onAccent : p.textSecondary;
     final spoken = semanticLabel ?? (value != null ? '$value $label' : label);
-    Widget chip(bool pressed) => AnimatedOpacity(
-          duration: const Duration(milliseconds: 100),
-          opacity: pressed ? 0.75 : 1,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 34),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(color: isSelected ? p.onBrand : p.brandOverlay, borderRadius: BorderRadius.circular(999)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (icon != null) ...[Icon(icon, size: 15, color: fg), const SizedBox(width: 6)],
-              if (value != null) ...[PbText('$value', variant: TextVariant.subheadStrong, color: fg, tabular: true, weight: FontWeight.w700, maxScale: 1.4), const SizedBox(width: 6)],
-              Flexible(
-                child: PbText(label, variant: TextVariant.subheadStrong, color: isSelected ? p.brandSurface : (value != null ? p.onBrandSecondary : p.onBrand), maxLines: 1, maxScale: 1.4),
-              ),
-              if (trailingIcon != null) ...[const SizedBox(width: 6), Icon(trailingIcon, size: 15, color: fg)],
-            ]),
+    Widget chip(bool pressed) => AnimatedContainer(
+          duration: Motion.of(context, Motion.press),
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: isSelected ? p.accent : (pressed ? p.surfaceSunken : p.surface),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: isSelected ? p.accent : p.borderStrong),
           ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[Icon(icon, size: 16, color: muted), const SizedBox(width: 6)],
+            if (value != null) ...[PbText('$value', variant: TextVariant.subheadStrong, color: fg, tabular: true, weight: FontWeight.w700, maxScale: 1.4), const SizedBox(width: 6)],
+            Flexible(child: PbText(label, variant: TextVariant.subheadStrong, color: value != null ? muted : fg, maxLines: 1, maxScale: 1.4)),
+            if (trailingIcon != null) ...[const SizedBox(width: 6), Icon(trailingIcon, size: 16, color: muted)],
+          ]),
         );
-    if (onPressed == null) return Semantics(container: true, label: spoken, excludeSemantics: true, child: chip(false));
     return Pressable(
       semanticLabel: spoken,
       semanticHint: semanticHint,
@@ -275,14 +279,14 @@ class BrandChip extends StatelessWidget {
         Haptics.select();
         onPressed!();
       },
-      // The pill stays 34 pt; the tap area around it is 48 dp tall (Android's minimum, store checks).
-      builder: (context, pressed) => Padding(padding: const EdgeInsets.symmetric(vertical: (touchTarget - 34) / 2), child: chip(pressed)),
+      // The pill is drawn 36 dp tall; the tap area around it is 48 dp (Android's minimum, store checks).
+      builder: (context, pressed) => Padding(padding: const EdgeInsets.symmetric(vertical: (touchTarget - 36) / 2), child: chip(pressed)),
     );
   }
 }
 
-/// A wrapping row of BrandChips under a header's title. Tappable chips carry their own 7 dp of tap area above and
-/// below, which makes the space between rows; the negative margin keeps the row where the pills used to start.
+/// A wrapping row of [BrandChip]s. Tappable chips carry their own 6 dp of tap area above and below, which makes the
+/// space between rows.
 class BrandChipRow extends StatelessWidget {
   const BrandChipRow({super.key, required this.children});
   final List<Widget> children;
@@ -290,9 +294,10 @@ class BrandChipRow extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.center, children: children);
 }
 
-/// Hero for pushed screens (expoPrintbotApp components/ui/BrandHero.tsx): the screen's icon in a white-on-cobalt tile,
-/// a small line, the title and a few facts, running on from the cobalt nav bar (`PbScreen.brandNavBar`).
-class BrandHero extends StatelessWidget {
+/// A pushed screen's header, described the earlier way (expoPrintbotApp components/ui/BrandHero.tsx: icon tile, a
+/// small line, the title and a few facts). In the voltrack language it is a [PageHeader] with the back arrow: the
+/// title, the small line as its subtitle, the facts as tags; a longer [subtitle] leads the page as an intro line.
+class BrandHero extends StatelessWidget implements PageHeaderSource {
   const BrandHero({super.key, required this.title, this.icon, this.leading, this.actions = const [], this.eyebrow, this.subtitle, this.children = const [], this.overlap = true});
   final String title;
   final IconData? icon;
@@ -302,17 +307,17 @@ class BrandHero extends StatelessWidget {
   final bool overlap;
 
   @override
-  Widget build(BuildContext context) => BrandHeader(
-        topPadding: 4,
-        rowGap: 14,
-        overlap: overlap,
-        leading: leading ?? (icon != null ? IconTile(icon!, tone: TileTone.onBrand, size: 52, iconSize: 26) : null),
-        actions: actions,
-        greeting: eyebrow,
-        title: title,
-        subtitle: subtitle,
-        children: children,
-      );
+  PageHeaderParts pageHeader({bool? back, VoidCallback? onBack}) {
+    final split = splitHeaderChildren(children);
+    final both = eyebrow != null && subtitle != null;
+    return PageHeaderParts(
+      header: PageHeader(title: title, subtitle: eyebrow ?? subtitle, tags: split.tags, actions: actions, back: back, onBack: onBack),
+      lead: [if (both) PageIntro(subtitle!), ...split.lead],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => PageHeaderBlock(parts: pageHeader());
 }
 
 /// Light status-bar icons (screens with a brand header or a cobalt nav bar).

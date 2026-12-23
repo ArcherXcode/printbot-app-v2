@@ -335,7 +335,7 @@ class StationeryList extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (header != null || footer != null) ...[
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (header != null) Semantics(header: true, child: PbText(header!, variant: TextVariant.headline)),
             if (header != null && footer != null) const SizedBox(height: 2),

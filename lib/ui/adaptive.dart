@@ -3,6 +3,7 @@ import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/theme/tokens.dart';
 
 /// Phones, tablets and foldables (Material window size classes): compact < 600 dp, medium 600–839, expanded ≥ 840.
 /// Compact keeps the bottom tab bar; medium and expanded get a side rail, and list–detail screens show both panes on
@@ -11,7 +12,7 @@ enum WindowSize { compact, medium, expanded }
 
 const double compactMaxWidth = 600, mediumMaxWidth = 840;
 
-/// The reading column of single-pane screens (PbScreen, BrandHeader).
+/// The reading column of single-pane screens (PbScreen, PageHeader).
 const double contentMaxWidth = 720;
 
 WindowSize windowSizeOf(BuildContext context) {
@@ -116,8 +117,8 @@ class DetailPane extends InheritedWidget {
   bool updateShouldNotify(DetailPane oldWidget) => false;
 }
 
-/// The detail pane of a [ListDetail] before anything is chosen. Its top strip is the header colour: the status bar's
-/// light icons, set by the list's header, stay readable over this pane too.
+/// The detail pane of a [ListDetail] before anything is chosen. Its top is a page header's bar (surface, the bottom
+/// border), so the list's header runs on across the pane.
 class ListDetailPlaceholder extends StatelessWidget {
   const ListDetailPlaceholder({super.key, required this.empty});
 
@@ -130,7 +131,10 @@ class ListDetailPlaceholder extends StatelessWidget {
     return ColoredBox(
       color: p.canvas,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Container(height: MediaQuery.viewPaddingOf(context).top, color: p.brandSurface),
+        Container(
+          height: MediaQuery.viewPaddingOf(context).top + Layout.headerHeight,
+          decoration: BoxDecoration(color: p.surface, border: Border(bottom: BorderSide(color: p.border))),
+        ),
         Expanded(child: Center(child: Padding(padding: const EdgeInsets.all(24), child: empty))),
       ]),
     );

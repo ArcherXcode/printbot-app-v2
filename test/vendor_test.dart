@@ -649,7 +649,8 @@ void screenTests() {
       await _settle(tester);
       expect(find.text('Reject'), findsOneWidget);
 
-      await tester.tap(find.text('Printing').first);
+      // The stage segments ("Printing 1").
+      await tester.tap(find.textContaining('Printing').first);
       await _settle(tester);
       expect(find.text('Meera'), findsOneWidget);
       expect(find.text('Ready'), findsWidgets);

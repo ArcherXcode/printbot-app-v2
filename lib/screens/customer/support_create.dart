@@ -218,7 +218,7 @@ class _FormSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Semantics(header: true, child: PbText(title, variant: TextVariant.headline))),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Semantics(header: true, child: PbText(title, variant: TextVariant.calloutStrong))),
         const SizedBox(height: 10),
         child,
       ]);

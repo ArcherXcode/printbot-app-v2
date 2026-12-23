@@ -275,7 +275,7 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
           PullUp(
             by: 4,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Padding(padding: const EdgeInsets.only(top: 1), child: Icon(LucideIcons.shield_check, size: 16, color: p.textTertiary)),
                 const SizedBox(width: 8),

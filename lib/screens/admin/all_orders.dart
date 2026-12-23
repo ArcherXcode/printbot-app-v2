@@ -197,7 +197,8 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Admi
         final header = BrandHeader(
           leading: const Wordmark(onBrand: true),
           actions: const [NotificationsBell()],
-          greeting: 'All orders',
+          pageTitle: 'Orders',
+          headlineTone: StatusTone.accent,
           title: ordersToday != null ? '${pluralize(ordersToday, 'order')} today' : 'Orders',
           subtitle: hasPastDeadline ? '${pluralize(pastDeadline, 'order')} past the deadline.' : (dashboard != null ? 'None past the deadline.' : null),
           children: [

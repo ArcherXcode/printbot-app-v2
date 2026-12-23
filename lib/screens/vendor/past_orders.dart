@@ -172,7 +172,7 @@ class _PastOrdersScreenState extends ConsumerState<PastOrdersScreen> {
         eyebrow: 'Your shop',
         title: 'Past orders',
         subtitle: 'Collected, not collected and cancelled orders.',
-        children: [SearchField(controller: _search, placeholder: 'Customer or order number', onChanged: _onSearch, onBrand: true)],
+        children: [SearchField(controller: _search, placeholder: 'Customer or order number', onChanged: _onSearch)],
       ),
       children: [
         // Filter chips on the canvas under the header (one scrolling row), not in a card across its edge.

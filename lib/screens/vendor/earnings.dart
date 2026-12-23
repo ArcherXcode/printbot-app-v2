@@ -93,28 +93,17 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
     final inProgress = asJson(summary?['in_progress']);
     final awaiting = asJson(summary?['awaiting_transfer']);
 
-    final header = BrandHeader(
-      leading: const Wordmark(onBrand: true),
-      greeting: 'Next payout so far',
-      title: summary != null ? formatPrice(asJson(summary['next_payout'])['amount']) : (summaryLoading ? '…' : '—'),
-      subtitle: summary != null ? nextPayoutLine(summary) : null,
-      children: [
-        if (summary != null)
-          BrandChipRow(children: [
-            BrandChip(
-              label: 'on the way',
-              value: formatPrice(inProgress['amount']),
-              semanticLabel: '${formatPrice(inProgress['amount'])} on the way from ${pluralize(asInt(inProgress['orders']) ?? 0, 'order')} not collected yet',
-            ),
-            if ((asInt(awaiting['payouts']) ?? 0) > 0)
-              BrandChip(
-                label: 'awaiting transfer',
-                value: formatPrice(awaiting['amount']),
-                semanticLabel: '${formatPrice(awaiting['amount'])} in ${pluralize(asInt(awaiting['payouts']) ?? 0, 'payout')} awaiting transfer to your bank',
-              ),
-          ]),
-      ],
+    // The voltrack page header: "Earnings", the payout cycle and commission under it.
+    final header = PageHeader(
+      title: 'Earnings',
+      back: false,
+      subtitle: summary != null
+          ? '${cycleLabel(summary['payout_cycle'])} payouts · ${formatPercent(summary['commission_percent'])} commission + GST'
+          : 'What you earn, your payouts and payments.',
     );
+    // Sales per day, oldest first, for the KPI sparklines.
+    final revenue = [for (final point in asJsonList(asJson(data?['graphs'])['revenue_last_30_days'])) toFiniteNumber(point['amount']) ?? 0.0];
+    final week = revenue.length > 7 ? revenue.sublist(revenue.length - 7) : revenue;
 
     final loading = dataLoading && summaryLoading;
     final failed = data == null && summary == null && !query.isLoading && !summaryQuery.isLoading;
@@ -141,25 +130,53 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
         offlineNotice(ref, const [vendorDashboardSlot, payoutSummarySlot, vendorPayoutsSlot, vendorPaymentsSlot]),
         if (summaryQuery.hasError && !summaryQuery.isLoading)
           PbBanner(inset: true, tone: BannerTone.warning, text: "Couldn't load your payout summary.", actionLabel: 'Try again', onAction: () => ref.invalidate(payoutSummaryProvider)),
-        if (data != null)
+        // KPI tiles (the voltrack `StatGrid`): the payouts, then today's sales and the queue.
+        if (summary != null || data != null)
           StatGrid(stats: [
-            StatSpec(
-              label: 'Sales today',
-              value: formatPrice(summaryJson['today_revenue']),
-              delta: pluralize(asInt(summaryJson['today_orders']) ?? 0, 'order'),
-              icon: LucideIcons.calendar_days,
-              tone: TileTone.brand,
-            ),
-            StatSpec(
-              label: 'In the queue',
-              value: '${(asInt(summaryJson['queue_waiting']) ?? 0) + (asInt(summaryJson['queue_processing']) ?? 0)}',
-              delta: '${asInt(summaryJson['new_orders_count']) ?? 0} new · ${asInt(summaryJson['queue_processing']) ?? 0} in progress',
-              icon: LucideIcons.printer,
-              tone: TileTone.documents,
-            ),
+            if (summary != null) ...[
+              StatSpec(
+                label: 'Next payout so far',
+                value: formatPrice(asJson(summary['next_payout'])['amount']),
+                delta: nextPayoutLine(summary),
+                icon: LucideIcons.wallet,
+                tone: TileTone.success,
+              ),
+              StatSpec(
+                label: 'On the way',
+                value: formatPrice(inProgress['amount']),
+                delta: '${pluralize(asInt(inProgress['orders']) ?? 0, 'order')} not collected yet',
+                icon: LucideIcons.hourglass,
+                tone: TileTone.neutral,
+              ),
+            ],
+            if (data != null) ...[
+              StatSpec(
+                label: 'Sales today',
+                value: formatPrice(summaryJson['today_revenue']),
+                delta: pluralize(asInt(summaryJson['today_orders']) ?? 0, 'order'),
+                icon: LucideIcons.calendar_days,
+                tone: TileTone.brand,
+                spark: week.length > 1 ? week : null,
+              ),
+              StatSpec(
+                label: 'In the queue',
+                value: '${(asInt(summaryJson['queue_waiting']) ?? 0) + (asInt(summaryJson['queue_processing']) ?? 0)}',
+                delta: '${asInt(summaryJson['new_orders_count']) ?? 0} new · ${asInt(summaryJson['queue_processing']) ?? 0} in progress',
+                icon: LucideIcons.printer,
+                tone: TileTone.documents,
+              ),
+            ],
+            if (summary != null && (asInt(awaiting['payouts']) ?? 0) > 0)
+              StatSpec(
+                label: 'Awaiting transfer',
+                value: formatPrice(awaiting['amount']),
+                delta: '${pluralize(asInt(awaiting['payouts']) ?? 0, 'payout')} on the way to your bank',
+                icon: LucideIcons.arrow_left_right,
+                tone: TileTone.brand,
+              ),
           ]),
         if (laterPayouts.isNotEmpty || onHold != null)
-          ListSection(header: 'Not in the next payout', children: [
+          ListSection(header: 'Not in the next payout', headerIcon: LucideIcons.calendar_clock, children: [
             for (final payout in laterPayouts)
               ListRow(
                 icon: LucideIcons.calendar_clock,
@@ -184,14 +201,15 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
                   lines: last30Lines(summary),
                   footer: 'Orders collected, or closed after the pickup window. Each order keeps the rates from when it was placed.',
                 )
-              : const ListSection(header: 'Last 30 days', children: [
+              : const ListSection(header: 'Last 30 days', headerIcon: LucideIcons.chart_no_axes_column, children: [
                   ListRow(title: 'No collected orders yet', subtitle: 'Your sales, fees and earnings show here once customers collect their orders.'),
                 ]),
         // "Sales per day" (a design file may hide it: `sections.earnings.sales_chart`).
         if (data != null && derived != null && context.shows(DesignSection.earningsSalesChart))
           ListSection(
             header: 'Sales per day',
-            footer: '${formatPrice(derived.total)} from ${pluralize(derived.orders, 'order')}, before fees',
+            headerIcon: LucideIcons.chart_column,
+            headerSubtitle: '${formatPrice(derived.total)} from ${pluralize(derived.orders, 'order')}, before fees',
             children: [
               ListItem(
                 padding: const EdgeInsets.all(16),
@@ -210,6 +228,7 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
           ),
         ListSection(
           header: 'Payouts',
+          headerIcon: LucideIcons.landmark,
           footer: payouts.hasError && !payouts.isLoading
               ? "Couldn't load payouts."
               : payoutRows.isEmpty && !payouts.isLoading
@@ -229,6 +248,7 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
         ),
         ListSection(
           header: 'Recent payments',
+          headerIcon: LucideIcons.receipt,
           footer: payments.hasError && !payments.isLoading ? "Couldn't load payments." : (paymentRows.isEmpty && !payments.isLoading ? 'No payments yet.' : null),
           children: [
             for (final payment in paymentRows)
@@ -275,7 +295,7 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
 
     return PbScreen(
       navBar: NavBarStyle.none,
-      brandHeader: header,
+      header: header,
       onRefresh: _refresh,
       children: [
         SmoothSwitcher(
@@ -283,7 +303,7 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
             key: ValueKey(loading ? 'loading' : (failed ? 'failed' : 'content')),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (index, child) in spaced(body, 24).indexed) index.isEven ? StaggeredIn(index: index ~/ 2, child: child) : child,
+              for (final (index, child) in spaced(body, context.spacing.sectionGap).indexed) index.isEven ? StaggeredIn(index: index ~/ 2, child: child) : child,
             ],
           ),
         ),

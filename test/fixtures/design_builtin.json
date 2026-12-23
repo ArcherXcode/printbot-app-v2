@@ -127,18 +127,18 @@
     }
   },
   "radii": {
-    "control": 10,
-    "tile": 12,
+    "control": 8,
+    "tile": 8,
     "panel": 12,
-    "card": 16,
+    "card": 12,
     "sheet": 20,
-    "ticket": 20,
+    "ticket": 12,
     "hero": 28
   },
   "spacing": {
-    "gutter": 16,
-    "screen_top": 16,
-    "section_gap": 24,
+    "gutter": 12,
+    "screen_top": 12,
+    "section_gap": 12,
     "stack_gap": 12
   },
   "typography": {
@@ -169,10 +169,10 @@
         "letter_spacing": -0.3
       },
       "title3": {
-        "size": 20,
-        "line_height": 25,
+        "size": 18,
+        "line_height": 24,
         "weight": 600,
-        "letter_spacing": -0.2
+        "letter_spacing": -0.3
       },
       "headline": {
         "size": 17,
@@ -253,10 +253,10 @@
         "letter_spacing": 0
       },
       "kpi": {
-        "size": 28,
-        "line_height": 34,
-        "weight": 700,
-        "letter_spacing": -0.4
+        "size": 24,
+        "line_height": 30,
+        "weight": 600,
+        "letter_spacing": -0.3
       },
       "code": {
         "size": 38,
@@ -270,7 +270,7 @@
     "button": {
       "height_sm": 32,
       "height_md": 44,
-      "height_lg": 50,
+      "height_lg": 48,
       "padding_sm": 12,
       "padding_md": 16,
       "padding_lg": 20,
@@ -289,12 +289,12 @@
     "chip": {
       "min_height": 48,
       "padding_x": 16,
-      "border_width": 1.5,
+      "border_width": 1,
       "shape": "pill",
       "selected_style": "tinted"
     },
     "list_row": {
-      "min_height": 52,
+      "min_height": 48,
       "leading_min_height": 56,
       "padding_x": 16
     },

@@ -56,7 +56,10 @@ The mock checkout script is used only in debug builds; release builds always loa
   copy and the network state: [docs/offline.md](docs/offline.md))
 - `lib/data/`: models and endpoints
 - `lib/ui/`: the kit, a file-by-file translation of `expoPrintbotApp/components/ui` (text, buttons, fields, lists,
-  cards, sheets, dialogs, brand header, pickup ticket, timeline, toasts, motion); import `lib/ui/ui.dart`
+  cards, sheets, dialogs, page header, pickup ticket, timeline, toasts, motion); import `lib/ui/ui.dart`. Its layout
+  language is the web app's voltrack language (reactPrintbotDashboard `docs/design-system.md` §0): the page header
+  (`PageHeader`), section cards (`ListSection` with a header row), KPI tiles (`StatGrid`), 20 dp tags (`Pill`), the
+  filled brand pill for the chosen tab and segment, a 12 dp gutter and gap; PrintBot's own palettes
 - `lib/features/`: state and API calls shared by several screens (checkout, discovery, orders, auth, fees, legal)
 - `lib/screens/`: one folder per role (`public`, `customer`, `vendor`, `admin`, `secure`, `legal`), one file per Expo
   route; `shell.dart` has the tab bars

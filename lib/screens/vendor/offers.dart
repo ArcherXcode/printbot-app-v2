@@ -139,7 +139,7 @@ class OffersScreen extends ConsumerWidget {
         children: [
           BrandChipRow(children: [
             BrandChip(icon: LucideIcons.plus, label: 'New offer', onPressed: () => _edit(context, null)),
-            if (live > 0) BrandChip(label: '${pluralize(live, 'offer')} running'),
+            if (live > 0) BrandChip(label: '${pluralize(live, 'offer')} running', tone: StatusTone.success),
           ]),
         ],
       ),

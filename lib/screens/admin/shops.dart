@@ -103,7 +103,8 @@ class _AdminShopsScreenState extends ConsumerState<AdminShopsScreen> with AdminL
     final header = BrandHeader(
       leading: const Wordmark(onBrand: true),
       actions: const [NotificationsBell()],
-      greeting: 'Shops',
+      pageTitle: 'Shops',
+      headlineTone: hasPending ? StatusTone.warning : StatusTone.neutral,
       title: hasPending ? '${pluralize(pending, 'shop')} to review' : (allShops != null ? '${pluralize(allShops, 'shop')} on PrintBot' : 'All shops'),
       subtitle: hasPending ? 'Swipe left on one to approve it.' : (dashboard != null ? 'None waiting for review.' : null),
       children: [SearchField(controller: _search, placeholder: 'Shop, owner or city', textCapitalization: TextCapitalization.words, onChanged: _onSearch)],

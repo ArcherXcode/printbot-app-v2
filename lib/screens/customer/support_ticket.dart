@@ -152,10 +152,7 @@ class _SupportTicketScreenState extends ConsumerState<SupportTicketScreen> with 
         if (orderId != null)
           ListSection(children: [
             ListRow(icon: LucideIcons.receipt_text, iconTone: TileTone.brand, title: 'Order', value: orderRef(orderId), monoValue: true, onPressed: () => _openOrder(orderId, role)),
-          ])
-        else
-          // Keeps the first message clear of the hero it would otherwise overlap.
-          const SizedBox(height: brandOverlap),
+          ]),
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
           for (final entry in messages) _MessageView(key: ValueKey(entry['id']), entry: entry, ticket: ticket, viewer: viewer),
         ], 10)),

@@ -413,7 +413,7 @@ class _EditorBodyState extends ConsumerState<_EditorBody> {
                 ? DocumentEditor(key: const ValueKey('write'), state: state, onChange: _change, readOnly: locked, otherSide: isShop ? 'the customer' : 'the shop')
                 : Column(key: const ValueKey('preview'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Row(children: [
                         Icon(LucideIcons.eye, size: 16, color: p.textTertiary),
                         const SizedBox(width: 8),

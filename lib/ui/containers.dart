@@ -131,18 +131,38 @@ const _iconSize = 20.0;
 const _tileSize = 36.0;
 const _iconGap = 12.0;
 
-/// 13 dp above and below a row's text. Row heights (56 dp with a leading tile, avatar or picture, 52 dp otherwise) and
+/// 13 dp above and below a row's text (a one-line row is then exactly 48 dp). Row heights (56 dp with a leading tile,
+/// avatar or picture, 48 dp otherwise) and
 /// the side padding (16 dp) are design tokens (`components.list_row`); a row you can tap is never below 48 dp.
 const _rowTextPadding = 13.0;
 
 final _hasLetters = RegExp(r'\p{L}', unicode: true);
 
-/// Grouped list section as a v4 card (expoPrintbotApp components/ui/List.tsx `ListSection`): optional title and action,
-/// a radius-16 card whose rows are separated by hairlines inset to the text, optional footer. Null children are skipped.
+/// A section card (the voltrack `Panel`, reactPrintbotDashboard docs/design-system.md §0.4): a radius-12 card whose
+/// rows are separated by hairlines inset to the text. With a [header] the card opens with a header row — at least
+/// 48 dp, 10 × 16 dp, an optional 16 dp muted [headerIcon], the title (15/20 600), an optional [headerSubtitle] (12/16
+/// `textSecondary`) and the action link at the right — and a divider under it. A text [footer] is the card's last row
+/// (13 dp `textTertiary` over a top border); a widget footer sits under the card. Null children are skipped.
 class ListSection extends StatelessWidget {
-  const ListSection({super.key, required this.children, this.header, this.headerAction, this.headerActionLabel, this.footer, this.inset = true, this.flat = false});
+  const ListSection({
+    super.key,
+    required this.children,
+    this.header,
+    this.headerIcon,
+    this.headerSubtitle,
+    this.headerTrailing,
+    this.headerAction,
+    this.headerActionLabel,
+    this.footer,
+    this.inset = true,
+    this.flat = false,
+  });
   final List<Widget?> children;
-  final String? header;
+  final String? header, headerSubtitle;
+  final IconData? headerIcon;
+
+  /// At the header's right instead of the action link (a count, a total).
+  final Widget? headerTrailing;
   final VoidCallback? headerAction;
   final String? headerActionLabel;
   final Object? footer;
@@ -154,44 +174,102 @@ class ListSection extends StatelessWidget {
     final level = SurfaceScope.of(context);
     final rows = children.whereType<Widget>().toList();
     final bordered = level == SurfaceLevel.surface || flat;
+    final hasHeader = header != null || headerAction != null;
+    final textFooter = footer is String ? footer as String : null;
     final section = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      if (header != null || headerAction != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Expanded(child: header != null ? Semantics(header: true, child: PbText(header!, variant: TextVariant.headline)) : const SizedBox()),
-            if (headerAction != null)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  Haptics.select();
-                  headerAction!();
-                },
-                child: Semantics(button: true, child: PbText(headerActionLabel ?? '', variant: TextVariant.subheadStrong, tone: TextTone.link)),
+      Container(
+        decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(context.radii.card), boxShadow: bordered ? null : Depth.raisedShadow(context)),
+        // Above the rows, so they don't hide the rounded corners.
+        foregroundDecoration: Depth.outline(context, bordered ? Border.all(color: p.border) : Depth.raisedBorder(context)),
+        clipBehavior: Clip.antiAlias,
+        child: SurfaceScope(
+          level: SurfaceLevel.surface,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (hasHeader)
+              PanelHeader(
+                title: header ?? '',
+                subtitle: headerSubtitle,
+                icon: headerIcon,
+                trailing: headerTrailing ??
+                    (headerAction != null ? PanelHeaderAction(label: headerActionLabel ?? '', onPressed: headerAction!) : null),
+                divider: rows.isNotEmpty || textFooter != null,
+              ),
+            for (var i = 0; i < rows.length; i++) RowSeparator(show: i < rows.length - 1, child: rows[i]),
+            if (textFooter != null)
+              Container(
+                decoration: BoxDecoration(border: rows.isNotEmpty || hasHeader ? Border(top: BorderSide(color: p.border)) : null),
+                padding: EdgeInsets.symmetric(horizontal: context.design.listRow.paddingX, vertical: 12),
+                child: PbText(textFooter, variant: TextVariant.footnote, tone: TextTone.textTertiary),
               ),
           ]),
         ),
-      if (rows.isNotEmpty)
-        Container(
-          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(context.radii.card), boxShadow: bordered ? null : Depth.raisedShadow(context)),
-          // Above the rows, so they don't hide the rounded corners.
-          foregroundDecoration: Depth.outline(context, bordered ? Border.all(color: p.border) : Depth.raisedBorder(context)),
-          clipBehavior: Clip.antiAlias,
-          child: SurfaceScope(
-            level: SurfaceLevel.surface,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (var i = 0; i < rows.length; i++) RowSeparator(show: i < rows.length - 1, child: rows[i]),
-            ]),
-          ),
-        ),
-      if (footer != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-          child: footer is String ? PbText(footer as String, variant: TextVariant.footnote, tone: TextTone.textTertiary) : footer as Widget,
-        ),
+      ),
+      if (footer is Widget) Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: footer as Widget),
     ]);
     return inset ? Padding(padding: context.gutter, child: section) : section;
   }
+}
+
+/// A section card's header row (§0.4): at least 48 dp, 10 × 16 dp, an optional 16 dp muted icon, the title (15/20 600)
+/// and an optional subtitle 2 dp under it (12/16 `textSecondary`), [trailing] at the right; a divider under it.
+class PanelHeader extends StatelessWidget {
+  const PanelHeader({super.key, required this.title, this.subtitle, this.icon, this.trailing, this.divider = true});
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+  final Widget? trailing;
+  final bool divider;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final padX = context.design.listRow.paddingX;
+    return Container(
+      constraints: const BoxConstraints(minHeight: Layout.panelHeaderHeight),
+      padding: EdgeInsets.fromLTRB(padX, 10, trailing != null ? padX - 4 : padX, 10),
+      decoration: BoxDecoration(border: divider ? Border(bottom: BorderSide(color: p.border)) : null),
+      child: Row(children: [
+        if (icon != null) ...[Icon(icon, size: Layout.panelIcon, color: p.textTertiary), const SizedBox(width: 12)],
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            if (title.isNotEmpty) Semantics(header: true, child: PbText(title, variant: TextVariant.calloutStrong)),
+            if (subtitle != null && subtitle!.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              PbText(subtitle!, variant: TextVariant.caption, tone: TextTone.textSecondary, weight: FontWeight.w400),
+            ],
+          ]),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+      ]),
+    );
+  }
+}
+
+/// The text link at the right of a section card's header ("All orders", "Edit"): 14 dp 600 in `link`, in a 48 dp tap
+/// area.
+class PanelHeaderAction extends StatelessWidget {
+  const PanelHeaderAction({super.key, required this.label, required this.onPressed});
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            Haptics.select();
+            onPressed();
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: touchTarget, minWidth: touchTarget),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Align(widthFactor: 1, child: PbText(label, variant: TextVariant.subheadStrong, tone: TextTone.link)),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Tells a row inside a [ListSection] whether to draw its separator (every row but the last). Rows draw their own so it
@@ -571,9 +649,10 @@ class ListItem extends StatelessWidget {
   }
 }
 
-/// Section title above cards in a list ("In progress", "Shops near you").
+/// Section title above a group of cards (the voltrack `SectionTitle`): 15/20 600 and a 12 dp description, 8 dp above
+/// the group, in line with the cards' edge ("In progress", "Shops near you").
 class ListHeader extends StatelessWidget {
-  const ListHeader({super.key, required this.title, this.subtitle, this.trailing, this.topPadding = 24});
+  const ListHeader({super.key, required this.title, this.subtitle, this.trailing, this.topPadding = 16});
   final String title;
   final String? subtitle;
   final Widget? trailing;
@@ -581,12 +660,15 @@ class ListHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(20, topPadding, 20, 10),
+        padding: EdgeInsets.fromLTRB(context.spacing.gutter + 4, topPadding, context.spacing.gutter + 4, 8),
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Semantics(header: true, child: PbText(title, variant: TextVariant.headline)),
-              if (subtitle != null) PbText(subtitle!, variant: TextVariant.footnote, tone: TextTone.textSecondary),
+              Semantics(header: true, child: PbText(title, variant: TextVariant.calloutStrong)),
+              if (subtitle != null) ...[
+                const SizedBox(height: 2),
+                PbText(subtitle!, variant: TextVariant.caption, tone: TextTone.textSecondary, weight: FontWeight.w400),
+              ],
             ]),
           ),
           if (trailing != null) ...[const SizedBox(width: 12), trailing!],
@@ -610,18 +692,23 @@ class PbBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
-    final (bg, fg, defaultIcon) = switch (tone) {
-      BannerTone.info => (p.accentSubtle, p.accentText, LucideIcons.info),
-      BannerTone.success => (p.successSubtle, p.successText, LucideIcons.circle_check),
-      BannerTone.warning => (p.warningSubtle, p.warningText, LucideIcons.triangle_exclamation_point),
-      BannerTone.danger => (p.dangerSubtle, p.dangerText, LucideIcons.circle_exclamation_point),
+    final (bg, fg, solid, defaultIcon) = switch (tone) {
+      BannerTone.info => (p.accentSubtle, p.accentText, p.accent, LucideIcons.info),
+      BannerTone.success => (p.successSubtle, p.successText, p.success, LucideIcons.circle_check),
+      BannerTone.warning => (p.warningSubtle, p.warningText, p.warning, LucideIcons.triangle_exclamation_point),
+      BannerTone.danger => (p.dangerSubtle, p.dangerText, p.danger, LucideIcons.circle_exclamation_point),
     };
+    // The voltrack notice: the tone's subtle fill with a hairline in the tone, 12 × 16 dp.
     final banner = Semantics(
       container: true,
       liveRegion: tone == BannerTone.danger,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(context.radii.panel)),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(context.radii.panel),
+          border: Border.all(color: Color.alphaBlend(solid.withValues(alpha: 0.3), bg)),
+        ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon ?? defaultIcon, size: 18, color: fg)),
           const SizedBox(width: 10),
@@ -740,7 +827,7 @@ class SkeletonRows extends StatelessWidget {
   final int count;
   final bool withLeading;
 
-  /// Inside the 16 pt gutter (default); false where the parent already pads (a sheet's form, a padded screen).
+  /// Inside the gutter (default); false where the parent already pads (a sheet's form, a padded screen).
   final bool inset;
 
   @override
@@ -758,7 +845,7 @@ class SkeletonRows extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: 56),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: Row(children: [
-                  if (withLeading) ...[const Skeleton(width: 40, height: 40, radius: 12), const SizedBox(width: 12)],
+                  if (withLeading) ...[Skeleton(width: 40, height: 40, radius: context.radii.tile), const SizedBox(width: 12)],
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Skeleton(widthFactor: i.isEven ? 0.55 : 0.42, height: 14, radius: 7),
@@ -779,13 +866,15 @@ class SkeletonRows extends StatelessWidget {
   }
 }
 
-/// Status pill (expoPrintbotApp components/ui/StatusBadge.tsx): full radius, 24 pt, 12 semibold, `{tone}Subtle`
-/// background, `{tone}Text` label, optional 6 pt dot. Never a saturated fill.
+/// Tag (the voltrack tag, reactPrintbotDashboard docs/design-system.md §0.6): 20 dp tall, fully rounded, 0 8 dp, 12/16
+/// 500, `{tone}Subtle` fill and `{tone}Text` label (neutral adds a `border` hairline), an optional 6 dp dot in the
+/// tone's solid colour. [ring] adds a hairline in the tone (tags in a page header). Never a saturated fill, and always
+/// a word, never colour alone.
 class Pill extends StatelessWidget {
-  const Pill({super.key, required this.label, this.tone = StatusTone.neutral, this.dot = true});
+  const Pill({super.key, required this.label, this.tone = StatusTone.neutral, this.dot = true, this.ring = false});
   final String label;
   final StatusTone tone;
-  final bool dot;
+  final bool dot, ring;
 
   @override
   Widget build(BuildContext context) {
@@ -797,18 +886,47 @@ class Pill extends StatelessWidget {
       StatusTone.danger => (p.dangerSubtle, p.dangerText, p.danger),
       StatusTone.neutral => (p.neutralSubtle, p.neutralText, p.textTertiary),
     };
+    final hairline = tone == StatusTone.neutral ? p.border : (ring ? Color.alphaBlend(dotColor.withValues(alpha: 0.35), bg) : null);
     return Semantics(
       container: true,
       label: label,
       excludeSemantics: true,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 24),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+        constraints: const BoxConstraints(minHeight: Layout.tagHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999), border: hairline != null ? Border.all(color: hairline) : null),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (dot) ...[Container(width: 6, height: 6, decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle)), const SizedBox(width: 6)],
-          Flexible(child: PbText(label, variant: TextVariant.captionStrong, color: fg, maxLines: 1, maxScale: 1.4)),
+          Flexible(child: PbText(label, variant: TextVariant.caption, color: fg, maxLines: 1, maxScale: 1.4)),
         ]),
+      ),
+    );
+  }
+}
+
+/// A count pill (20 dp, at least 20 wide, 600 tabular): "35" beside "Shops awaiting review".
+class CountPill extends StatelessWidget {
+  const CountPill({super.key, required this.count, this.tone = StatusTone.neutral});
+  final Object count;
+  final StatusTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final (bg, fg) = switch (tone) {
+      StatusTone.accent => (p.accentSubtle, p.accentText),
+      StatusTone.success => (p.successSubtle, p.successText),
+      StatusTone.warning => (p.warningSubtle, p.warningText),
+      StatusTone.danger => (p.dangerSubtle, p.dangerText),
+      StatusTone.neutral => (p.neutralSubtle, p.neutralText),
+    };
+    return ExcludeSemantics(
+      child: Container(
+        constraints: const BoxConstraints(minHeight: Layout.tagHeight, minWidth: Layout.tagHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999), border: tone == StatusTone.neutral ? Border.all(color: p.border) : null),
+        child: PbText('$count', variant: TextVariant.captionStrong, color: fg, tabular: true, maxLines: 1, maxScale: 1.4),
       ),
     );
   }
@@ -866,7 +984,7 @@ class Avatar extends StatelessWidget {
 }
 
 /// Sticky bottom bar (expoPrintbotApp components/ui/BottomBar.tsx): total on the left, actions on the right, above the
-/// safe area; white with 20 pt top corners and a soft upward shadow (a border in dark mode).
+/// safe area; the surface with a 1 px top border (the voltrack sticky bar).
 class BottomBar extends StatelessWidget {
   const BottomBar({super.key, required this.children, this.value, this.valueLabel = 'Total', this.note, this.hint, this.insetBottom = true});
   final List<Widget> children;
@@ -880,12 +998,12 @@ class BottomBar extends StatelessWidget {
     final p = context.pb;
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
     return Container(
-      padding: EdgeInsets.fromLTRB(16, 14, 16, (insetBottom ? (bottom > 12 ? bottom : 12) : 12) + 4),
+      padding: EdgeInsets.fromLTRB(context.spacing.gutter, 12, context.spacing.gutter, (insetBottom ? (bottom > 12 ? bottom : 12) : 12) + 4),
+      // The voltrack sticky bar: the surface with a 1 px border on top, a faint lift in light mode.
       decoration: BoxDecoration(
         color: p.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(context.radii.sheet)),
-        border: context.isDark ? Border(top: BorderSide(color: p.border), left: BorderSide(color: p.border), right: BorderSide(color: p.border)) : null,
-        boxShadow: context.isDark ? null : const [BoxShadow(color: Color(0x14121826), offset: Offset(0, -4), blurRadius: 13)],
+        border: Border(top: BorderSide(color: p.border)),
+        boxShadow: context.isDark ? null : const [BoxShadow(color: Color(0x0D101828), offset: Offset(0, -2), blurRadius: 6)],
       ),
       // The bar runs edge to edge; its contents line up with the content column (720 dp) on tablets and foldables, as
       // the cards above it do.

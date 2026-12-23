@@ -163,7 +163,7 @@ class ShopSummarySkeleton extends StatelessWidget {
             ]),
           ], 16)),
         ),
-        const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Align(alignment: Alignment.centerLeft, child: Skeleton(width: 220, height: 20, radius: 8))),
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Align(alignment: Alignment.centerLeft, child: Skeleton(width: 220, height: 20, radius: 8))),
         Padding(
           padding: context.gutter,
           child: Column(children: spaced([
@@ -191,9 +191,9 @@ class ShopOffers extends StatelessWidget {
     final cardWidth = offers.length == 1 ? (width - 32).clamp(0.0, 608.0) : 248.0;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Semantics(header: true, child: const PbText('Offers', variant: TextVariant.headline)),
+          Semantics(header: true, child: const PbText('Offers', variant: TextVariant.calloutStrong)),
           const SizedBox(height: 2),
           const PbText('Choose one when you review your order.', variant: TextVariant.footnote, tone: TextTone.textSecondary),
         ]),

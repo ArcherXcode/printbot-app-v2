@@ -212,7 +212,8 @@ class _AdminMoneyScreenState extends ConsumerState<AdminMoneyScreen> with AdminL
     final header = BrandHeader(
       leading: const Wordmark(onBrand: true),
       actions: const [NotificationsBell()],
-      greeting: 'Money',
+      pageTitle: 'Money',
+      headlineTone: todoCount > 0 ? StatusTone.warning : StatusTone.neutral,
       title: todoCount > 0 ? '${pluralize(todoCount, 'item')} to handle' : (attention != null ? 'Nothing to handle' : 'Payments and payouts'),
       subtitle: todoCount > 0 ? 'Refunds and payouts waiting on you.' : (attention != null ? 'Refunds and payouts are on track.' : null),
       children: [

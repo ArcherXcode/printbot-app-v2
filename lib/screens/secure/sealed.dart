@@ -41,10 +41,15 @@ class SealedScreen extends ConsumerWidget {
 }
 
 /// Hero while the document isn't open (setting up, opening, or it couldn't be opened).
-class _LockedHero extends StatelessWidget {
+class _LockedHero extends StatelessWidget implements PageHeaderSource {
   const _LockedHero();
+  static const _hero = BrandHero(icon: LucideIcons.lock_keyhole, eyebrow: 'End-to-end encrypted', title: 'Legal document');
+
   @override
-  Widget build(BuildContext context) => const BrandHero(icon: LucideIcons.lock_keyhole, eyebrow: 'End-to-end encrypted', title: 'Legal document');
+  PageHeaderParts pageHeader({bool? back, VoidCallback? onBack}) => _hero.pageHeader(back: back, onBack: onBack);
+
+  @override
+  Widget build(BuildContext context) => _hero;
 }
 
 String _savedByLine(OpenedDocument opened, String viewerSide) {
@@ -207,7 +212,7 @@ class _ViewerState extends ConsumerState<_Viewer> {
           ),
         if (paid != null && canEdit)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: PbText('Paid for $paid ${paid == 1 ? 'page' : 'pages'}: edits must fit in ${paid == 1 ? 'it' : 'them'}.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
           ),
         switch (document) {

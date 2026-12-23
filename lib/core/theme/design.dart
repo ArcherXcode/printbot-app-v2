@@ -57,7 +57,9 @@ class PbRadii {
   /// Full rounding (pills, badges): not a design token.
   static const double pill = 999;
 
-  static const builtIn = PbRadii(control: 10, tile: 12, panel: 12, card: 16, sheet: 20, ticket: 20, hero: 28);
+  // Voltrack layout language (reactPrintbotDashboard docs/design-system.md §0): controls 8, cards and tickets 12, icon
+  // tiles 8 at 40 dp (6 on a 28 dp KPI chip). Sheets keep 20 and the sign-in sheet 28.
+  static const builtIn = PbRadii(control: 8, tile: 8, panel: 12, card: 12, sheet: 20, ticket: 12, hero: 28);
 
   @override
   bool operator ==(Object other) =>
@@ -72,7 +74,7 @@ class PbRadii {
 class PbSpacing {
   const PbSpacing({required this.gutter, required this.screenTop, required this.sectionGap, required this.stackGap});
 
-  /// Screen side padding (was the `gutter` constant, `Space.md`).
+  /// Screen side padding (12 dp built in: the web app's `--page-gutter`).
   final double gutter;
 
   /// Space above a screen's first section (`PbScreen.topPadding`).
@@ -84,7 +86,8 @@ class PbSpacing {
   /// Between stacked items in brand headers and card stacks (`spaced(children, 12)`).
   final double stackGap;
 
-  static const builtIn = PbSpacing(gutter: 16, screenTop: 16, sectionGap: 24, stackGap: 12);
+  // Voltrack: a 12 dp gutter on every side, and the gap between blocks equals the gutter.
+  static const builtIn = PbSpacing(gutter: 12, screenTop: 12, sectionGap: 12, stackGap: 12);
 
   @override
   bool operator ==(Object other) => other is PbSpacing && other.gutter == gutter && other.screenTop == screenTop && other.sectionGap == sectionGap && other.stackGap == stackGap;
@@ -141,7 +144,7 @@ class ButtonTokens {
   final int labelWeight;
   final ButtonShape shape;
 
-  static const builtIn = ButtonTokens(heightSm: 32, heightMd: 44, heightLg: 50, paddingSm: 12, paddingMd: 16, paddingLg: 20, labelWeight: 600, shape: ButtonShape.rounded);
+  static const builtIn = ButtonTokens(heightSm: 32, heightMd: 44, heightLg: 48, paddingSm: 12, paddingMd: 16, paddingLg: 20, labelWeight: 600, shape: ButtonShape.rounded);
 
   @override
   bool operator ==(Object other) =>
@@ -204,7 +207,7 @@ class ChipTokens {
   final ChipShape shape;
   final ChipSelectedStyle selectedStyle;
 
-  static const builtIn = ChipTokens(minHeight: 48, paddingX: 16, borderWidth: 1.5, shape: ChipShape.pill, selectedStyle: ChipSelectedStyle.tinted);
+  static const builtIn = ChipTokens(minHeight: 48, paddingX: 16, borderWidth: 1, shape: ChipShape.pill, selectedStyle: ChipSelectedStyle.tinted);
 
   @override
   bool operator ==(Object other) =>
@@ -220,7 +223,7 @@ class ListRowTokens {
   const ListRowTokens({required this.minHeight, required this.leadingMinHeight, required this.paddingX});
   final double minHeight, leadingMinHeight, paddingX;
 
-  static const builtIn = ListRowTokens(minHeight: 52, leadingMinHeight: 56, paddingX: 16);
+  static const builtIn = ListRowTokens(minHeight: 48, leadingMinHeight: 56, paddingX: 16);
 
   @override
   bool operator ==(Object other) => other is ListRowTokens && other.minHeight == minHeight && other.leadingMinHeight == leadingMinHeight && other.paddingX == paddingX;
@@ -367,13 +370,15 @@ class PbDesign {
   }
 }
 
-/// The built-in type scale (iOS-style sizes, Inter), same values as the Expo app.
+/// The built-in type scale (iOS-style sizes, Inter), the Expo app's values but for the page title (`title3`) and the
+/// KPI figures (`kpi`), which follow the web app's voltrack scale.
 const Map<TextVariant, TypeToken> builtInType = {
   TextVariant.largeTitle: TypeToken(34, 41, 700, -0.6),
   TextVariant.brandHeadline: TypeToken(26, 32, 700, -0.4),
   TextVariant.title1: TypeToken(28, 34, 700, -0.4),
   TextVariant.title2: TypeToken(22, 28, 700, -0.3),
-  TextVariant.title3: TypeToken(20, 25, 600, -0.2),
+  // Page titles (the web app's 18/24 on phones), sheet and dialog titles.
+  TextVariant.title3: TypeToken(18, 24, 600, -0.3),
   TextVariant.headline: TypeToken(17, 22, 600, -0.1),
   TextVariant.body: TypeToken(16, 22, 400),
   TextVariant.bodyStrong: TypeToken(16, 22, 500),
@@ -387,7 +392,8 @@ const Map<TextVariant, TypeToken> builtInType = {
   TextVariant.captionStrong: TypeToken(12, 16, 600),
   TextVariant.mono: TypeToken(13, 18, 400),
   TextVariant.monoStrong: TypeToken(15, 20, 600),
-  TextVariant.kpi: TypeToken(28, 34, 700, -0.4),
+  // KPI tile values (the web app's `text-kpi` on phones).
+  TextVariant.kpi: TypeToken(24, 30, 600, -0.3),
   TextVariant.code: TypeToken(38, 44, 700, 4.5),
 };
 

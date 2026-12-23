@@ -211,6 +211,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final unprotected = isVendor && methods != null && !twoFactorOn && passkeys.isEmpty;
     final section = ListSection(
       header: 'Sign-in and security',
+      headerIcon: LucideIcons.shield_check,
       footer: isVendor ? "Your shop's payouts depend on this account. Keep it locked down." : null,
       children: [
         ListRow(icon: LucideIcons.key_round, iconTone: TileTone.success, title: 'Change password', onPressed: () => showPasswordSheet(context, ref)),
@@ -323,7 +324,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final appearance = ref.watch(appearanceProvider);
     final biometricsEnabled = ref.watch(biometricsProvider).enabled;
     final contact = asString(profile['email']) ?? asString(sessionUser['email']) ?? asString(profile['phone']) ?? asString(sessionUser['phone']) ?? '';
-    final greetingName = firstName(givenName);
     final headerLine = isVendor ? 'Your shop, payouts and security.' : (isCustomer ? 'Profile, preferences and security.' : 'Profile and security.');
     final vendorStatus = asString(vendor?['status']);
     final signInSecurity = _signInSecurity(
@@ -341,15 +341,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       onRefresh: () async {
         await ref.refresh(meProvider.future).catchError((_) => <String, dynamic>{});
       },
-      brandHeader: pushed
-          ? BrandHero(icon: LucideIcons.circle_user, eyebrow: 'PrintBot admin', title: 'Your account', subtitle: headerLine)
-          : BrandHeader(
-              leading: const Wordmark(onBrand: true),
-              actions: const [NotificationsBell()],
-              greeting: greetingName.isNotEmpty ? '${greeting()}, $greetingName' : greeting(),
-              title: 'Your account',
-              subtitle: headerLine,
-            ),
+      // The voltrack page header: "Account" and what is on it (the admin's, pushed from More, has the back arrow).
+      header: pushed
+          ? PageHeader(title: 'Your account', tags: const [Pill(label: 'PrintBot admin', tone: StatusTone.accent, dot: false, ring: true)], subtitle: headerLine)
+          : PageHeader(title: 'Account', back: false, subtitle: headerLine, actions: const [NotificationsBell()]),
       children: [
         PbCard(
           padded: false,
@@ -389,7 +384,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         if (isVendor) signInSecurity,
 
         if (isVendor && vendor != null)
-          ListSection(header: 'Shop', footer: 'Customers can’t order outside your opening hours. Turn off “Open for orders” for breaks.', children: [
+          ListSection(header: 'Shop', headerIcon: LucideIcons.store, footer: 'Customers can’t order outside your opening hours. Turn off “Open for orders” for breaks.', children: [
             ListRow(
               icon: LucideIcons.power,
               iconTone: shopOpen ? TileTone.success : TileTone.neutral,
@@ -424,6 +419,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         if (isVendor && vendor != null)
           ListSection(
             header: 'Payouts and fees',
+            headerIcon: LucideIcons.landmark,
             footer: "Prices include GST. Payment processing and PrintBot's commission come off each order; the rest is paid to your bank.",
             children: [
               ListRow(
@@ -451,7 +447,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             ],
           ),
 
-        ListSection(header: 'Preferences', children: [
+        ListSection(header: 'Preferences', headerIcon: LucideIcons.sliders_horizontal, children: [
           if (isCustomer) ListRow(icon: LucideIcons.map_pin, iconTone: TileTone.brand, title: 'Location', value: locationLabel, onPressed: () => _locationSheet(manualLocation?.label ?? deviceAreaLabel)),
           const NotificationsRow(),
           ListRow(icon: LucideIcons.sun_moon, iconTone: TileTone.brand, title: 'Appearance', value: appearance.label, onPressed: _appearanceSheet),
@@ -459,7 +455,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
         if (!isVendor) signInSecurity,
 
-        ListSection(header: 'Help and legal', children: [
+        ListSection(header: 'Help and legal', headerIcon: LucideIcons.life_buoy, children: [
           if (isCustomer) ListRow(icon: LucideIcons.credit_card, iconTone: TileTone.warning, title: 'Payments and refunds', onPressed: () => context.push('/payments')),
           if (role != Role.admin) ListRow(icon: LucideIcons.life_buoy, iconTone: TileTone.warning, title: 'Help and support', onPressed: () => context.push('/support')),
           ListRow(icon: LucideIcons.file_text, iconTone: TileTone.neutral, title: 'Terms of service', onPressed: () => context.push('/legal/terms')),
@@ -468,7 +464,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ListRow(icon: LucideIcons.package, iconTone: TileTone.neutral, title: 'Pickup policy', onPressed: () => context.push('/legal/pickup')),
         ]),
 
-        const ListSection(header: 'App', children: [
+        const ListSection(header: 'App', headerIcon: LucideIcons.smartphone, children: [
           ListRow(icon: LucideIcons.smartphone, iconTone: TileTone.neutral, title: 'App version', value: appVersion, chevron: false),
         ]),
 

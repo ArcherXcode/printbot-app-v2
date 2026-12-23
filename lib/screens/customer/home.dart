@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/json.dart';
-import '../../core/auth/session.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
@@ -226,7 +225,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
-    final userFirstName = firstName(asString(ref.watch(sessionProvider.select((s) => s.user['first_name']))));
     final location = ref.watch(discoveryLocationProvider);
     final locating = ref.watch(locatingProvider);
     final sort = ref.watch(discoveryStoreProvider.select((s) => s.sort));
@@ -262,7 +260,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     final count = shops.length;
     // While another service's list loads, the one before stays up; an empty one says nothing about the new choice.
     final showSkeleton = checking || (ready != null && (list.loading || (list.placeholder && count == 0)));
-    final greetingLine = userFirstName.isNotEmpty ? '${greeting()}, $userFirstName' : greeting();
 
     // ---- Cards overlapping the header ----
     final topCards = <Widget>[];
@@ -361,14 +358,8 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         child: Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Semantics(header: true, child: const PbText('Print something', variant: TextVariant.headline)),
-                const SizedBox(height: 2),
-                const PbText('Pick what you need, then a shop near you.', variant: TextVariant.footnote, tone: TextTone.textSecondary),
-              ]),
-            ),
+            const PanelHeader(icon: LucideIcons.printer, title: 'Print something', subtitle: 'Pick what you need, then a shop near you.'),
+            const SizedBox(height: 16),
             // The tiles line up with the card's title (16 dp in).
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -400,17 +391,25 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         : null;
     final shopsTitle = onlyFor != null ? 'Shops for $onlyFor' : 'Shops near you';
 
-    // The cobalt band runs edge to edge (its content centres itself); everything under it keeps the reading column.
+    // Everything under the page header keeps the reading column.
     Widget maxWidth(Widget child) => Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: contentMaxWidth), child: child));
+    final gap = context.spacing.stackGap;
+
+    // The voltrack page header: "Shops", what the page is for, the bell. The search and the location lead the page.
+    final pageHeader = PageHeader(
+      title: 'Shops',
+      subtitle: 'What are we printing today?',
+      actions: const [NotificationsBell()],
+      back: false,
+    );
 
     final header = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      BrandHeader(
-        leading: const Wordmark(onBrand: true),
-        actions: const [NotificationsBell()],
-        greeting: greetingLine,
-        title: 'What are we printing today?',
-        children: [
+      SizedBox(height: context.spacing.screenTop),
+      maxWidth(Padding(
+        padding: context.gutter,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SearchField(controller: _searchText, focusNode: _searchFocus, placeholder: 'Search shops', textCapitalization: TextCapitalization.words, onChanged: _onSearch),
+          const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,
             child: BrandChip(
@@ -421,16 +420,14 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               onPressed: () => _openLocationSheet(locationLabel),
             ),
           ),
-        ],
-      ),
-      maxWidth(PullUpBox(
-        by: brandOverlap,
-        child: AnimatedSize(
-          duration: Motion.of(context, const Duration(milliseconds: 220)),
-          curve: Motion.ease,
-          alignment: Alignment.topCenter,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(topCards, context.spacing.stackGap)),
-        ),
+        ]),
+      )),
+      SizedBox(height: gap - 6),
+      maxWidth(AnimatedSize(
+        duration: Motion.of(context, const Duration(milliseconds: 220)),
+        curve: Motion.ease,
+        alignment: Alignment.topCenter,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(topCards, gap)),
       )),
       maxWidth(KeyedSubtree(
         key: _shopsKey,
@@ -446,7 +443,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
           ),
           if (ready != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: EdgeInsets.fromLTRB(context.spacing.gutter, 0, context.spacing.gutter, gap),
               child: SegmentedControl<ShopSort>(
                 semanticLabel: 'Sort shops',
                 segments: _sorts,
@@ -504,18 +501,17 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       footer = const SizedBox(height: 20);
     }
 
-    final topInset = MediaQuery.viewPaddingOf(context).top;
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: brandStatusBar(context),
+      value: canvasStatusBar(context),
       child: Scaffold(
         backgroundColor: p.canvas,
-        body: Stack(children: [
-          RefreshIndicator(
+        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          pageHeader,
+          Expanded(
+            child: RefreshIndicator(
             onRefresh: _refresh,
             color: p.accent,
             backgroundColor: p.surface,
-            edgeOffset: topInset,
             child: CustomScrollView(
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
@@ -524,7 +520,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                 SliverToBoxAdapter(child: header),
                 SliverList.separated(
                   itemCount: visibleShops.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) => SizedBox(height: gap),
                   itemBuilder: (context, i) {
                     final shop = visibleShops[i];
                     return maxWidth(_AppearOnce(
@@ -546,9 +542,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                 ),
               ],
             ),
-          ),
-          // The status bar stays on brand while scrolling (BrandStatusBarCap).
-          Positioned(top: 0, left: 0, right: 0, height: topInset, child: IgnorePointer(child: ColoredBox(color: p.brandSurface))),
+          )),
         ]),
       ),
     );

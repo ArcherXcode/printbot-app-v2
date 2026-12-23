@@ -37,7 +37,7 @@ extension PbThemeContext on BuildContext {
   PbRadii get radii => design.radii;
   PbSpacing get spacing => design.spacing;
 
-  /// The screen gutter (`spacing.gutter`, 16 dp built in) as side padding.
+  /// The screen gutter (`spacing.gutter`, 12 dp built in) as side padding.
   EdgeInsets get gutter => EdgeInsets.symmetric(horizontal: design.spacing.gutter);
 
   /// Whether an optional section of a screen shows (`sections.<key>` of the design file).

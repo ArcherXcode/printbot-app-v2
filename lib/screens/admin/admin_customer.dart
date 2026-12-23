@@ -59,7 +59,7 @@ class AdminCustomerScreen extends ConsumerWidget {
           BrandChipRow(children: [
             AnimatedSwitcher(
               duration: Motion.of(context, const Duration(milliseconds: 200)),
-              child: BrandChip(key: ValueKey(user['status']), label: accountBadge(user['status']).label),
+              child: BrandChip(key: ValueKey(user['status']), label: accountBadge(user['status']).label, tone: accountBadge(user['status']).tone),
             ),
           ]),
       ],

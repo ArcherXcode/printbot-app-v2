@@ -282,7 +282,7 @@ class _ShopBody extends ConsumerWidget {
         by: 4,
         child: MergeSemantics(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(padding: const EdgeInsets.only(top: 1), child: Icon(LucideIcons.shield_check, size: 16, color: p.textTertiary)),
               const SizedBox(width: 8),

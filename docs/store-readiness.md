@@ -8,9 +8,9 @@ needed from the owner or a Mac. Keep this in step with `ios/Runner/PrivacyInfo.x
 
 | Area | State |
 | --- | --- |
-| Dark theme | Neutral near-black (no deep blue): canvas `#080B13`, surfaces `#10151F`/`#161C2B`, hairline borders, headers a neutral band `#131A28`, cobalt only for actions. Native launch screens match (Android `values-night`, iOS `LaunchBackground` colour set). |
-| Contrast | Every text colour is at least 4.5:1 on its backgrounds in light and dark. Light headers use a darker inset for chips and panels (white text 7:1). |
-| Tap targets | 48 dp minimum everywhere checked (Android's minimum; Apple's is 44 pt): buttons, icon buttons, switches, segmented controls, search fields, header chips. |
+| Dark theme | Neutral near-black (no deep blue): canvas `#080B13`, surfaces `#10151F`/`#161C2B`, hairline borders, page headers on the surface with a 1 px border (the voltrack header), cobalt only for actions. Native launch screens match (Android `values-night`, iOS `LaunchBackground` colour set). |
+| Contrast | Every text colour is at least 4.5:1 on its backgrounds in light and dark. Page headers are on the surface, so their text, tags and icons use the same colours as the cards. |
+| Tap targets | 48 dp minimum everywhere checked (Android's minimum; Apple's is 44 pt): buttons, icon buttons, switches, segmented controls, search fields, chips, tab bar, rail and sidebar rows. |
 | Automated checks | `test/vendor_test.dart`, `test/orders_test.dart`, `test/discovery_test.dart` run Flutter's `textContrastGuideline`, `androidTapTargetGuideline`, `iOSTapTargetGuideline` and `labeledTapTargetGuideline` on the shop board, earnings, print ticket, prices, customer orders, order, notifications, help, payments, Shops home and a shop's page, in light and dark; each also renders at 200% text without overflow. |
 | Phones, tablets, foldables | Window size classes (`lib/ui/adaptive.dart`): bottom tab bar below 600 dp; a side navigation rail from 600 dp; list–detail (orders beside the open order, the shop board beside the print ticket) from 840 dp or across a vertical fold, split at the fold; content kept off hinges that hide pixels; single-pane screens centred at 720 dp with full-width headers. No orientation lock; resizable. Checked on the Pixel 7, Pixel Tablet and Pixel Fold emulators (folded and unfolded, light and dark) and phone landscape. |
 | Android hardware | Location, GPS, camera, touchscreen and fingerprint declared `required="false"`, so Play doesn't hide the app on tablets or Chromebooks without them. |

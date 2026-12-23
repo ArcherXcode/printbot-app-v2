@@ -30,7 +30,7 @@ final notificationHistoryProvider = FutureProvider.autoDispose.family<PageOf<Jso
 
 CacheSlot notificationsSlot(int limit) => CacheSlot(CacheKind.notifications, '$limit');
 
-/// Bell for a brand header's top row (expoPrintbotApp components/notifications/NotificationsBell.tsx, and the same bell
+/// Bell for a page header's actions (expoPrintbotApp components/notifications/NotificationsBell.tsx, and the same bell
 /// drawn inline by the customer Home and the shop board): opens Notifications, with a dot while any of the newest 20
 /// are unread. Checks again every minute while it's on screen, and when the app comes back to the front.
 class NotificationsBell extends ConsumerStatefulWidget {
@@ -66,7 +66,7 @@ class _NotificationsBellState extends ConsumerState<NotificationsBell> with Relo
     final hasUnread = items.any((item) => item['read_at'] == null);
     return PbIconButton(
       icon: LucideIcons.bell,
-      tone: IconButtonTone.onBrand,
+      tone: IconButtonTone.header,
       label: hasUnread ? 'Notifications, unread updates' : 'Notifications',
       badge: hasUnread,
       onPressed: () => context.push('/notifications'),

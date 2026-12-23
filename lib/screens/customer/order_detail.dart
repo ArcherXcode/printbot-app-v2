@@ -90,37 +90,35 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> with Relo
   }
 }
 
-class _OrderHero extends StatelessWidget {
+/// The order's page header (voltrack): the order number, its status as a tag, and the service, shop, total and items
+/// under it; where the order stands leads the page.
+class _OrderHero extends StatelessWidget implements PageHeaderSource {
   const _OrderHero({required this.order, required this.orderId});
   final Json? order;
   final String orderId;
 
   @override
-  Widget build(BuildContext context) {
-    final service = serviceInfo(order?['service_type']);
+  PageHeaderParts pageHeader({bool? back, VoidCallback? onBack}) {
     final order_ = order;
-    if (order_ == null) return BrandHero(icon: service.icon, eyebrow: 'Order ${orderRef(orderId)}', title: 'Your order');
+    if (order_ == null) return PageHeaderParts(header: PageHeader(title: orderRef(orderId), subtitle: 'Your order', back: back, onBack: onBack));
     final fileCount = asJsonList(order_['items']).length + asJsonList(order_['stationery_items']).length;
     final price = formatPrice(order_['total_price']);
     final status = order_['status'];
-    return BrandHero(
-      icon: service.icon,
-      eyebrow: 'Order ${orderRef(order_['id'])} · ${serviceLabel(order_['service_type'])}',
-      title: asString(asJson(order_['vendor'])['business_legal_name']) ?? 'Your order',
-      subtitle: progressSentence(order_),
-      children: [
-        AnimatedSwitcher(
-          duration: Motion.of(context, const Duration(milliseconds: 200)),
-          layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
-          child: BrandChipRow(key: ValueKey('$status|$price|$fileCount'), children: [
-            BrandChip(icon: orderStatusIcon(status), label: orderStatusLabel(status)),
-            BrandChip(label: price, semanticLabel: 'Total $price'),
-            if (fileCount > 0) BrandChip(icon: LucideIcons.files, label: pluralize(fileCount, 'item')),
-          ]),
-        ),
-      ],
+    final shop = asString(asJson(order_['vendor'])['business_legal_name']) ?? 'Your order';
+    return PageHeaderParts(
+      header: PageHeader(
+        title: orderRef(order_['id']),
+        tags: [Pill(label: orderStatusLabel(status), tone: orderStatusTone(status), ring: true)],
+        subtitle: [serviceLabel(order_['service_type']), shop, price, if (fileCount > 0) pluralize(fileCount, 'item')].join(' · '),
+        back: back,
+        onBack: onBack,
+      ),
+      lead: [if (progressSentence(order_) case final line?) PageIntro(line)],
     );
   }
+
+  @override
+  Widget build(BuildContext context) => PageHeaderBlock(parts: pageHeader());
 }
 
 class _OrderBody extends ConsumerStatefulWidget {

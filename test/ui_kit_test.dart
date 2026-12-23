@@ -326,7 +326,8 @@ void main() {
 
     testWidgets('chevrons, switches and values end at the same right edge', (tester) async {
       await tester.pumpWidget(rows());
-      const edge = 784.0 - 16;
+      // 800 dp wide, the design's 12 dp gutter, then the rows' 16 dp side padding.
+      const edge = 788.0 - 16;
       for (final key in ['location', 'password', 'two-step', 'long', 'devices']) {
         expect(boxOf(tester, inRow(key, find.byType(RowChevron))).right, edge, reason: '$key chevron');
       }
@@ -374,7 +375,8 @@ void main() {
     testWidgets('at 200% text the rows still fit and keep their right edge', (tester) async {
       await tester.pumpWidget(rows(textScale: 2));
       expect(tester.takeException(), isNull);
-      const edge = 784.0 - 16;
+      // 800 dp wide, the design's 12 dp gutter, then the rows' 16 dp side padding.
+      const edge = 788.0 - 16;
       expect(boxOf(tester, inRow('location', find.byType(RowChevron))).right, edge);
       expect(boxOf(tester, inRow('notifications', find.byType(PbSwitch))).right, edge);
       expect(boxOf(tester, find.text('1.0.3')).right, edge);

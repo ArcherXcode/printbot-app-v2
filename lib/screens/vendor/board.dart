@@ -190,47 +190,38 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
     // An approved shop without a single priced service: customers can open its page but not order.
     final noPrices = status == 'approved' && vendorId != null && ref.watch(shopHasPricesProvider(vendorId)).value == false;
     final shopName = (asString(vendor?['business_legal_name']) ?? '').trim().isNotEmpty ? asString(vendor?['business_legal_name'])!.trim() : 'Your shop';
-    final ownerName = firstName(session.user['first_name']);
     final visible = byColumn[_column]!;
 
-    final header = BrandHeader(
-      greeting: ownerName.isNotEmpty ? '${greeting()}, $ownerName' : greeting(),
-      title: shopName,
-      leading: const Wordmark(onBrand: true),
-      actions: [
-        const NotificationsBell(),
+    final openState = !isOpen ? 'Closed' : (opensAt != null ? 'Outside opening hours' : 'Open for orders');
+    // The voltrack page header: "Orders", whether the shop takes orders and today's counts as tags, the shop's name.
+    final counts = [for (final key in const ['PAID', 'PRINTING', 'READY']) '${byColumn[key]!.length} ${columnLabel(key).toLowerCase()}'].join(' · ');
+    final header = PageHeader(
+      title: 'Orders',
+      back: false,
+      tags: [
+        Pill(label: !isOpen ? 'Closed' : (opensAt != null ? 'Opens $opensAt' : 'Open'), tone: !isOpen ? StatusTone.neutral : (opensAt != null ? StatusTone.warning : StatusTone.success), ring: true),
+        if (!loading) Semantics(label: 'Today: $counts', container: true, excludeSemantics: true, child: Pill(label: counts, tone: StatusTone.accent, dot: false, ring: true)),
       ],
-      children: [
-        _OpenRow(
-          isOpen: isOpen,
-          title: !isOpen ? 'Closed' : (opensAt != null ? 'Outside opening hours' : 'Open for orders'),
-          text: !isOpen
-              ? "Customers can't place new orders."
-              : noPrices
-                  ? 'Set your prices to get orders.'
-                  : (opensAt != null ? 'Customers can order from $opensAt.' : 'Customers can order now.'),
-          onChanged: _updatingShop || vendor == null ? null : (next) => _toggleOpen(next, opensAt),
-        ),
-        Semantics(
-          label: 'Today',
-          container: true,
-          child: BrandChipRow(children: [
-            for (final key in const ['PAID', 'PRINTING', 'READY'])
-              BrandChip(
-                value: byColumn[key]!.length,
-                label: columnLabel(key),
-                selected: _column == key,
-                semanticLabel: '${byColumn[key]!.length} ${columnLabel(key)}',
-                semanticHint: 'Shows these orders',
-                onPressed: () => setState(() => _column = key),
-              ),
-          ]),
-        ),
-        Row(children: [
+      subtitle: shopName,
+      actions: const [NotificationsBell()],
+    );
+    final lead = <Widget>[
+      _OpenRow(
+        isOpen: isOpen,
+        title: openState,
+        text: !isOpen
+            ? "Customers can't place new orders."
+            : noPrices
+                ? 'Set your prices to get orders.'
+                : (opensAt != null ? 'Customers can order from $opensAt.' : 'Customers can order now.'),
+        onChanged: _updatingShop || vendor == null ? null : (next) => _toggleOpen(next, opensAt),
+      ),
+      Padding(
+        padding: context.gutter,
+        child: Row(children: [
           Expanded(
             child: PbButton(
-              variant: ButtonVariant.onBrand,
-              size: ButtonSize.lg,
+              size: ButtonSize.md,
               icon: LucideIcons.key_round,
               label: 'Verify code',
               semanticLabel: 'Verify a pickup code',
@@ -241,11 +232,11 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
               },
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: context.spacing.stackGap),
           Expanded(
             child: PbButton(
-              variant: ButtonVariant.onBrandSecondary,
-              size: ButtonSize.lg,
+              variant: ButtonVariant.secondary,
+              size: ButtonSize.md,
               icon: LucideIcons.rotate_ccw_clock,
               label: 'Past orders',
               fullWidth: true,
@@ -253,8 +244,8 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
             ),
           ),
         ]),
-      ],
-    );
+      ),
+    ];
 
     Widget list;
     if (loading) {
@@ -306,12 +297,10 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
       placeholder: const _NoTicketOpen(),
       list: PbScreen(
       navBar: NavBarStyle.none,
-      brandHeader: header,
-      // The stage tabs sit under the header, not across its edge.
-      brandOverlap: false,
-      gap: 16,
+      header: header,
       onRefresh: _refresh,
       children: [
+        ...lead,
         SegmentBar<String>(
           semanticLabel: 'Order stage',
           segments: [for (final column in boardColumns) Segment(column.$1, column.$2, count: byColumn[column.$1]!.length)],
@@ -360,7 +349,7 @@ class _NoTicketOpen extends StatelessWidget {
       );
 }
 
-/// "Open for orders" with the Open/Closed switch, on a brand-overlay panel.
+/// "Open for orders" with the Open/Closed switch: a card in the gutter (the web app's "Taking orders").
 class _OpenRow extends StatelessWidget {
   const _OpenRow({required this.isOpen, required this.title, required this.text, required this.onChanged});
   final bool isOpen;
@@ -368,23 +357,27 @@ class _OpenRow extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: context.pb.brandOverlay, borderRadius: BorderRadius.circular(context.radii.card)),
-        child: Row(children: [
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: Motion.of(context, const Duration(milliseconds: 200)),
-              layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-              child: Column(key: ValueKey('$title|$text'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-                PbText(title, variant: TextVariant.headline, tone: TextTone.onBrand),
-                PbText(text, variant: TextVariant.footnote, tone: TextTone.onBrandSecondary),
-              ]),
+  Widget build(BuildContext context) => PbCard(
+        padded: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+          child: Row(children: [
+            IconTile(LucideIcons.store, tone: isOpen ? TileTone.success : TileTone.neutral, size: 36, iconSize: 18),
+            const SizedBox(width: 12),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: Motion.of(context, const Duration(milliseconds: 200)),
+                layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+                child: Column(key: ValueKey('$title|$text'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  PbText(title, variant: TextVariant.calloutStrong),
+                  PbText(text, variant: TextVariant.footnote, tone: TextTone.textSecondary),
+                ]),
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          PbSwitch(onBrand: true, semanticLabel: 'Open for orders', value: isOpen, onChanged: onChanged),
-        ]),
+            const SizedBox(width: 12),
+            PbSwitch(semanticLabel: 'Open for orders', value: isOpen, onChanged: onChanged),
+          ]),
+        ),
       );
 }
 

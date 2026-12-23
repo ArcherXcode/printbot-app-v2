@@ -295,7 +295,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
           // "Pickup" (a design file may hide it: `sections.review.pickup`).
           if (context.shows(DesignSection.reviewPickup))
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Semantics(header: true, child: const PbText('Pickup', variant: TextVariant.headline))),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Semantics(header: true, child: const PbText('Pickup', variant: TextVariant.calloutStrong))),
               const SizedBox(height: 10),
               Padding(
                 padding: context.gutter,
@@ -314,7 +314,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
           PullUp(
             by: 8,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text.rich(
                 TextSpan(children: [
                   const TextSpan(text: "By paying you agree to PrintBot's "),

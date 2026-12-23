@@ -93,7 +93,7 @@ class AdminOrderScreen extends ConsumerWidget {
           BrandChipRow(children: [
             AnimatedSwitcher(
               duration: Motion.of(context, const Duration(milliseconds: 200)),
-              child: BrandChip(key: ValueKey(status), icon: orderStatusIcon(order['status']), label: orderStatusLabel(order['status'], Audience.admin)),
+              child: BrandChip(key: ValueKey(status), icon: orderStatusIcon(order['status']), label: orderStatusLabel(order['status'], Audience.admin), tone: orderStatusTone(order['status'])),
             ),
           ]),
       ],

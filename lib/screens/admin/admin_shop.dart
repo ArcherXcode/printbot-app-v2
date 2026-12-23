@@ -107,7 +107,7 @@ class _AdminShopScreenState extends ConsumerState<AdminShopScreen> {
       children: [
         if (shop != null)
           BrandChipRow(children: [
-            AnimatedSwitcher(duration: Motion.of(context, const Duration(milliseconds: 200)), child: BrandChip(key: ValueKey(badge.label), label: badge.label)),
+            AnimatedSwitcher(duration: Motion.of(context, const Duration(milliseconds: 200)), child: BrandChip(key: ValueKey(badge.label), label: badge.label, tone: badge.tone)),
           ]),
       ],
     );

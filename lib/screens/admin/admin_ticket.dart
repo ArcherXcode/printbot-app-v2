@@ -57,30 +57,15 @@ class AdminTicketScreen extends ConsumerStatefulWidget {
 class _AdminTicketScreenState extends ConsumerState<AdminTicketScreen> {
   final _message = TextEditingController();
   final _scroll = ScrollController();
-  final _heroKey = GlobalKey();
-  bool _titleAway = false;
   bool _sending = false;
   String? _error;
   int _shake = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(_onScroll);
-  }
 
   @override
   void dispose() {
     _message.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    final box = _heroKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final away = _scroll.offset > box.size.height * 0.6;
-    if (away != _titleAway) setState(() => _titleAway = away);
   }
 
   Future<void> _send() async {
@@ -183,27 +168,28 @@ class _AdminTicketScreenState extends ConsumerState<AdminTicketScreen> {
       body = KeyedSubtree(key: const ValueKey('content'), child: _TicketContent(ticket: ticket));
     }
 
+    // The voltrack page header stays at the top; the status menu and the priority lead the page.
+    final parts = hero.pageHeader();
     final scroll = SingleChildScrollView(
       controller: _scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        KeyedSubtree(key: _heroKey, child: hero),
-        // The first card overlaps the hero (the space it leaves at the end is the 24 pt bottom padding).
-        Transform.translate(
-          offset: const Offset(0, -brandOverlap),
-          child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: SmoothSwitcher(child: body))),
+      padding: EdgeInsets.only(top: context.spacing.screenTop, bottom: 24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([...parts.lead, SmoothSwitcher(child: body)], context.spacing.stackGap)),
         ),
-      ]),
+      ),
     );
 
     final open = ticket != null && ticket['status'] != 'closed';
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: brandStatusBar(context),
+      value: canvasStatusBar(context),
       child: Scaffold(
         backgroundColor: p.canvas,
         resizeToAvoidBottomInset: true,
-        appBar: PbNavBar(title: _titleAway ? (subject ?? 'Ticket') : '', brand: true),
-        body: Column(children: [
+        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          parts.header,
           Expanded(child: scroll),
           AnimatedSize(
             duration: Motion.of(context, const Duration(milliseconds: 200)),

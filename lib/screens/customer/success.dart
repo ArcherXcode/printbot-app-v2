@@ -145,7 +145,7 @@ class _SuccessScreenState extends ConsumerState<SuccessScreen> {
             StaggeredIn(
               index: 4,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Semantics(header: true, child: const PbText('What happens next', variant: TextVariant.headline))),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Semantics(header: true, child: const PbText('What happens next', variant: TextVariant.calloutStrong))),
                 const SizedBox(height: 10),
                 Padding(
                   padding: context.gutter,

@@ -314,7 +314,7 @@ void accountScreenTests() {
       await tester.tap(find.text('Dark'));
       await _settle(tester);
       expect(container.read(appearanceProvider), AppearanceMode.dark);
-      expect(Theme.of(tester.element(find.text('Your account'))).brightness, Brightness.dark);
+      expect(Theme.of(tester.element(find.text('Profile, preferences and security.'))).brightness, Brightness.dark);
       await tester.tap(find.text('Done'));
       await _settle(tester);
       await tester.scrollUntilVisible(find.text('Secure devices'), 200, scrollable: _scrollable());

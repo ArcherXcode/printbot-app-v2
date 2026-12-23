@@ -17,8 +17,8 @@ class PullUp extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// Screen children 24 pt apart (RN `Screen` gap), with [PullUp]s closer.
-List<Widget> checkoutChildren(Iterable<Widget?> children, {double gap = 24}) {
+/// Screen children 12 dp apart (the voltrack page gap), with [PullUp]s closer.
+List<Widget> checkoutChildren(Iterable<Widget?> children, {double gap = 12}) {
   final list = children.whereType<Widget>().toList();
   return [
     for (var i = 0; i < list.length; i++) ...[

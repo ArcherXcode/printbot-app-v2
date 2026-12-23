@@ -43,9 +43,12 @@ void main() {
       final d = PbDesign.builtIn;
       expect(identical(d.light, Palette.light) && identical(d.dark, Palette.dark), isTrue);
       expect(identical(d.services, servicePalettes), isTrue);
-      expect([d.radii.control, d.radii.tile, d.radii.panel, d.radii.card, d.radii.sheet, d.radii.ticket, d.radii.hero], [10, 12, 12, 16, 20, 20, 28]);
-      expect([d.spacing.gutter, d.spacing.screenTop, d.spacing.sectionGap, d.spacing.stackGap], [16, 16, 24, 12]);
-      // The type scale as tokens.dart wrote it before (`_s(family, weight, size, lineHeight, letterSpacing)`).
+      // The voltrack layout language (reactPrintbotDashboard docs/design-system.md §0): 8 dp controls and icon tiles, 12 dp
+      // cards and tickets, a 12 dp gutter that the gaps equal.
+      expect([d.radii.control, d.radii.tile, d.radii.panel, d.radii.card, d.radii.sheet, d.radii.ticket, d.radii.hero], [8, 8, 12, 12, 20, 12, 28]);
+      expect([d.spacing.gutter, d.spacing.screenTop, d.spacing.sectionGap, d.spacing.stackGap], [12, 12, 12, 12]);
+      // The type scale as tokens.dart wrote it before (`_s(family, weight, size, lineHeight, letterSpacing)`), but for the
+      // page title (`title3`, 18/24) and the KPI figures (`kpi`, 24/30 600) of the voltrack language.
       TextStyle s(String family, FontWeight weight, double size, double lineHeight, [double letterSpacing = 0]) =>
           TextStyle(fontFamily: family, fontWeight: weight, fontSize: size, height: lineHeight / size, letterSpacing: letterSpacing);
       final before = {
@@ -53,7 +56,7 @@ void main() {
         TextVariant.brandHeadline: s('Inter', FontWeight.w700, 26, 32, -0.4),
         TextVariant.title1: s('Inter', FontWeight.w700, 28, 34, -0.4),
         TextVariant.title2: s('Inter', FontWeight.w700, 22, 28, -0.3),
-        TextVariant.title3: s('Inter', FontWeight.w600, 20, 25, -0.2),
+        TextVariant.title3: s('Inter', FontWeight.w600, 18, 24, -0.3),
         TextVariant.headline: s('Inter', FontWeight.w600, 17, 22, -0.1),
         TextVariant.body: s('Inter', FontWeight.w400, 16, 22),
         TextVariant.bodyStrong: s('Inter', FontWeight.w500, 16, 22),
@@ -67,19 +70,19 @@ void main() {
         TextVariant.captionStrong: s('Inter', FontWeight.w600, 12, 16),
         TextVariant.mono: s('monospace', FontWeight.w400, 13, 18),
         TextVariant.monoStrong: s('monospace', FontWeight.w600, 15, 20),
-        TextVariant.kpi: s('Inter', FontWeight.w700, 28, 34, -0.4),
+        TextVariant.kpi: s('Inter', FontWeight.w600, 24, 30, -0.3),
         TextVariant.code: s('monospace', FontWeight.w700, 38, 44, 4.5),
       };
       for (final v in TextVariant.values) {
         expect(d.typeScale[v], before[v], reason: v.name);
       }
-      expect(d.button, const ButtonTokens(heightSm: 32, heightMd: 44, heightLg: 50, paddingSm: 12, paddingMd: 16, paddingLg: 20, labelWeight: 600, shape: ButtonShape.rounded));
+      expect(d.button, const ButtonTokens(heightSm: 32, heightMd: 44, heightLg: 48, paddingSm: 12, paddingMd: 16, paddingLg: 20, labelWeight: 600, shape: ButtonShape.rounded));
       expect(d.card, const CardTokens(padding: 16, style: CardStyle.raised));
       // Inputs and chips at 48 dp since the schema's floor became the touch target (the fields always drew 48 dp; chips
       // were drawn 44 dp in a 48 dp tap area).
       expect(d.input, const InputTokens(minHeight: 48, paddingX: 12, focusRingWidth: 2));
-      expect(d.chip, const ChipTokens(minHeight: 48, paddingX: 16, borderWidth: 1.5, shape: ChipShape.pill, selectedStyle: ChipSelectedStyle.tinted));
-      expect(d.listRow, const ListRowTokens(minHeight: 52, leadingMinHeight: 56, paddingX: 16));
+      expect(d.chip, const ChipTokens(minHeight: 48, paddingX: 16, borderWidth: 1, shape: ChipShape.pill, selectedStyle: ChipSelectedStyle.tinted));
+      expect(d.listRow, const ListRowTokens(minHeight: 48, leadingMinHeight: 56, paddingX: 16));
       expect(d.navBar, const NavBarTokens(height: 64, iconSize: 24, labelSize: 12, labelWeight: 500, selectedColor: NavSelectedColor.link));
       expect(DesignSection.values.every(d.shows), isTrue);
     });
@@ -664,11 +667,11 @@ void main() {
       await pumpKit(tester);
       final builtInButton = buttonBox(tester, 'primary');
       expect(builtInButton.color, Palette.light.accent);
-      expect(builtInButton.borderRadius, BorderRadius.circular(10));
+      expect(builtInButton.borderRadius, BorderRadius.circular(8));
       expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, isNull, reason: 'the theme draws the canvas');
       expect(Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor, Palette.light.canvas);
       final builtInCardPadding = tester.getTopLeft(find.text('A card')).dx - tester.getTopLeft(find.byKey(const ValueKey('card'))).dx;
-      expect(builtInCardPadding, 16 + 16, reason: 'gutter + card padding');
+      expect(builtInCardPadding, 12 + 16, reason: 'gutter + card padding');
       expect(tester.getSize(find.byKey(const ValueKey('primary'))).height, 48, reason: '44 dp drawn in a 48 dp tap area');
 
       await pumpKit(tester, design: teal);
@@ -704,7 +707,7 @@ void main() {
     });
 
     testWidgets("the Google button follows the large buttons' height and shape; alert buttons are 48 dp", (tester) async {
-      for (final (design, height, radius) in [(null, 50.0, 10.0), (teal, 56.0, PbRadii.pill)]) {
+      for (final (design, height, radius) in [(null, 48.0, 8.0), (teal, 56.0, PbRadii.pill)]) {
         await tester.pumpWidget(MaterialApp(
           themeAnimationDuration: Duration.zero,
           theme: buildTheme(Brightness.light, design),

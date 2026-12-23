@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/json.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../ui/ui.dart';
 import 'data/admin_api.dart';
@@ -55,19 +56,12 @@ class AdminOverviewScreen extends ConsumerWidget {
     final data = query.value;
     final kpis = data == null ? null : overviewKpis(data);
 
-    final header = BrandHeader(
-      leading: const Wordmark(onBrand: true),
-      actions: const [NotificationsBell()],
-      greeting: 'GMV today',
-      title: kpis != null ? formatMoneyFixed(kpis.gmvToday) : (query.firstLoad ? '…' : '—'),
-      subtitle: kpis != null ? '${jsNumber(kpis.ordersToday)} ${kpis.ordersToday == 1 ? 'order' : 'orders'} today' : null,
-      children: [
-        if (kpis != null)
-          BrandChipRow(children: [
-            BrandChip(label: '7 days', value: formatMoneyCompact(kpis.gmv7d), semanticLabel: 'GMV, 7 days: ${formatMoneyFixed(kpis.gmv7d)}'),
-            BrandChip(label: '30 days', value: formatMoneyCompact(kpis.gmv30d), semanticLabel: 'GMV, 30 days: ${formatMoneyFixed(kpis.gmv30d)}'),
-          ]),
-      ],
+    // The voltrack page header: "Overview", how the figures refresh; the bell.
+    const header = PageHeader(
+      title: 'Overview',
+      back: false,
+      subtitle: 'Platform figures. They refresh every minute.',
+      actions: [NotificationsBell()],
     );
 
     final Widget body;
@@ -89,7 +83,7 @@ class AdminOverviewScreen extends ConsumerWidget {
     return PbScreen(
       navBar: NavBarStyle.none,
       title: 'Overview',
-      brandHeader: header,
+      header: header,
       onRefresh: () async {
         try {
           ref.invalidate(adminDashboardProvider);
@@ -135,21 +129,22 @@ class _OverviewContent extends ConsumerWidget {
     final topShops = asJsonList(graphs['top_vendors_last_30_days']);
     final itemCount = needs.fold<int>(0, (sum, row) => sum + row.$2);
 
+    final orderTotal = orders30.fold<double>(0, (sum, point) => sum + point.value);
+    List<double> recent(List<ChartPoint> points) => [for (final point in points.skip(points.length > 14 ? points.length - 14 : 0)) point.value];
+
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-      // The first card overlaps the brand header, so its title sits inside the card (never on brand).
-      ListSection(children: [
-        ListItem(
-          child: Row(children: [
-            Expanded(child: Semantics(header: true, child: const PbText('Needs attention', variant: TextVariant.headline))),
-            if (needs.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              AnimatedSwitcher(
-                duration: Motion.of(context, Motion.press),
-                child: PbText('$itemCount items', key: ValueKey(itemCount), variant: TextVariant.footnote, tone: TextTone.textSecondary, tabular: true),
-              ),
-            ],
-          ]),
-        ),
+      // KPI tiles (the voltrack `StatGrid`): today's GMV and orders with their last two weeks, the shops and customers.
+      StatGrid(stats: [
+        StatSpec(label: 'GMV today', value: formatMoneyFixed(kpis.gmvToday), delta: '${formatMoneyFixed(kpis.gmv7d)} in 7 days', icon: LucideIcons.indian_rupee, spark: gmv30.length > 1 ? recent(gmv30) : null),
+        StatSpec(label: 'Orders today', value: jsNumber(kpis.ordersToday), delta: '${jsNumber(orderTotal)} in 30 days', icon: LucideIcons.shopping_bag, spark: orders30.length > 1 ? recent(orders30) : null),
+        StatSpec(label: 'Active shops', value: jsNumber(kpis.activeShops), delta: 'Taking orders now', icon: LucideIcons.store, onPressed: () => openAdminTab(context, ref, '/shops', {'status': 'approved'})),
+        StatSpec(label: 'Customers', value: jsNumber(kpis.customers), delta: 'Signed-up accounts', icon: LucideIcons.users, onPressed: () => context.go('/more/customers')),
+      ]),
+      ListSection(
+        header: 'Needs attention',
+        headerIcon: LucideIcons.triangle_exclamation_point,
+        headerSubtitle: needs.isEmpty ? 'Nothing to triage' : '$itemCount ${itemCount == 1 ? 'item' : 'items'} to triage',
+        children: [
         if (needs.isNotEmpty)
           for (var i = 0; i < needs.length; i++)
             StaggeredIn(
@@ -164,11 +159,10 @@ class _OverviewContent extends ConsumerWidget {
                   title: row.title,
                   trailing: AnimatedSwitcher(
                     duration: Motion.of(context, Motion.press),
-                    child: Pill(
+                    child: CountPill(
                       key: ValueKey(count),
-                      label: '$count',
-                      tone: row.tone == TileTone.danger ? StatusTone.danger : (row.tone == TileTone.warning ? StatusTone.warning : StatusTone.accent),
-                      dot: false,
+                      count: count,
+                      tone: row.tone == TileTone.danger ? StatusTone.danger : (row.tone == TileTone.warning ? StatusTone.warning : StatusTone.neutral),
                     ),
                   ),
                   chevron: true,
@@ -180,22 +174,22 @@ class _OverviewContent extends ConsumerWidget {
         else
           const ListRow(icon: LucideIcons.circle_check, iconTone: TileTone.success, title: 'Nothing needs attention.', subtitle: 'Reviews, refunds, payouts and tickets are all clear.'),
       ]),
-      StatGrid(stats: [
-        StatSpec(label: 'Active shops', value: jsNumber(kpis.activeShops), icon: LucideIcons.store, onPressed: () => openAdminTab(context, ref, '/shops', {'status': 'approved'})),
-        StatSpec(label: 'Customers', value: jsNumber(kpis.customers), icon: LucideIcons.users, onPressed: () => context.go('/more/customers')),
-      ]),
       ListSection(
         header: 'Orders, last 30 days',
-        footer: '${jsNumber(orders30.fold<double>(0, (sum, point) => sum + point.value))} orders',
+        headerIcon: LucideIcons.shopping_bag,
+        headerSubtitle: 'Orders placed per day',
+        headerTrailing: PbText(jsNumber(orderTotal), variant: TextVariant.calloutStrong, tabular: true),
         children: [Padding(padding: const EdgeInsets.all(16), child: BarChart(points: orders30, semanticLabel: 'Orders per day for the last 30 days'))],
       ),
       ListSection(
         header: 'GMV, last 30 days',
-        footer: formatMoneyFixed(gmv30.fold<double>(0, (sum, point) => sum + point.value)),
+        headerIcon: LucideIcons.indian_rupee,
+        headerSubtitle: 'Paid orders that still earn money',
+        headerTrailing: PbText(formatMoneyFixed(gmv30.fold<double>(0, (sum, point) => sum + point.value)), variant: TextVariant.calloutStrong, tabular: true),
         children: [Padding(padding: const EdgeInsets.all(16), child: BarChart(points: gmv30, semanticLabel: 'GMV per day for the last 30 days', formatValue: formatMoneyFixed))],
       ),
       if (topShops.isNotEmpty)
-        ListSection(header: 'Top shops, 30 days', children: [
+        ListSection(header: 'Top shops, 30 days', headerIcon: LucideIcons.trophy, headerSubtitle: 'By GMV', headerActionLabel: 'All shops', headerAction: () => openAdminTab(context, ref, '/shops', {'status': 'approved'}), children: [
           for (var index = 0; index < topShops.length && index < 5; index++)
             ListRow(
               leading: Avatar(initials: '${index + 1}', size: 28),
@@ -207,10 +201,7 @@ class _OverviewContent extends ConsumerWidget {
             ),
         ]),
       if (!data.containsKey('attention')) const PbBanner(inset: true, tone: BannerTone.info, text: "This server doesn't report the attention counts yet. Showing what it does report."),
-      const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 20),
-        child: PbText('GMV counts paid orders that still earn money. Figures refresh every minute.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
-      ),
-    ], 24));
+      const PageIntro('GMV counts paid orders that still earn money. Figures refresh every minute.'),
+    ], context.spacing.sectionGap));
   }
 }

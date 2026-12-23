@@ -196,7 +196,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
           for (final section in sections) ...[
             ListHeader(title: section.title),
             for (var i = 0; i < section.items.length; i++) ...[
-              if (i > 0) const SizedBox(height: 12),
+              if (i > 0) SizedBox(height: context.spacing.stackGap),
               StaggeredIn(
                 key: ValueKey(section.items[i]['id']),
                 index: index++,
@@ -221,32 +221,41 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       title: 'Orders',
       controller: _scroll,
       gap: 0,
-      // The tabs sit under the header, not across its edge.
-      brandOverlap: false,
       onRefresh: _refresh,
-      brandHeader: BrandHeader(
-        leading: const Wordmark(onBrand: true),
-        actions: const [NotificationsBell()],
-        greeting: head.greeting,
-        title: head.headline,
-        subtitle: head.subline,
-        children: [
-          SearchField(controller: _searchText, placeholder: 'Search shop or order number', onChanged: _onSearch),
-          BrandChipRow(children: [
-            BrandChip(
-              icon: LucideIcons.arrow_down_up,
-              trailingIcon: LucideIcons.chevron_down,
-              label: sortLabel,
-              semanticLabel: 'Sorted ${sortLabel.toLowerCase()}. Change',
-              onPressed: _openSort,
-            ),
-          ]),
+      // The voltrack page header: "Orders", the state as a tag ("1 order ready to collect"), what is next.
+      header: PageHeader(
+        title: 'Orders',
+        back: false,
+        tags: [
+          if (summary != null && head.headline != 'Nothing in progress')
+            Pill(label: head.headline, tone: head.headline.contains('ready') ? StatusTone.success : StatusTone.accent, ring: true),
         ],
+        subtitle: head.subline ?? 'Track current orders and find past ones.',
+        actions: const [NotificationsBell()],
       ),
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // The toolbar: the search and the sort menu side by side; stacked when large text leaves no room.
+            Padding(
+              padding: context.gutter,
+              child: Builder(builder: (context) {
+                final search = SearchField(controller: _searchText, placeholder: 'Shop or order number', onChanged: _onSearch);
+                final sort = BrandChip(
+                  icon: LucideIcons.arrow_down_up,
+                  trailingIcon: LucideIcons.chevron_down,
+                  label: sortLabel,
+                  semanticLabel: 'Sorted ${sortLabel.toLowerCase()}. Change',
+                  onPressed: _openSort,
+                );
+                if (MediaQuery.textScalerOf(context).scale(10) > 13) {
+                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [search, const SizedBox(height: 4), Align(alignment: Alignment.centerLeft, child: sort)]);
+                }
+                return Row(children: [Expanded(child: search), const SizedBox(width: 8), sort]);
+              }),
+            ),
+            SizedBox(height: context.spacing.stackGap - 6),
             SegmentBar<String>(
               semanticLabel: 'Show orders',
               segments: [
@@ -257,8 +266,8 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
               value: _show,
               onChanged: (value) => setState(() => _show = value),
             ),
-            if (offline != null) ...[const SizedBox(height: 16), offline],
-            if (loading) ...[const SizedBox(height: 16), const SkeletonRows(count: 5)],
+            if (offline != null) ...[SizedBox(height: context.spacing.stackGap), offline],
+            if (loading) ...[SizedBox(height: context.spacing.stackGap), const SkeletonRows(count: 5)],
           ]),
         ),
         SmoothSwitcher(child: content),

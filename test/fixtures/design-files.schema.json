@@ -69,13 +69,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 24,
-          "description": "Radii.control: Buttons and inputs. Built in: 10."
+          "description": "Radii.control: Buttons and inputs. Built in: 8."
         },
         "tile": {
           "type": "integer",
           "minimum": 0,
           "maximum": 24,
-          "description": "Radii.tile: Icon tiles and toasts. Built in: 12."
+          "description": "Radii.tile: Icon tiles and toasts. Built in: 8."
         },
         "panel": {
           "type": "integer",
@@ -87,7 +87,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 32,
-          "description": "Radii.card: Cards and list sections. Built in: 16."
+          "description": "Radii.card: Cards and list sections. Built in: 12."
         },
         "sheet": {
           "type": "integer",
@@ -99,7 +99,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 32,
-          "description": "Radii.ticket: Pickup tickets. Built in: 20."
+          "description": "Radii.ticket: Pickup tickets. Built in: 12."
         },
         "hero": {
           "type": "integer",
@@ -123,19 +123,19 @@
           "type": "integer",
           "minimum": 8,
           "maximum": 24,
-          "description": "Space.md (gutter): Screen side padding. Built in: 16."
+          "description": "Space.md (gutter): Screen side padding. Built in: 12."
         },
         "screen_top": {
           "type": "integer",
           "minimum": 0,
           "maximum": 32,
-          "description": "PbScreen.topPadding: Space above the first section. Built in: 16."
+          "description": "PbScreen.topPadding: Space above the first section. Built in: 12."
         },
         "section_gap": {
           "type": "integer",
           "minimum": 12,
           "maximum": 40,
-          "description": "PbScreen.gap: Between sections. Built in: 24."
+          "description": "PbScreen.gap: Between sections. Built in: 12."
         },
         "stack_gap": {
           "type": "integer",
@@ -359,13 +359,13 @@
                   "type": "integer",
                   "minimum": 17,
                   "maximum": 24,
-                  "description": "Font size, dp. Built in: 20."
+                  "description": "Font size, dp. Built in: 18."
                 },
                 "line_height": {
                   "type": "integer",
                   "minimum": 17,
                   "maximum": 48,
-                  "description": "Line height, dp; from the size to twice the size (checked by the server). Built in: 25."
+                  "description": "Line height, dp; from the size to twice the size (checked by the server). Built in: 24."
                 },
                 "weight": {
                   "enum": [
@@ -380,7 +380,7 @@
                   "type": "number",
                   "minimum": -1,
                   "maximum": 6,
-                  "description": "dp, in steps of 0.1. Built in: -0.2."
+                  "description": "dp, in steps of 0.1. Built in: -0.3."
                 }
               },
               "description": "typeScale[TextVariant.title3] (Title 3), in the design font"
@@ -919,13 +919,13 @@
                   "type": "integer",
                   "minimum": 22,
                   "maximum": 34,
-                  "description": "Font size, dp. Built in: 28."
+                  "description": "Font size, dp. Built in: 24."
                 },
                 "line_height": {
                   "type": "integer",
                   "minimum": 22,
                   "maximum": 68,
-                  "description": "Line height, dp; from the size to twice the size (checked by the server). Built in: 34."
+                  "description": "Line height, dp; from the size to twice the size (checked by the server). Built in: 30."
                 },
                 "weight": {
                   "enum": [
@@ -934,13 +934,13 @@
                     600,
                     700
                   ],
-                  "description": "Built in: 700."
+                  "description": "Built in: 600."
                 },
                 "letter_spacing": {
                   "type": "number",
                   "minimum": -1,
                   "maximum": 6,
-                  "description": "dp, in steps of 0.1. Built in: -0.4."
+                  "description": "dp, in steps of 0.1. Built in: -0.3."
                 }
               },
               "description": "typeScale[TextVariant.kpi] (Figures), in the design font"
@@ -1031,7 +1031,7 @@
               "type": "integer",
               "minimum": 44,
               "maximum": 60,
-              "description": "PbButton ButtonSize.lg: Large height. Built in: 50."
+              "description": "PbButton ButtonSize.lg: Large height. Built in: 48."
             },
             "padding_sm": {
               "type": "integer",
@@ -1087,7 +1087,7 @@
                 "raised",
                 "outlined"
               ],
-              "description": "PbCard: raised = shadow in light, outline in dark; outlined = outline in both: Style. Built in: raised."
+              "description": "PbCard: raised = outline and a faint shadow in light, outline in dark; outlined = outline in both: Style. Built in: raised."
             }
           }
         },
@@ -1148,7 +1148,7 @@
               "type": "number",
               "minimum": 1,
               "maximum": 2,
-              "description": "PbChip border width: Outline. Built in: 1.5.",
+              "description": "PbChip border width: Outline. Built in: 1.",
               "multipleOf": 0.5
             },
             "shape": {
@@ -1180,7 +1180,7 @@
               "type": "integer",
               "minimum": 48,
               "maximum": 64,
-              "description": "ListRow _rowHeight: Row height. Built in: 52."
+              "description": "ListRow _rowHeight: Row height. Built in: 48."
             },
             "leading_min_height": {
               "type": "integer",

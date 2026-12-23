@@ -162,7 +162,7 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
           ],
           if (payload != null && error == null)
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Semantics(header: true, child: const PbText('Price so far', variant: TextVariant.headline))),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Semantics(header: true, child: const PbText('Price so far', variant: TextVariant.calloutStrong))),
               const SizedBox(height: 10),
               PbCard(
                 child: SmoothSwitcher(
@@ -173,7 +173,7 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
               ),
               const SizedBox(height: 10),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: PbText("From ${vendor.name}'s price list. Checked again when you pay.", variant: TextVariant.footnote, tone: TextTone.textTertiary),
               ),
             ]),

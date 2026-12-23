@@ -18,7 +18,7 @@ import 'icons.dart';
 /// onBrand: white fill + brand text · onBrandSecondary: brand-overlay fill + white text.
 enum ButtonVariant { primary, secondary, tinted, plain, destructive, destructiveSecondary, success, onBrand, onBrandSecondary }
 
-/// sm 32 (compact rows) · md 44 (default) · lg 50 (bottom bars, auth): built-in heights; a design file's
+/// sm 32 (compact rows) · md 44 (default) · lg 48 (bottom bars, auth): built-in heights; a design file's
 /// `components.button` changes them (the tap area stays at least 48 dp).
 enum ButtonSize { sm, md, lg }
 
@@ -53,6 +53,12 @@ class PbButton extends StatelessWidget {
     final p = context.pb;
     final disabled = onPressed == null;
     final inactive = disabled || loading;
+    // The on-brand variants belong on a brand surface; anywhere else (a page header's lead, since the voltrack header
+    // has no brand band) they are the primary and secondary buttons.
+    final onBrandSurface = SurfaceScope.of(context) == SurfaceLevel.brand;
+    final variant = onBrandSurface
+        ? this.variant
+        : switch (this.variant) { ButtonVariant.onBrand => ButtonVariant.primary, ButtonVariant.onBrandSecondary => ButtonVariant.secondary, final v => v };
     final (bgColor, pressedBg, fgColor, borderColor) = switch (variant) {
       ButtonVariant.primary => (p.accent, p.accentPressed, p.onAccent, Colors.transparent),
       ButtonVariant.destructive => (p.danger, p.dangerPressed, p.onAccent, Colors.transparent),
@@ -165,7 +171,8 @@ class _RenderSpillIntoPadding extends RenderShiftedBox {
 
 /// 44 pt icon-only button (expoPrintbotApp components/ui/IconButton.tsx). On brand surfaces the icon sits in a
 /// 40 pt `brandOverlay` circle; [badge] draws the unread dot.
-enum IconButtonTone { nav, plain, destructive, onBrand }
+/// [header]: the page header's buttons (bell): the text colour, as the voltrack header draws them.
+enum IconButtonTone { nav, plain, destructive, onBrand, header }
 
 class PbIconButton extends StatelessWidget {
   const PbIconButton({super.key, required this.icon, required this.label, required this.onPressed, this.tone = IconButtonTone.plain, this.size = 22, this.badge = false});
@@ -185,6 +192,7 @@ class PbIconButton extends StatelessWidget {
       IconButtonTone.destructive => p.dangerText,
       IconButtonTone.onBrand => p.onBrand,
       IconButtonTone.plain => p.textSecondary,
+      IconButtonTone.header => p.text,
     };
     return Pressable(
       semanticLabel: label,
@@ -224,7 +232,7 @@ class PbIconButton extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: faded(p.danger),
                     shape: BoxShape.circle,
-                    border: Border.all(color: faded(onBrand ? p.brandSurface : p.canvas), width: onBrand ? 2 : 1.5),
+                    border: Border.all(color: faded(onBrand ? p.brandSurface : (tone == IconButtonTone.header ? p.surface : p.canvas)), width: onBrand ? 2 : 1.5),
                   ),
                 ),
               ),
@@ -249,9 +257,9 @@ class PbChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
-    final onCanvas = SurfaceScope.of(context) == SurfaceLevel.canvas;
-    final restingBg = onCanvas ? p.surface : p.surfaceSunken;
-    final restingBorder = onCanvas ? (context.isDark ? p.borderStrong : p.border) : restingBg;
+    // Resting: the voltrack secondary control, the surface with a `borderStrong` hairline, on a card or on the canvas.
+    final restingBg = p.surface;
+    final restingBorder = p.borderStrong;
     final tokens = context.design.chip;
     final filled = tokens.selectedStyle == ChipSelectedStyle.filled;
     final radius = tokens.shape == ChipShape.rounded ? context.radii.control : (hint != null ? 14.0 : PbRadii.pill);
@@ -281,7 +289,7 @@ class PbChip extends StatelessWidget {
               constraints: BoxConstraints(minHeight: tokens.minHeight),
               padding: EdgeInsets.symmetric(horizontal: tokens.paddingX, vertical: 7),
               decoration: BoxDecoration(
-                color: selected ? selectedBg : (pressed ? p.border : restingBg),
+                color: selected ? selectedBg : (pressed ? p.surfaceSunken : restingBg),
                 borderRadius: BorderRadius.circular(radius),
                 border: Border.all(color: selected ? p.accent : restingBorder, width: tokens.borderWidth),
               ),
@@ -335,6 +343,8 @@ class PbSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
+    // The brand look only on a brand surface (see PbButton).
+    final onBrand = this.onBrand && SurfaceScope.of(context) == SurfaceLevel.brand;
     final on = onBrand ? p.success : p.accent;
     final offTrack = onBrand ? p.brandOverlay : p.surfaceSunken;
     final offOutline = onBrand ? p.onBrandSecondary : p.textTertiary;
@@ -522,9 +532,11 @@ class Segment<T> {
   final String? semanticLabel;
 }
 
-/// v4 segmented control (expoPrintbotApp components/ui/SegmentedControl.tsx): pill track on `surfaceSunken`, the
-/// selected segment white and raised (it slides between segments), counts in tabular figures ("New 3"). A [value] that
-/// isn't one of the segments (a filter chosen elsewhere, admin "Not collected") selects none: the thumb fades out.
+/// Segmented control in the voltrack language (reactPrintbotDashboard docs/design-system.md §0.7): a pill track with a
+/// `border` hairline (`surfaceSunken` on a card, the surface on the canvas), 4 dp inside it; **the chosen segment is the
+/// filled brand pill** with white 600 text, and it slides between segments. Each segment is a 48 dp tap target (store
+/// checks); counts in tabular figures ("New 3"). A [value] that isn't one of the segments (a filter chosen elsewhere,
+/// admin "Not collected") selects none: the pill fades out.
 class SegmentedControl<T> extends StatelessWidget {
   const SegmentedControl({super.key, required this.segments, required this.value, required this.onChanged, this.semanticLabel});
   final List<Segment<T>> segments;
@@ -532,46 +544,38 @@ class SegmentedControl<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final String? semanticLabel;
 
+  static const _inset = 4.0;
+
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
-    final track = !context.isDark && SurfaceScope.of(context) == SurfaceLevel.canvas ? p.border : p.surfaceSunken;
+    final onCanvas = SurfaceScope.of(context) == SurfaceLevel.canvas;
+    final track = onCanvas ? p.surface : p.surfaceSunken;
     final dense = segments.length >= 4 && segments.any((s) => s.count != null || s.label.length > 9);
     final found = segments.indexWhere((s) => s.value == value);
     final index = found < 0 ? 0 : found;
     return Semantics(
       label: semanticLabel,
       container: true,
-      // Segments fill the track's height (48 dp tap targets, store checks); the thumb sits 3 dp inside it.
+      // Segments fill the track's height (48 dp tap targets, store checks); the pill sits 4 dp inside it.
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        decoration: BoxDecoration(color: track, borderRadius: BorderRadius.circular(999)),
+        padding: const EdgeInsets.symmetric(horizontal: _inset - 1),
+        decoration: BoxDecoration(color: track, borderRadius: BorderRadius.circular(999), border: Border.all(color: p.border)),
         child: LayoutBuilder(builder: (context, constraints) {
           final width = (constraints.maxWidth - 2 * (segments.length - 1)) / segments.length;
           return Stack(children: [
-            // The raised "thumb" slides to the selected segment (150 ms ease-out).
+            // The filled pill slides to the selected segment (200 ms ease-out).
             AnimatedPositioned(
               duration: Motion.of(context, const Duration(milliseconds: 200)),
               curve: Motion.ease,
               left: index * (width + 2),
-              top: 3,
-              bottom: 3,
+              top: _inset - 1,
+              bottom: _inset - 1,
               width: width,
               child: AnimatedOpacity(
                 duration: Motion.of(context, Motion.press),
                 opacity: found < 0 ? 0 : 1,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: context.isDark ? p.borderStrong : p.surface,
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: context.isDark
-                        ? null
-                        : const [
-                            BoxShadow(color: Color(0x14121826), offset: Offset(0, 1), blurRadius: 2),
-                            BoxShadow(color: Color(0x14121826), offset: Offset(0, 2), blurRadius: 5),
-                          ],
-                  ),
-                ),
+                child: Container(decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(999))),
               ),
             ),
             Row(children: [
@@ -588,8 +592,9 @@ class SegmentedControl<T> extends StatelessWidget {
 
   Widget _segment(BuildContext context, Segment<T> s, bool dense) {
     final active = s.value == value;
-    final base = dense ? (active ? TextVariant.footnoteStrong : TextVariant.footnote) : (active ? TextVariant.subheadStrong : TextVariant.subhead);
+    final base = dense ? (active ? TextVariant.footnoteStrong : TextVariant.footnote) : (active ? TextVariant.subheadStrong : TextVariant.subheadStrong);
     final p = context.pb;
+    final fg = active ? p.onAccent : p.textSecondary;
     return Semantics(
       button: true,
       selected: active,
@@ -605,24 +610,27 @@ class SegmentedControl<T> extends StatelessWidget {
         },
         child: Container(
           constraints: const BoxConstraints(minHeight: touchTarget),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+          padding: EdgeInsets.symmetric(horizontal: dense ? 4 : 8, vertical: 9),
           alignment: Alignment.center,
           // Large text: a label that doesn't fit shrinks to the segment's width (iOS's adjustsFontSizeToFitWidth)
           // instead of being cut short ("Accept…") or broken inside a word.
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text.rich(
-              TextSpan(children: [
-                TextSpan(text: s.label),
-                if (s.count != null)
-                  TextSpan(
-                    text: ' ${s.count}',
-                    style: PbText.styleOf(context, dense ? TextVariant.footnoteStrong : TextVariant.subheadStrong, color: active ? p.textSecondary : p.textTertiary, tabular: true),
-                  ),
-              ]),
-              style: PbText.styleOf(context, base, color: active ? p.text : p.textSecondary),
-              maxLines: 1,
-              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+            child: AnimatedDefaultTextStyle(
+              duration: Motion.of(context, Motion.press),
+              style: PbText.styleOf(context, base, color: fg).copyWith(fontWeight: active ? FontWeight.w600 : FontWeight.w500),
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: s.label),
+                  if (s.count != null)
+                    TextSpan(
+                      text: ' ${s.count}',
+                      style: PbText.styleOf(context, dense ? TextVariant.footnoteStrong : TextVariant.subheadStrong, color: active ? p.onAccent : p.textTertiary, tabular: true),
+                    ),
+                ]),
+                maxLines: 1,
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
+              ),
             ),
           ),
         ),
@@ -632,8 +640,7 @@ class SegmentedControl<T> extends StatelessWidget {
 }
 
 /// A list screen's tabs (All · In progress · Past, New · Accepted · Printing · Ready): the segmented control on the
-/// canvas in the 16 dp gutter, with no card around it. Put it first under a brand header with
-/// `PbScreen(brandOverlap: false)`, so it sits below the header instead of across its bottom edge.
+/// canvas in the gutter, with no card around it.
 class SegmentBar<T> extends StatelessWidget {
   const SegmentBar({super.key, required this.segments, required this.value, required this.onChanged, this.semanticLabel});
   final List<Segment<T>> segments;
@@ -648,9 +655,9 @@ class SegmentBar<T> extends StatelessWidget {
       );
 }
 
-/// Filled input (expoPrintbotApp components/ui/TextField.tsx): label above, radius 10, `surfaceSunken` fill with no
-/// border; focus = white fill + 2 pt brand ring; error = danger ring + message. On the light canvas the fill would
-/// vanish, so there it is white with a hairline border. The field is its own accessibility item.
+/// Input (expoPrintbotApp components/ui/TextField.tsx; the voltrack input): label above, the controls' radius, the surface
+/// with a 1 px `borderStrong` hairline; focus = a 2 dp brand ring; error = danger ring + message. The field is its own
+/// accessibility item.
 ///
 /// The text field fills the box, at least 48 dp tall (Android's minimum tap target): a tap anywhere on the box (but on
 /// its icon or the password eye) focuses it, and the screen reader's box is the field. The ring is drawn over the box's edge, so it never pushes the
@@ -729,13 +736,13 @@ class _PbTextFieldState extends State<PbTextField> {
     final p = context.pb;
     final focused = _focus.hasFocus;
     final error = widget.error != null && widget.error!.isNotEmpty;
-    final onCanvas = SurfaceScope.of(context) == SurfaceLevel.canvas && !context.isDark;
     final multiline = (widget.maxLines ?? 2) > 1;
-    final restingFill = onCanvas ? p.surface : p.surfaceSunken;
     final tokens = context.design.input;
-    final ring = error ? p.danger : (focused ? p.accent : (onCanvas ? p.border : Colors.transparent));
-    final borderWidth = error || focused ? tokens.focusRingWidth : (onCanvas ? 1.0 : tokens.focusRingWidth);
-    final bg = !widget.enabled ? p.surfaceSunken : (focused ? p.surface : restingFill);
+    // The voltrack input: the surface with a 1 px `borderStrong` hairline; a 2 dp brand ring when focused, danger on
+    // an error.
+    final ring = error ? p.danger : (focused ? p.accent : p.borderStrong);
+    final borderWidth = error || focused ? tokens.focusRingWidth : 1.0;
+    final bg = !widget.enabled ? p.surfaceSunken : p.surface;
     final inputStyle = widget.mono
         ? PbText.styleOf(context, TextVariant.monoStrong, color: widget.enabled ? p.text : p.textSecondary).copyWith(fontSize: 18, letterSpacing: 2)
         : PbText.styleOf(context, TextVariant.body, color: widget.enabled ? p.text : p.textSecondary);
@@ -896,8 +903,8 @@ class _GrowingTextFieldState extends State<GrowingTextField> {
       duration: Motion.of(context, Motion.press),
       curve: Motion.ease,
       constraints: BoxConstraints(minHeight: fieldHeight, maxHeight: math.max(140, fieldHeight)),
-      decoration: BoxDecoration(color: focused ? p.surface : p.surfaceSunken, borderRadius: shape),
-      foregroundDecoration: BoxDecoration(borderRadius: shape, border: Border.all(color: focused ? p.accent : Colors.transparent, width: tokens.focusRingWidth)),
+      decoration: BoxDecoration(color: p.surface, borderRadius: shape),
+      foregroundDecoration: BoxDecoration(borderRadius: shape, border: Border.all(color: focused ? p.accent : p.borderStrong, width: focused ? tokens.focusRingWidth : 1)),
       child: Semantics(
         container: true,
         label: widget.semanticLabel,
@@ -928,8 +935,9 @@ class _GrowingTextFieldState extends State<GrowingTextField> {
   }
 }
 
-/// Search pill (expoPrintbotApp components/ui/SearchField.tsx): full radius, magnifier, clear button. On a card it is
-/// `surfaceSunken`; on the canvas a white raised pill; on a brand header it sits on `brandOverlay` with white text.
+/// Search field (expoPrintbotApp components/ui/SearchField.tsx; the voltrack search): magnifier, clear button, the
+/// surface with a `borderStrong` hairline and the inputs' radius. On a brand surface it is the earlier pill on
+/// `brandOverlay` with white text.
 class SearchField extends StatelessWidget {
   const SearchField({
     super.key,
@@ -955,8 +963,7 @@ class SearchField extends StatelessWidget {
     final p = context.pb;
     final level = SurfaceScope.of(context);
     final brand = onBrand ?? level == SurfaceLevel.brand;
-    final onCanvas = !brand && level == SurfaceLevel.canvas;
-    final bg = brand ? p.brandOverlay : (onCanvas ? p.surface : p.surfaceSunken);
+    final bg = brand ? p.brandOverlay : p.surface;
     final fg = brand ? p.onBrand : p.text;
     final muted = brand ? p.onBrandSecondary : p.textTertiary;
     final style = PbText.styleOf(context, TextVariant.body, color: fg);
@@ -968,11 +975,11 @@ class SearchField extends StatelessWidget {
         // 48 dp: the field itself is the tap target (store accessibility checks).
         constraints: const BoxConstraints(minHeight: touchTarget),
         padding: const EdgeInsets.symmetric(horizontal: 14),
+        // The voltrack search field: the inputs' radius and `borderStrong` hairline.
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: onCanvas ? Depth.raisedShadow(context) : null,
-          border: onCanvas && context.isDark ? Border.all(color: p.border) : null,
+          borderRadius: BorderRadius.circular(brand ? 999 : context.radii.control),
+          border: brand ? null : Border.all(color: p.borderStrong),
         ),
         child: Row(children: [
           Icon(LucideIcons.search, size: 18, color: muted),

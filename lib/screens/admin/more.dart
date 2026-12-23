@@ -37,12 +37,10 @@ class AdminMoreScreen extends ConsumerWidget {
     final hasOpen = openTickets != null && openTickets != 0;
     final name = personName(user['first_name'], user['last_name'], user['username']);
     final email = asString(user['email']);
-    final greetingName = firstName(user['first_name']);
 
     final header = BrandHeader(
       leading: const Wordmark(onBrand: true),
       actions: const [NotificationsBell()],
-      greeting: greetingName.isNotEmpty ? '${greeting()}, $greetingName' : greeting(),
       title: 'Admin tools',
       subtitle: 'People, platform settings and your account.',
     );

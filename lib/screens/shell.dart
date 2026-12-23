@@ -7,31 +7,38 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/api/json.dart';
+import '../core/auth/jwt.dart';
+import '../core/auth/session.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
 import '../ui/ui.dart';
 
 class TabSpec {
-  const TabSpec(this.title, this.icon);
+  const TabSpec(this.title, this.icon, [this.group]);
   final String title;
   final IconData icon;
+
+  /// The sidebar group it starts (the voltrack sidebar's uppercase labels); null continues the group above.
+  final String? group;
 }
 
 /// Tab bars per role (expoPrintbotApp app/(private)/(tabs)/_layout.tsx): Customer — Shops, Orders, Account · Shop —
-/// Orders, Earnings, Account · Admin — Overview, Shops, Orders, Money, More.
-const customerTabs = [TabSpec('Shops', LucideIcons.store), TabSpec('Orders', LucideIcons.package), TabSpec('Account', LucideIcons.circle_user)];
-const vendorTabs = [TabSpec('Orders', LucideIcons.inbox), TabSpec('Earnings', LucideIcons.chart_column), TabSpec('Account', LucideIcons.circle_user)];
+/// Orders, Earnings, Account · Admin — Overview, Shops, Orders, Money, More. The groups are the web app's sidebar groups.
+const customerTabs = [TabSpec('Shops', LucideIcons.store, 'Printing'), TabSpec('Orders', LucideIcons.package), TabSpec('Account', LucideIcons.circle_user, 'Account')];
+const vendorTabs = [TabSpec('Orders', LucideIcons.inbox, 'Counter'), TabSpec('Earnings', LucideIcons.chart_column, 'Money'), TabSpec('Account', LucideIcons.circle_user, 'Shop')];
 const adminTabs = [
-  TabSpec('Overview', LucideIcons.layout_dashboard),
-  TabSpec('Shops', LucideIcons.store),
+  TabSpec('Overview', LucideIcons.layout_dashboard, 'Monitor'),
+  TabSpec('Shops', LucideIcons.store, 'Operations'),
   TabSpec('Orders', LucideIcons.receipt_text),
-  TabSpec('Money', LucideIcons.indian_rupee),
-  TabSpec('More', LucideIcons.ellipsis),
+  TabSpec('Money', LucideIcons.indian_rupee, 'Money'),
+  TabSpec('More', LucideIcons.ellipsis, 'Tools'),
 ];
 
 /// The role's tab shell: the screens of each tab keep their state. Phones get the bottom tab bar; tablets, foldables
-/// opened up and phones in wide landscape get a side rail with the same tabs (lib/ui/adaptive.dart).
-class TabShell extends StatelessWidget {
+/// opened up and phones in wide landscape get the voltrack navigation at the side (lib/ui/adaptive.dart): the icon rail
+/// on medium windows, the full sidebar on expanded ones.
+class TabShell extends ConsumerWidget {
   const TabShell({super.key, required this.shell, required this.tabs});
   final StatefulNavigationShell shell;
   final List<TabSpec> tabs;
@@ -42,27 +49,35 @@ class TabShell extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (windowSizeOf(context) == WindowSize.compact) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final window = windowSizeOf(context);
+    if (window == WindowSize.compact) {
       return Scaffold(
         body: HingeSafe(child: shell),
         bottomNavigationBar: PbTabBar(tabs: tabs, index: shell.currentIndex, onSelect: _select),
       );
     }
+    final session = ref.watch(sessionProvider);
     final size = MediaQuery.sizeOf(context);
-    final railWidth = PbNavRail.width + MediaQuery.viewPaddingOf(context).left;
+    final expanded = window == WindowSize.expanded;
+    final sideWidth = (expanded ? PbSidebar.width : PbNavRail.width) + MediaQuery.viewPaddingOf(context).left;
+    // The account is the last tab (Account, or More for admins).
+    void openAccount() => _select(tabs.length - 1);
     return Scaffold(
       body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        PbNavRail(tabs: tabs, index: shell.currentIndex, onSelect: _select),
-        // The rail takes the left inset (a landscape camera cut-out); the screens lay out in what is left.
+        if (expanded)
+          PbSidebar(tabs: tabs, index: shell.currentIndex, onSelect: _select, session: session, onAccount: openAccount)
+        else
+          PbNavRail(tabs: tabs, index: shell.currentIndex, onSelect: _select, session: session, onAccount: openAccount),
+        // The side navigation takes the left inset (a landscape camera cut-out); the screens lay out in what is left.
         Expanded(
           child: MediaQuery(
             data: MediaQuery.of(context).copyWith(
-              size: Size(size.width - railWidth, size.height),
+              size: Size(size.width - sideWidth, size.height),
               padding: MediaQuery.paddingOf(context).copyWith(left: 0),
               viewPadding: MediaQuery.viewPaddingOf(context).copyWith(left: 0),
               displayFeatures: [
-                for (final f in MediaQuery.displayFeaturesOf(context)) DisplayFeature(bounds: f.bounds.shift(Offset(-railWidth, 0)), type: f.type, state: f.state),
+                for (final f in MediaQuery.displayFeaturesOf(context)) DisplayFeature(bounds: f.bounds.shift(Offset(-sideWidth, 0)), type: f.type, state: f.state),
               ],
             ),
             child: HingeSafe(child: shell),
@@ -73,102 +88,279 @@ class TabShell extends StatelessWidget {
   }
 }
 
-/// Side navigation for medium and expanded windows (Material navigation rail): the brand robot on top, then each
-/// tab as a 24 pt icon in a 56 × 32 pill with its label under it; accent when selected. Same semantics as the tab bar.
-/// A design file's `components.nav_bar` sets the icon size, the label size and weight, and the selected colour (the
-/// built-in design keeps the rail's accent text on its accent-tint pill).
-class PbNavRail extends StatelessWidget {
-  const PbNavRail({super.key, required this.tabs, required this.index, required this.onSelect});
+/// Who is signed in, as the sidebar's user card shows it: initials, name, role ("Customer", "Shop owner", "PrintBot
+/// team").
+({String name, String role, String? workspace}) _who(SessionState session) {
+  final user = session.user;
+  final first = asString(user['first_name']) ?? '';
+  final last = asString(user['last_name']) ?? '';
+  final name = '$first $last'.trim().isEmpty ? (asString(user['username']) ?? 'PrintBot') : '$first $last'.trim();
+  return switch (session.role) {
+    Role.vendor => (name: name, role: 'Shop owner', workspace: asString(session.vendor['business_legal_name'])),
+    Role.admin => (name: name, role: 'PrintBot team', workspace: 'PrintBot'),
+    _ => (name: name, role: 'Customer', workspace: null),
+  };
+}
+
+/// One tab in the side navigation: a filled brand pill when it is the current one (the voltrack sidebar).
+class _NavItem extends StatelessWidget {
+  const _NavItem({required this.tab, required this.selected, required this.label, required this.onTap, required this.child});
+  final TabSpec tab;
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        excludeSemantics: true,
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: child),
+      );
+}
+
+/// The user card at the foot of the side navigation (voltrack: 32 dp avatar in the brand fill, name, role, the up-down
+/// chevrons): opens the account. In the rail only the avatar shows.
+class _UserCard extends StatelessWidget {
+  const _UserCard({required this.session, required this.onTap, this.compact = false});
+  final SessionState session;
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final who = _who(session);
+    final avatar = Avatar(name: who.name, size: 32, tone: AvatarTone.brand);
+    return Pressable(
+      semanticLabel: '${who.name}, ${who.role}. Your account',
+      excludeChildSemantics: true,
+      onPressed: onTap,
+      builder: (context, pressed) => Container(
+        constraints: const BoxConstraints(minHeight: touchTarget),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 8, vertical: 6),
+        decoration: BoxDecoration(color: pressed ? p.surfaceSunken : null, borderRadius: BorderRadius.circular(context.radii.control)),
+        child: compact
+            ? Center(child: avatar)
+            : Row(children: [
+                avatar,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    PbText(who.name, variant: TextVariant.subheadStrong, maxLines: 1, maxScale: 1.3),
+                    PbText(who.role, variant: TextVariant.caption, tone: TextTone.textTertiary, weight: FontWeight.w400, maxLines: 1, maxScale: 1.3),
+                  ]),
+                ),
+                Icon(LucideIcons.chevrons_up_down, size: 16, color: p.textTertiary),
+              ]),
+      ),
+    );
+  }
+}
+
+/// The voltrack sidebar for expanded windows (reactPrintbotDashboard docs/design-system.md §0.2): 240 dp on the surface
+/// with a 1 px border at its right; the logo row (56 dp, robot tile and "PrintBot", a border under it), the workspace
+/// (the shop, or PrintBot's admin console), the tabs in their groups (uppercase 11 dp labels; 48 dp rows, the current
+/// one a filled brand pill with a white icon and label) and the user card at the foot.
+class PbSidebar extends StatelessWidget {
+  const PbSidebar({super.key, required this.tabs, required this.index, required this.onSelect, required this.session, required this.onAccount});
   final List<TabSpec> tabs;
   final int index;
   final ValueChanged<int> onSelect;
+  final SessionState session;
+  final VoidCallback onAccount;
 
-  static const double width = 88;
+  static const double width = Layout.sidebarWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final insets = MediaQuery.viewPaddingOf(context);
+    final who = _who(session);
+    final textScaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+    return Container(
+      width: width + insets.left,
+      padding: EdgeInsets.only(left: insets.left, top: insets.top, bottom: insets.bottom),
+      decoration: BoxDecoration(color: p.surface, border: Border(right: BorderSide(color: p.border))),
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // Logo row: as tall as the page header, so both bottom borders line up.
+          Container(
+            height: Layout.headerHeight,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+            child: Semantics(
+              header: true,
+              label: 'PrintBot',
+              excludeSemantics: true,
+              child: Row(children: [
+                const BrandMark(size: 32),
+                const SizedBox(width: 10),
+                PbText('PrintBot', variant: TextVariant.title3, weight: FontWeight.w700, maxLines: 1),
+              ]),
+            ),
+          ),
+          if (who.workspace != null)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(context.radii.control), border: Border.all(color: p.borderStrong)),
+                child: Row(children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: p.accentSubtle, borderRadius: BorderRadius.circular(6)),
+                    child: PbText(initialsOf(who.workspace), variant: TextVariant.captionStrong, tone: TextTone.accentText, maxScale: 1),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                      PbText(who.workspace!, variant: TextVariant.subheadStrong, weight: FontWeight.w600, maxLines: 1),
+                      PbText(session.role == Role.admin ? 'Admin console' : 'Shop', variant: TextVariant.caption, tone: TextTone.textTertiary, weight: FontWeight.w400, maxLines: 1),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.all(12), children: [
+              for (var i = 0; i < tabs.length; i++) ...[
+                if (tabs[i].group != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(12, i == 0 ? 0 : 12, 12, 6),
+                    child: ExcludeSemantics(
+                      child: Text(
+                        tabs[i].group!.toUpperCase(),
+                        style: PbText.styleOf(context, TextVariant.caption, color: p.textTertiary).copyWith(fontSize: 11, height: 16 / 11, fontWeight: FontWeight.w600, letterSpacing: 0.66),
+                      ),
+                    ),
+                  ),
+                _NavItem(
+                  tab: tabs[i],
+                  selected: i == index,
+                  label: '${tabs[i].title}, tab ${i + 1} of ${tabs.length}',
+                  onTap: () => onSelect(i),
+                  child: AnimatedContainer(
+                    duration: Motion.of(context, Motion.press),
+                    constraints: const BoxConstraints(minHeight: Layout.navRow),
+                    margin: const EdgeInsets.only(bottom: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(color: i == index ? p.accent : Colors.transparent, borderRadius: BorderRadius.circular(context.radii.control)),
+                    child: Row(children: [
+                      Icon(tabs[i].icon, size: 20, color: i == index ? p.onAccent : p.textSecondary),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: PbText(tabs[i].title, variant: TextVariant.subheadStrong, color: i == index ? p.onAccent : p.text, weight: i == index ? FontWeight.w600 : FontWeight.w500, maxLines: 1),
+                      ),
+                    ]),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
+            child: _UserCard(session: session, onTap: onAccount),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The icon rail for medium windows (the voltrack rail with each tab's label kept under its icon for touch): the robot
+/// tile in a row as tall as the page header, then each tab as its icon in a 56 × 32 pill — the filled brand pill with a
+/// white icon when current — and the label under it; the user's avatar at the foot opens the account. A design file's
+/// `components.nav_bar` sets the icon size and the label size and weight.
+class PbNavRail extends StatelessWidget {
+  const PbNavRail({super.key, required this.tabs, required this.index, required this.onSelect, this.session, this.onAccount});
+  final List<TabSpec> tabs;
+  final int index;
+  final ValueChanged<int> onSelect;
+  final SessionState? session;
+  final VoidCallback? onAccount;
+
+  static const double width = Layout.railWidth;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
     final insets = MediaQuery.viewPaddingOf(context);
     final nav = context.design.navBar;
-    // The built-in tab bar's selected colour is `link`; the rail has always drawn its selected tab in the accent text
-    // on the accent tint, so it keeps that unless a design file picks another colour.
-    final selectedColor = nav.selectedColor == NavBarTokens.builtIn.selectedColor ? p.accentText : nav.selected(p);
     return Container(
       width: width + insets.left,
-      decoration: BoxDecoration(color: p.surface, border: Border(right: BorderSide(color: p.border, width: 0.6))),
+      padding: EdgeInsets.only(left: insets.left, top: insets.top, bottom: insets.bottom),
+      decoration: BoxDecoration(color: p.surface, border: Border(right: BorderSide(color: p.border))),
       child: Column(children: [
-        // Under the status bar, the header colour: the tabs' brand headers make its icons light, and the clock sits over
-        // the rail (white on white without this). ListDetailPlaceholder does the same for the detail pane.
-        Container(height: insets.top, color: p.brandSurface),
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(left: insets.left, top: 12, bottom: insets.bottom + 12),
-            child: Column(children: [
-              ExcludeSemantics(
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
-                  alignment: Alignment.center,
-                  child: const RobotMark(size: 26),
-                ),
-              ),
-              const SizedBox(height: 20),
-              for (var i = 0; i < tabs.length; i++)
-                Semantics(
-                  button: true,
-                  selected: i == index,
-                  label: '${tabs[i].title}, tab ${i + 1} of ${tabs.length}',
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onSelect(i),
-                    child: SizedBox(
-                      width: width,
-                      height: 72,
-                      child: TweenAnimationBuilder<Color?>(
-                        tween: ColorTween(end: i == index ? selectedColor : p.textSecondary),
-                        duration: Motion.of(context, Motion.press),
-                        builder: (context, color, _) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          AnimatedContainer(
-                            duration: Motion.of(context, Motion.press),
-                            width: 56,
-                            height: 32,
-                            decoration: BoxDecoration(color: i == index ? p.accentSubtle : Colors.transparent, borderRadius: BorderRadius.circular(16)),
-                            child: Icon(tabs[i].icon, size: nav.iconSize, color: color),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            tabs[i].title,
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              // The selected label one step bolder than the others (600 and 500 built in).
-                              fontWeight: fontWeightOf(i == index ? math.min(nav.labelWeight + 100, 700) : nav.labelWeight),
-                              fontSize: nav.labelSize,
-                              height: 1.21,
-                              color: color,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-                          ),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
-            ]),
-          ),
+        Container(
+          height: Layout.headerHeight,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+          child: const BrandMark(size: 32),
         ),
+        const SizedBox(height: 8),
+        for (var i = 0; i < tabs.length; i++) ...[
+          if (i > 0 && tabs[i].group != null) Container(width: 32, height: 1, margin: const EdgeInsets.symmetric(vertical: 4), color: p.border),
+          _NavItem(
+            tab: tabs[i],
+            selected: i == index,
+            label: '${tabs[i].title}, tab ${i + 1} of ${tabs.length}',
+            onTap: () => onSelect(i),
+            child: SizedBox(
+              width: width,
+              height: 68,
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                AnimatedContainer(
+                  duration: Motion.of(context, Motion.press),
+                  width: 56,
+                  height: 32,
+                  decoration: BoxDecoration(color: i == index ? p.accent : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+                  child: Icon(tabs[i].icon, size: nav.iconSize - 2, color: i == index ? p.onAccent : p.textSecondary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  tabs[i].title,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    // The selected label one step bolder than the others (600 and 500 built in).
+                    fontWeight: fontWeightOf(i == index ? math.min(nav.labelWeight + 100, 700) : nav.labelWeight),
+                    fontSize: nav.labelSize,
+                    height: 1.21,
+                    color: i == index ? nav.selected(p) : p.textSecondary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                ),
+              ]),
+            ),
+          ),
+        ],
+        const Spacer(),
+        if (session != null && onAccount != null)
+          Container(
+            width: width,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
+            child: _UserCard(session: session!, onTap: onAccount!, compact: true),
+          ),
       ]),
     );
   }
 }
 
-/// White bar, hairline top border, 24 pt Lucide icons (stroke 1.75) and 12 pt medium labels; accent when selected,
-/// tertiary otherwise. The selected icon eases its colour over 150 ms. 64 dp tall (Android-sized targets), and the bar's
-/// surface runs on under the navigation bar or gesture handle: the app draws edge to edge (main.dart). A design file's
-/// `components.nav_bar` sets the height (at least 56 dp), icon and label size, label weight and selected colour.
+/// The bottom tab bar on phones: the surface with a 1 px top border, 24 dp Lucide icons and 12 dp labels. The current
+/// tab's icon sits in the filled brand pill (56 × 32, white icon) with its label in the selected colour, one step
+/// bolder; the others are `textSecondary`. 64 dp tall (Android-sized targets), and the bar's surface runs on under the
+/// navigation bar or gesture handle: the app draws edge to edge (main.dart). A design file's `components.nav_bar` sets
+/// the height (at least 56 dp), icon and label size, label weight and selected colour.
 class PbTabBar extends StatelessWidget {
   const PbTabBar({super.key, required this.tabs, required this.index, required this.onSelect});
   final List<TabSpec> tabs;
@@ -181,10 +373,9 @@ class PbTabBar extends StatelessWidget {
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
     final nav = context.design.navBar;
     return Container(
-      decoration: BoxDecoration(color: p.surface, border: Border(top: BorderSide(color: p.border, width: 0.6))),
+      decoration: BoxDecoration(color: p.surface, border: Border(top: BorderSide(color: p.border))),
       padding: EdgeInsets.only(bottom: bottom),
-      // 64 dp plus the navigation-bar inset; each tab centres a 28 dp icon box and the label under it. (The Expo app's
-      // 49 pt iOS bar was too short on Android.)
+      // 64 dp plus the navigation-bar inset; each tab centres its 28 dp icon pill and the label under it.
       child: SizedBox(
         height: math.max(nav.height, touchTarget),
         child: Row(children: [
@@ -198,22 +389,31 @@ class PbTabBar extends StatelessWidget {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onSelect(i),
-                  child: TweenAnimationBuilder<Color?>(
-                    tween: ColorTween(end: i == index ? nav.selected(p) : p.textTertiary),
-                    duration: Motion.of(context, Motion.press),
-                    builder: (context, color, _) => Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        SizedBox(height: 28, child: Center(child: Icon(tabs[i].icon, size: nav.iconSize, color: color))),
-                        const SizedBox(height: 3),
-                        Text(
-                          tabs[i].title,
-                          style: TextStyle(fontFamily: 'Inter', fontWeight: fontWeightOf(nav.labelWeight), fontSize: nav.labelSize, height: 1.21, color: color),
-                          maxLines: 1,
-                          textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      AnimatedContainer(
+                        duration: Motion.of(context, Motion.press),
+                        curve: Motion.ease,
+                        width: 56,
+                        height: 28,
+                        decoration: BoxDecoration(color: i == index ? p.accent : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+                        child: Center(child: Icon(tabs[i].icon, size: nav.iconSize - 2, color: i == index ? p.onAccent : p.textSecondary)),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tabs[i].title,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontWeight: fontWeightOf(i == index ? math.min(nav.labelWeight + 100, 700) : nav.labelWeight),
+                          fontSize: nav.labelSize,
+                          height: 1.21,
+                          color: i == index ? nav.selected(p) : p.textSecondary,
                         ),
-                      ]),
-                    ),
+                        maxLines: 1,
+                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                      ),
+                    ]),
                   ),
                 ),
               ),

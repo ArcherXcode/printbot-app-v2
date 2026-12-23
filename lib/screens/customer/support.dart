@@ -125,10 +125,10 @@ class _TicketList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Semantics(header: true, child: PbText(title, variant: TextVariant.headline))),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Semantics(header: true, child: PbText(title, variant: TextVariant.calloutStrong))),
         for (var i = 0; i < tickets.length; i++)
           StaggeredIn(key: ValueKey(tickets[i]['id']), index: i, child: _TicketCard(ticket: tickets[i], viewer: viewer, onPressed: () => onOpen(tickets[i]))),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: PbText(footer, variant: TextVariant.footnote, tone: TextTone.textTertiary)),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: PbText(footer, variant: TextVariant.footnote, tone: TextTone.textTertiary)),
       ], 12));
 }
 
@@ -163,7 +163,7 @@ class _GetHelpCard extends StatelessWidget {
         if (!isShop) ...[
           const SizedBox(height: 8),
           const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
+            padding: EdgeInsets.symmetric(horizontal: 16),
             child: PbText('For a problem with an order, open the order and choose “Get help with this order”.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
           ),
         ],
