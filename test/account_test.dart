@@ -252,7 +252,9 @@ Map<String, Object> _routesFor(String role) => {
       'GET /vendor/catalog/services': [{'service_type': 'LEGAL_DOCUMENTS', 'is_enabled': true}],
     };
 
-Future<(ProviderContainer, _FakeHttp)> _pumpAccount(WidgetTester tester, String role) async {
+Future<(ProviderContainer, _FakeHttp)> _pumpSettings(WidgetTester tester, String role) => _pumpAccount(tester, role, path: '/settings');
+
+Future<(ProviderContainer, _FakeHttp)> _pumpAccount(WidgetTester tester, String role, {String path = '/settings/account'}) async {
   FlutterSecureStorage.setMockInitialValues({});
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -263,8 +265,8 @@ Future<(ProviderContainer, _FakeHttp)> _pumpAccount(WidgetTester tester, String 
     await Future<void>.delayed(const Duration(milliseconds: 10));
     await container.read(sessionProvider.notifier).signIn('demo', 'password123');
   });
-  final router = GoRouter(initialLocation: '/account', routes: [
-    GoRoute(path: '/account', builder: (_, _) => const AccountScreen()),
+  final router = GoRouter(initialLocation: path, routes: [
+    GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen(), routes: [GoRoute(path: 'account', builder: (_, _) => const AccountScreen())]),
   ]);
   addTearDown(router.dispose);
   await tester.binding.setSurfaceSize(const Size(412, 915));
@@ -298,14 +300,22 @@ Future<void> _finish(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 6));
 }
 
+/// The one password sheet before any security setting.
+Future<void> _unlock(WidgetTester tester) async {
+  expect(find.text('Enter your password'), findsOneWidget);
+  await tester.enterText(find.byType(TextField).last, 'password123');
+  await tester.tap(find.text('Unlock').last);
+  await _settle(tester);
+}
+
 Finder _scrollable() => find.byType(Scrollable).first;
 
 void accountScreenTests() {
   group('Account renders for each role (fake API)', () {
-    testWidgets('customer: profile, preferences, security, help, sign out; appearance applies at once', (tester) async {
-      final (container, _) = await _pumpAccount(tester, 'USER');
+    testWidgets('customer Settings: the account, preferences, help, sign out; appearance applies at once', (tester) async {
+      final (container, _) = await _pumpSettings(tester, 'USER');
       expect(find.text('Ananya Rao'), findsOneWidget);
-      expect(find.text('Profile, preferences and security.'), findsOneWidget);
+      expect(find.text('Your account and preferences.'), findsOneWidget);
       expect(find.text('27AAPFU0939F1ZV'), findsNothing, reason: 'a customer GSTIN on file is no longer shown or used');
       expect(find.text('Current location'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Appearance'), 200, scrollable: _scrollable());
@@ -314,14 +324,19 @@ void accountScreenTests() {
       await tester.tap(find.text('Dark'));
       await _settle(tester);
       expect(container.read(appearanceProvider), AppearanceMode.dark);
-      expect(Theme.of(tester.element(find.text('Profile, preferences and security.'))).brightness, Brightness.dark);
+      expect(Theme.of(tester.element(find.text('Your account and preferences.'))).brightness, Brightness.dark);
       await tester.tap(find.text('Done'));
       await _settle(tester);
+      await tester.scrollUntilVisible(find.text('Sign out'), 200, scrollable: _scrollable());
+      expect(find.text('Payments and refunds'), findsNothing, reason: 'its own tab');
+      expect(find.text('Help and support'), findsOneWidget);
+      expect(find.text('Change password'), findsNothing, reason: 'inside Account');
+      await tester.scrollUntilVisible(find.text('Ananya Rao'), -200, scrollable: _scrollable());
+      await tester.tap(find.text('Ananya Rao'));
+      await _settle(tester);
+      expect(find.text('Profile, sign-in and security.'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Secure devices'), 200, scrollable: _scrollable());
       expect(find.text("For legal documents. This phone isn't set up."), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Sign out'), 200, scrollable: _scrollable());
-      expect(find.text('Payments and refunds'), findsOneWidget);
-      expect(find.text('Help and support'), findsOneWidget);
       expect(find.text('Delete account'), findsNothing, reason: 'it is inside Edit profile');
       await _finish(tester);
     });
@@ -349,6 +364,8 @@ void accountScreenTests() {
       auth.allow = false;
       await tester.tap(find.byType(PbSwitch).last);
       await _settle(tester);
+      expect(auth.prompts, isEmpty, reason: 'the password first');
+      await _unlock(tester);
       expect(auth.prompts, ['Unlock with your fingerprint']);
       expect(container.read(biometricsProvider).enabled, isFalse, reason: 'cancelled at the prompt');
 
@@ -376,7 +393,9 @@ void accountScreenTests() {
       await tester.scrollUntilVisible(find.text('Change password'), 200, scrollable: _scrollable());
       await tester.tap(find.text('Change password'));
       await _settle(tester);
-      await tester.enterText(find.byType(TextField).at(1), 'short');
+      await _unlock(tester);
+      expect(find.text('Current password'), findsNothing);
+      await tester.enterText(find.byType(TextField).first, 'short');
       await tester.tap(find.text('Change password').last);
       await _settle(tester);
       expect(find.text('Use at least 8 characters for the new password.'), findsOneWidget);
@@ -390,14 +409,15 @@ void accountScreenTests() {
       await tester.scrollUntilVisible(find.text('Two-step verification'), 200, scrollable: _scrollable());
       await tester.tap(find.text('Two-step verification'));
       await _settle(tester);
+      await _unlock(tester);
       expect(find.text('Email code'), findsOneWidget);
       expect(find.text('Turn on email codes'), findsOneWidget);
       await _finish(tester);
     });
 
     testWidgets('shop: shop rows, offers running, legal documents, payout cycle and calculator', (tester) async {
-      await _pumpAccount(tester, 'VENDOR');
-      expect(find.text('Your shop, payouts and security.'), findsOneWidget);
+      await _pumpSettings(tester, 'VENDOR');
+      expect(find.text('Your account, shop and payouts.'), findsOneWidget);
       expect(find.text('Open for orders'), findsOneWidget);
       expect(find.text('09:00–21:00'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Status'), 200, scrollable: _scrollable());
@@ -427,9 +447,9 @@ void accountScreenTests() {
     testWidgets('admin: pushed under the cobalt bar, no shop or customer rows', (tester) async {
       await _pumpAccount(tester, 'ADMIN');
       expect(find.text('PrintBot admin'), findsOneWidget);
-      expect(find.text('Profile and security.'), findsOneWidget);
+      expect(find.text('Profile, sign-in and security.'), findsOneWidget);
       expect(find.text('Location'), findsNothing);
-      await tester.scrollUntilVisible(find.text('Sign out'), 200, scrollable: _scrollable());
+      await tester.scrollUntilVisible(find.text('Sign out of all devices'), 200, scrollable: _scrollable());
       expect(find.text('Secure devices'), findsNothing);
       expect(find.text('Help and support'), findsNothing);
       expect(find.text('Delete account'), findsNothing);

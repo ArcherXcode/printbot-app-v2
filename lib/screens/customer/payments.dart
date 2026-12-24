@@ -8,6 +8,7 @@ import '../../core/auth/session.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/orders/common.dart';
+import '../../features/orders/notifications_bell.dart';
 import '../../ui/ui.dart';
 import 'orders/order_format.dart';
 import '../../features/orders/orders_data.dart' show ordersRevisionProvider;
@@ -53,8 +54,7 @@ List<Json> uniquePayments(Iterable<Json> rows) {
   return byKey.values.toList();
 }
 
-/// Payments and refunds (expoPrintbotApp app/(private)/(more)/payments.tsx, Account → Help and legal): a cobalt hero,
-/// the status filter overlapping it, the payments. Tapping one opens its order.
+/// Payments and refunds (the Payments tab): the status filter, then the payments. Tapping one opens its details.
 class PaymentsScreen extends ConsumerStatefulWidget {
   const PaymentsScreen({super.key});
 
@@ -116,24 +116,17 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
             child: _PaymentRow(
               item: items[i],
               separator: i < items.length - 1,
-              onPressed: _str(items[i]['order_id']) == null ? null : () => context.go('/orders/${_str(items[i]['order_id'])}'),
+              onPressed: _str(items[i]['id']) == null ? null : () => context.push('/payments/${Uri.encodeComponent(_str(items[i]['id'])!)}', extra: items[i]),
             ),
           ),
       ]);
     }
 
     return PbScreen(
-      navBar: NavBarStyle.brand,
-      title: 'Payments and refunds',
-      // The filter tabs sit under the header, not across its edge.
-      brandOverlap: false,
+      navBar: NavBarStyle.none,
+      title: 'Payments',
       onRefresh: _refresh,
-      brandHeader: const BrandHero(
-        icon: LucideIcons.credit_card,
-        eyebrow: 'Your account',
-        title: 'Payments and refunds',
-        subtitle: 'What you paid for each order, and any refunds.',
-      ),
+      header: const PageHeader(title: 'Payments', back: false, subtitle: 'What you paid, and any refunds.', actions: [NotificationsBell()]),
       children: [
         SegmentBar<String>(
           semanticLabel: 'Payment status',
@@ -155,7 +148,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 const _tile = 40.0;
 const _gap = 12.0;
 
-/// Status tile · shop + amount · ref and date · payment and refund pills · chevron when it opens an order.
+/// Status tile · shop + amount · ref and date · payment and refund pills · chevron when it opens.
 class _PaymentRow extends StatelessWidget {
   const _PaymentRow({required this.item, required this.separator, this.onPressed});
   final Json item;

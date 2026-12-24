@@ -271,7 +271,7 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
         ListSection(
           footer: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             PbText(
-              "Prices include GST. Payment processing and PrintBot's commission come off each order; the rest is paid to your bank. Change your payout cycle in Account.",
+              "Prices include GST. Payment processing and PrintBot's commission come off each order; the rest is paid to your bank. Change your payout cycle in Settings.",
               variant: TextVariant.footnote,
               tone: TextTone.textTertiary,
             ),

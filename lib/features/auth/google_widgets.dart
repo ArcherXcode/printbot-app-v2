@@ -42,11 +42,14 @@ class GoogleTile extends StatelessWidget {
 }
 
 /// "Continue with Google" as Google's branding asks (Android Sign in with Google): a neutral button with the full-colour
-/// G and Roboto Medium, light (white, grey outline) or dark (#131314) with the app's theme. The same height and corners
+/// G and Roboto Medium, light (white, the kit's outline) or dark (#131314) with the app's theme. The same height and corners
 /// as the kit's large buttons, at least 48 dp tall to tap.
 class GoogleButton extends StatelessWidget {
-  const GoogleButton({super.key, required this.label, required this.onPressed, this.loading = false});
+  const GoogleButton({super.key, required this.label, required this.onPressed, this.loading = false, this.semanticLabel});
   final String label;
+
+  /// The whole of it ("Continue with Google") when [label] is short.
+  final String? semanticLabel;
   final VoidCallback? onPressed;
   final bool loading;
 
@@ -55,14 +58,13 @@ class GoogleButton extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final background = dark ? const Color(0xFF131314) : const Color(0xFFFFFFFF);
     final pressedBackground = dark ? const Color(0xFF1F1F20) : const Color(0xFFF2F3F3);
-    final border = dark ? const Color(0xFF8E918F) : const Color(0xFF747775);
     final foreground = dark ? const Color(0xFFE3E3E3) : const Color(0xFF1F1F1F);
     final disabled = onPressed == null;
     final textScaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
     return Opacity(
       opacity: disabled && !loading ? 0.4 : 1,
       child: PressableScale(
-        semanticLabel: label,
+        semanticLabel: semanticLabel ?? label,
         excludeChildSemantics: true,
         onPressed: disabled || loading
             ? null
@@ -83,7 +85,7 @@ class GoogleButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: pressed && !loading ? pressedBackground : background,
                 borderRadius: BorderRadius.circular(context.design.button.shape == ButtonShape.pill ? PbRadii.pill : context.radii.control),
-                border: Border.all(color: border),
+                border: Border.all(color: context.pb.borderStrong),
               ),
               child: child,
             ),
@@ -93,14 +95,14 @@ class GoogleButton extends StatelessWidget {
             ? Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: foreground)))
             : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const GoogleMark(size: 20),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Flexible(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textScaler: textScaler,
-                    style: TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w500, fontSize: 15, height: 1.3, color: foreground, letterSpacing: 0.1),
+                    style: TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w500, fontSize: 16, height: 1.3, color: foreground, letterSpacing: 0.1),
                   ),
                 ),
               ]),

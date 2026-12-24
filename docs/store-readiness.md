@@ -17,7 +17,7 @@ needed from the owner or a Mac. Keep this in step with `ios/Runner/PrivacyInfo.x
 | Android permissions | `INTERNET`, `ACCESS_COARSE_LOCATION`/`ACCESS_FINE_LOCATION` (foreground only, shops near you), `USE_BIOMETRIC` (plus `USE_FINGERPRINT` from local_auth), `POST_NOTIFICATIONS`, and the plugins' `ACCESS_NETWORK_STATE`, `VIBRATE`, `WAKE_LOCK`, FCM `c2dm.RECEIVE`. No storage, photo/video, camera, SMS, call-log or `QUERY_ALL_PACKAGES` permissions: photos come from the system photo picker and the camera opens through the system camera app. |
 | SDK levels | `targetSdk 36`, `compileSdk 37`, `minSdk 24`: meets Play's target-API requirement. |
 | Data on the phone | An encrypted (SQLCipher, AES-256) copy of what the app last showed, for offline use: orders, the pickup code of a ready order, notifications, support requests, the active chat, the shop's board, earnings and settings; never files, legal documents, passwords, bank/tax or payment details; admins keep nothing. Key in the Keystore; deleted at sign-out, account switch and account deletion; pruned after 30 days. `android:allowBackup="false"` plus backup and data-extraction rules that exclude everything (no cloud backup, no device-to-device transfer). See [offline.md](offline.md). |
-| Account deletion | In the app: Account → Edit profile → Delete account (asks for the password; shops close their shop account the same way). On the web: https://www.printbot.cloud/delete-account. |
+| Account deletion | In the app: Settings → Account → Edit profile → Delete account (asks for the password; shops close their shop account the same way). On the web: https://www.printbot.cloud/delete-account. |
 | iOS | Purpose strings for location (when in use), camera, photo library and Face ID; `PrivacyInfo.xcprivacy` (no tracking; data types below; UserDefaults `CA92.1`, file timestamps `C617.1`) added to the Runner target's resources; iPad supports all four orientations (multitasking); launch screen uses the brand colour in light and the neutral dark in dark mode; 1024 pt App Store icon is opaque. |
 | Release builds | `PRINTBOT_SIGNING_PROPERTIES=".../key.properties" flutter build appbundle --release` gives `build/app/outputs/bundle/release/app-release.aab` (70 MB, signed with the release key, SHA-256 `1D:9D:C7:39…`). The website keeps using `flutter build apk --release --split-per-abi`. |
 
@@ -74,7 +74,7 @@ No ads, no analytics or crash-reporting SDKs, no data sold, no tracking. The off
 **App Review notes:**
 
 - Printing is a physical service used outside the app, so paying through Razorpay instead of in-app purchase is allowed (guideline 3.1.3(e)).
-- Account deletion is in the app (Account → Edit profile → Delete account), as required (5.1.1(v)).
+- Account deletion is in the app (Settings → Account → Edit profile → Delete account), as required (5.1.1(v)).
 - Sign in with Apple isn't required: there is no third-party or social sign-in (4.8).
 - Provide a demo customer account on production with an order to look at, and explain that payments are live, collection happens at the shop counter with the 6-digit pickup code, and location is optional.
 - The app is universal (iPhone and iPad): iPad screens must look complete (the adaptive layouts above), and every orientation works.

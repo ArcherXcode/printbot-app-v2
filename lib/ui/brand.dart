@@ -227,8 +227,11 @@ class _Gutter extends StatelessWidget {
 /// text on the header's blue (selected: white with blue text), in a 48 dp tap area; one that
 /// only states something is a tag ([asTag]) — beside the title when it is in a header's children.
 class BrandChip extends StatelessWidget {
-  const BrandChip({super.key, required this.label, this.value, this.icon, this.trailingIcon, this.onPressed, this.selected, this.semanticLabel, this.semanticHint, this.tone});
+  const BrandChip({super.key, required this.label, this.value, this.icon, this.trailingIcon, this.onPressed, this.selected, this.semanticLabel, this.semanticHint, this.tone, this.toolbar = false});
   final String label;
+
+  /// Beside a search field: as tall as it, with the same outline.
+  final bool toolbar;
   final Object? value;
   final IconData? icon, trailingIcon;
   final VoidCallback? onPressed;
@@ -253,12 +256,13 @@ class BrandChip extends StatelessWidget {
     final fg = onBrand ? (isSelected ? p.brandSurface : p.onBrand) : (isSelected ? p.onAccent : p.text);
     final muted = onBrand ? (isSelected ? p.brandSurface : p.onBrandSecondary) : (isSelected ? p.onAccent : p.textSecondary);
     final fill = onBrand ? (isSelected ? p.onBrand : p.brandOverlay) : (isSelected ? p.accent : p.surface);
-    final outline = onBrand ? Colors.transparent : (isSelected ? p.accent : p.borderStrong);
+    final outline = onBrand ? Colors.transparent : (isSelected ? p.accent : (toolbar ? p.border : p.borderStrong));
+    final height = toolbar ? Layout.toolbarHeight : 36.0;
     final spoken = semanticLabel ?? (value != null ? '$value $label' : label);
     Widget chip(bool pressed) => AnimatedContainer(
           duration: Motion.of(context, Motion.press),
-          constraints: const BoxConstraints(minHeight: 36),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          constraints: BoxConstraints(minHeight: height),
+          padding: EdgeInsets.symmetric(horizontal: toolbar ? 16 : 12),
           decoration: BoxDecoration(
             color: !pressed || isSelected ? fill : (onBrand ? Color.alphaBlend(p.brandOverlay, p.brandOverlay) : p.surfaceSunken),
             borderRadius: BorderRadius.circular(999),
@@ -281,7 +285,7 @@ class BrandChip extends StatelessWidget {
         onPressed!();
       },
       // The pill is drawn 36 dp tall; the tap area around it is 48 dp (Android's minimum, store checks).
-      builder: (context, pressed) => Padding(padding: const EdgeInsets.symmetric(vertical: (touchTarget - 36) / 2), child: chip(pressed)),
+      builder: (context, pressed) => Padding(padding: EdgeInsets.symmetric(vertical: toolbar ? 0 : (touchTarget - 36) / 2), child: chip(pressed)),
     );
   }
 }

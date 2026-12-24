@@ -8,7 +8,7 @@ import 'package:printbot/ui/ui.dart';
 
 import 'support/sign_in_fakes.dart';
 
-/// Account → Sign-in and security (docs/sign-in-methods.md; owner decision 5: shop owners get passkeys and an
+/// Settings → Account → Sign-in and security (docs/sign-in-methods.md; owner decision 5: shop owners get passkeys and an
 /// authenticator, made prominent): the section's place and rows for each role, and the passkey, recovery code, two-step
 /// and Google account sheets against the real API client over a faked API and a faked Credential Manager.
 void main() {
@@ -26,6 +26,8 @@ void main() {
     api.routes['GET /vendor/coupons'] = (body) => Reply.ok({'items': [], 'page': 1, 'limit': 50, 'total': 0});
     api.routes['GET /vendor/catalog/services'] = (body) => Reply.ok([]);
     api.routes['GET /auth/methods/config'] = (body) => methodsConfig();
+    // Also what checks the password that unlocks the settings.
+    api.routes['POST /auth/passkeys/registration/options'] = (body) => Reply.ok({'ceremony_id': 'reg-1', 'public_key': creationOptions}, status: 201);
     api.routes['POST /auth/google/nonce'] = (body) => Reply.ok({'nonce': 'n-1', 'expires_in': 600}, status: 201);
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(deviceChannel, (call) async => call.method == 'model' ? 'Google Pixel 8' : null);
@@ -58,11 +60,11 @@ void main() {
 
   const pixel = {'id': 'p1', 'name': 'Pixel 8', 'created_at': '2026-12-20T06:30:00Z', 'last_used_at': null, 'transports': ['internal'], 'synced': false};
 
-  Future<SignInApp> open(WidgetTester tester, {String role = 'USER', Brightness brightness = Brightness.light, double textScale = 1}) async {
+  Future<SignInApp> open(WidgetTester tester, {String role = 'USER', Brightness brightness = Brightness.light, double textScale = 1, bool settings = false}) async {
     api.role = role;
     late SignInApp app;
     await tester.runAsync(() async {
-      app = await SignInApp.create(api: api, phone: phone, screens: {'/account': (_) => const AccountScreen()}, initial: '/account', signIn: true);
+      app = await SignInApp.create(api: api, phone: phone, screens: {'/account': (_) => const AccountScreen(), '/settings': (_) => const SettingsScreen(), '/settings/account': (_) => const AccountScreen()}, initial: settings ? '/settings' : '/account', signIn: true);
     });
     await app.pump(tester, brightness: brightness, textScale: textScale);
     return app;
@@ -87,43 +89,53 @@ void main() {
     await tap(tester, find.text(title));
   }
 
+  /// The one password sheet, which opens every security setting.
+  Future<void> unlock(WidgetTester tester, [String password = 'secret123']) async {
+    expect(find.text('Enter your password'), findsOneWidget);
+    await tester.enterText(field('Password').last, password);
+    await tapButton(tester, 'Unlock');
+  }
+
+  Future<void> openLocked(WidgetTester tester, String title) async {
+    await openRow(tester, title);
+    await unlock(tester);
+    expect(find.text('Enter your password'), findsNothing);
+  }
+
   double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
 
   group('the section on the Account page', () {
-    testWidgets("shop owner: Sign-in and security comes first, with a nudge until there's a passkey or two-step", (tester) async {
+    testWidgets("shop owner's Settings: the account, a nudge until there's a passkey or two-step, then the shop", (tester) async {
       methods();
-      await open(tester, role: 'VENDOR');
+      await open(tester, role: 'VENDOR', settings: true);
       expect(find.text('Protect your shop account'), findsOneWidget);
       expect(find.text("Add a passkey or turn on an authenticator app, so a stolen password alone can't get in."), findsOneWidget);
-      // The page's order: profile, then Sign-in and security, then the shop.
       expect(top(tester, 'Ananya Rao'), lessThan(top(tester, 'Protect your shop account')));
-      expect(top(tester, 'Protect your shop account'), lessThan(top(tester, 'Sign-in and security')));
-      await tester.scrollUntilVisible(find.text('Shop'), 200, scrollable: screenScroll());
-      expect(top(tester, 'Sign-in and security'), lessThan(top(tester, 'Shop')));
+      expect(top(tester, 'Protect your shop account'), lessThan(top(tester, 'Shop')));
+      expect(find.text('Sign-in and security'), findsNothing, reason: 'inside Account');
       await tester.scrollUntilVisible(find.text('Payouts and fees'), 200, scrollable: screenScroll());
       expect(top(tester, 'Shop'), lessThan(top(tester, 'Payouts and fees')));
       await tester.scrollUntilVisible(find.text('Preferences'), 200, scrollable: screenScroll());
       expect(top(tester, 'Payouts and fees'), lessThan(top(tester, 'Preferences')));
-      expect(find.text("Your shop's payouts depend on this account. Keep it locked down."), findsOneWidget);
       await finish(tester);
     });
 
-    testWidgets("the nudge's action adds a passkey; gone once there is one, or two-step is on", (tester) async {
+    testWidgets('the nudge opens Account; gone once there is a passkey, or two-step is on', (tester) async {
       methods();
-      await open(tester, role: 'VENDOR');
-      await tap(tester, find.text('Add a passkey'));
-      expect(find.text('No passkeys yet'), findsOneWidget);
+      await open(tester, role: 'VENDOR', settings: true);
+      await tap(tester, find.text('Open sign-in and security'));
+      expect(find.text('Sign-in and security'), findsOneWidget);
+      expect(find.text('Change password'), findsOneWidget);
       await finish(tester);
 
       methods(passkeys: [pixel]);
-      await open(tester, role: 'VENDOR');
+      await open(tester, role: 'VENDOR', settings: true);
       expect(find.text('Protect your shop account'), findsNothing);
-      expect(find.text('Sign-in and security'), findsOneWidget);
       await finish(tester);
 
       methods(twoFactor: 'authenticator', recovery: {'available': true, 'remaining': 10, 'total': 10, 'created_at': '2026-12-20T06:30:00Z'});
       api.profile = {'is_2fa_enabled': true};
-      await open(tester, role: 'VENDOR');
+      await open(tester, role: 'VENDOR', settings: true);
       expect(find.text('Protect your shop account'), findsNothing);
       await finish(tester);
     });
@@ -131,7 +143,6 @@ void main() {
     testWidgets('customer: in place of Security, rows for what the server offers', (tester) async {
       methods();
       await open(tester);
-      expect(find.text('Protect your shop account'), findsNothing, reason: 'the nudge is for shops');
       await tester.scrollUntilVisible(find.text('Sign out of all devices'), 200, scrollable: screenScroll());
       expect(find.text('Security'), findsNothing);
       expect(top(tester, 'Sign-in and security'), lessThan(top(tester, 'Change password')));
@@ -145,7 +156,6 @@ void main() {
       expect(top(tester, 'Passkeys'), lessThan(top(tester, 'Two-step verification')));
       expect(top(tester, 'Two-step verification'), lessThan(top(tester, 'Google account')));
       expect(top(tester, 'Google account'), lessThan(top(tester, 'Sign out of all devices')));
-      expect(top(tester, 'Preferences'), lessThan(top(tester, 'Sign-in and security')), reason: 'a customer keeps it after Preferences');
       await finish(tester);
     });
 
@@ -182,6 +192,67 @@ void main() {
     });
   });
 
+  group('the lock: one password for every security setting', () {
+    testWidgets('asked once, then every setting opens; closing the app locks them again', (tester) async {
+      methods(googleLinked: true);
+      await open(tester);
+      await openLocked(tester, 'Passkeys');
+      expect(find.text('No passkeys yet'), findsOneWidget);
+      await tap(tester, find.text('Close'));
+      await openRow(tester, 'Google account');
+      expect(find.text('Enter your password'), findsNothing, reason: 'still unlocked');
+      expect(find.widgetWithText(PbButton, 'Unlink Google account'), findsOneWidget);
+      await tap(tester, find.text('Close'));
+
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await settle(tester);
+      await openRow(tester, 'Google account');
+      expect(find.text('Enter your password'), findsOneWidget, reason: 'the app was minimised');
+      await finish(tester);
+    });
+
+    testWidgets("a wrong password says so in the sheet and opens nothing; the notification shade doesn't lock", (tester) async {
+      methods();
+      await open(tester);
+      await openRow(tester, 'Change password');
+      await tapButton(tester, 'Unlock');
+      expect(find.text('Enter your password.'), findsOneWidget);
+      api.routes['POST /auth/passkeys/registration/options'] = (body) => Reply.fail(401, 'Password is incorrect');
+      await unlock(tester, 'wrong');
+      expect(find.text("That password isn't right. Try again."), findsOneWidget);
+      expect(find.text('New password'), findsNothing);
+      // Right, but the account can't add passkeys: the settings open all the same.
+      api.routes['POST /auth/passkeys/registration/options'] = (body) => Reply.fail(400, 'Confirm your email address before adding a passkey.', code: 'EMAIL_NOT_VERIFIED');
+      await unlock(tester);
+      expect(find.text('New password'), findsOneWidget);
+      await tap(tester, find.text('Cancel'));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      await openRow(tester, 'Change password');
+      expect(find.text('Enter your password'), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('a server that cannot check it first: a wrong password is asked for again at the change', (tester) async {
+      methods(passkeysOffered: false);
+      await open(tester);
+      await openRow(tester, 'Change password');
+      await unlock(tester, 'wrong');
+      await tester.enterText(field('New password'), 'newsecret1');
+      await tester.enterText(field('Repeat new password'), 'newsecret1');
+      api.routes['POST /auth/change-password'] = (body) => body['current_password'] == 'secret123' ? Reply.ok({'changed': true}) : Reply.fail(401, 'Password is incorrect');
+      await tapButton(tester, 'Change password');
+      expect(find.text("That password isn't right. Try again."), findsOneWidget);
+      await unlock(tester);
+      expect(api.last('POST /auth/change-password').json['current_password'], 'secret123');
+      expect(find.text('New password'), findsNothing, reason: 'changed: the sheet closed');
+      await finish(tester);
+    });
+  });
+
   group('passkeys', () {
     void ceremonies() {
       api.routes['POST /auth/passkeys/registration/options'] = (body) => Reply.ok({'ceremony_id': 'reg-1', 'public_key': creationOptions}, status: 201);
@@ -194,14 +265,10 @@ void main() {
       methods();
       ceremonies();
       await open(tester);
-      await openRow(tester, 'Passkeys');
+      await openLocked(tester, 'Passkeys');
       expect(find.text('No passkeys yet'), findsOneWidget);
       expect(tester.widget<TextField>(field('Name')).controller!.text, 'Google Pixel 8');
-      await tapButton(tester, 'Add passkey');
-      expect(find.text('Enter your password.'), findsOneWidget);
-      expect(api.calls, isNot(contains('POST /auth/passkeys/registration/options')));
-
-      await tester.enterText(field('Your password'), 'secret123');
+      expect(find.widgetWithText(PbTextField, 'Password'), findsNothing, reason: 'no password field in the feature');
       methods(passkeys: [pixel]);
       await tapButton(tester, 'Add passkey');
       expect(api.last('POST /auth/passkeys/registration/options').json, {'password': 'secret123'});
@@ -211,7 +278,6 @@ void main() {
       expect(find.text('Your passkeys'), findsOneWidget);
       expect(find.text('Pixel 8'), findsOneWidget);
       expect(find.text('Added 20 Dec 2026 · not used yet'), findsOneWidget);
-      expect(tester.widget<TextField>(field('Your password')).controller!.text, isEmpty);
       await finish(tester);
     });
 
@@ -219,13 +285,14 @@ void main() {
       methods();
       ceremonies();
       await open(tester);
-      await openRow(tester, 'Passkeys');
-      await tester.enterText(field('Your password'), 'wrong');
-
-      api.routes['POST /auth/passkeys/registration/options'] = (body) => Reply.fail(401, 'Password is incorrect');
+      await openLocked(tester, 'Passkeys');
+      // The password changed elsewhere meanwhile: asked for again, then the change goes on.
+      api.routes['POST /auth/passkeys/registration/options'] = (body) => body['password'] == 'new-one' ? Reply.fail(400, 'Not now.') : Reply.fail(401, 'Password is incorrect');
       await tapButton(tester, 'Add passkey');
       expect(find.text("That password isn't right. Try again."), findsOneWidget);
       expect(phone.calls, isEmpty);
+      await unlock(tester, 'new-one');
+      expect(find.text('Not now.'), findsOneWidget);
 
       api.routes['POST /auth/passkeys/registration/options'] = (body) => Reply.fail(400, 'Confirm your email address before adding a passkey.', code: 'EMAIL_NOT_VERIFIED');
       await tapButton(tester, 'Add passkey');
@@ -257,8 +324,9 @@ void main() {
       ceremonies();
       await open(tester);
       await openRow(tester, 'Passkeys');
+      await tapButton(tester, 'Use a passkey');
       await tester.enterText(field('Name'), 'Tablet');
-      await tapButton(tester, 'Use a passkey instead of your password');
+      await tapButton(tester, 'Add passkey');
       expect(phone.calls, ['get', 'create']);
       expect(api.last('POST /auth/passkeys/reauth').json, {'ceremony_id': 're-1', 'credential': usedCredential});
       expect(api.last('POST /auth/passkeys/registration/options').json, {'reauth_token': 'proof-1'});
@@ -271,7 +339,7 @@ void main() {
       methods();
       phone.supported = false;
       await open(tester);
-      await openRow(tester, 'Passkeys');
+      await openLocked(tester, 'Passkeys');
       expect(find.text("This phone can't make passkeys. Add one from PrintBot on the web or another phone."), findsOneWidget);
       expect(find.widgetWithText(PbButton, 'Add passkey'), findsNothing);
       await finish(tester);
@@ -281,7 +349,7 @@ void main() {
       methods(passkeys: [pixel]);
       api.routes['PATCH /auth/passkeys/p1'] = (body) => Reply.ok({'passkey': {...pixel, 'name': body['name']}});
       await open(tester);
-      await openRow(tester, 'Passkeys');
+      await openLocked(tester, 'Passkeys');
       await tap(tester, find.text('Pixel 8'));
       await tap(tester, find.text('Rename'));
       expect(find.text('Rename passkey'), findsOneWidget);
@@ -301,25 +369,23 @@ void main() {
       api.routes['DELETE /auth/passkeys/p1'] = (body) => Reply.ok({'removed': true, 'id': 'p1'});
       ceremonies();
       await open(tester);
-      await openRow(tester, 'Passkeys');
+      await openLocked(tester, 'Passkeys');
       await tap(tester, find.text('Pixel 8'));
       await tap(tester, find.text('Remove'));
       expect(find.text('Remove “Pixel 8”?'), findsOneWidget);
-      await tapButton(tester, 'Remove passkey');
-      expect(find.text('Enter your password.'), findsOneWidget);
       api.routes['DELETE /auth/passkeys/p1'] = (body) => Reply.fail(401, 'Password is incorrect');
-      await tester.enterText(field('Your password').last, 'wrong');
       await tapButton(tester, 'Remove passkey');
       expect(find.text("That password isn't right. Try again."), findsOneWidget);
 
-      api.routes['POST /auth/passkeys/reauth'] = (body) => Reply.fail(401, 'The passkey confirmation expired. Try again.', code: 'REAUTH_EXPIRED');
-      await tapButton(tester, 'Confirm with a passkey instead');
+      // With a passkey instead of the password.
+      await tapButton(tester, 'Use a passkey');
+      api.routes['DELETE /auth/passkeys/p1'] = (body) => Reply.fail(401, 'The passkey confirmation expired. Try again.', code: 'REAUTH_EXPIRED');
+      if (find.text('The passkey confirmation expired. Try again.').evaluate().isEmpty) await tapButton(tester, 'Remove passkey');
       expect(find.text('The passkey confirmation expired. Try again.'), findsOneWidget);
 
-      ceremonies();
       api.routes['DELETE /auth/passkeys/p1'] = (body) => Reply.ok({'removed': true, 'id': 'p1'});
       methods();
-      await tapButton(tester, 'Confirm with a passkey instead');
+      await tapButton(tester, 'Remove passkey');
       expect(api.last('DELETE /auth/passkeys/p1').json, {'reauth_token': 'proof-1'});
       expect(find.text('Passkey removed'), findsOneWidget);
       expect(find.text('“Pixel 8” can no longer sign you in.'), findsOneWidget);
@@ -336,19 +402,15 @@ void main() {
       api.profile = {'is_2fa_enabled': true};
       api.routes['POST /auth/recovery-codes'] = (body) => Reply.ok({'codes': codes, 'remaining': 10, 'total': 10, 'created_at': '2026-12-23T10:00:00Z'}, status: 201);
       await open(tester);
-      await openRow(tester, 'Recovery codes');
+      await openLocked(tester, 'Recovery codes');
       expect(find.text('3 of 10 left'), findsWidgets);
       expect(find.text('Made on 20 Dec 2026. Making new codes stops the old ones from working.'), findsOneWidget);
-      await tapButton(tester, 'Make new codes');
-      expect(find.text('Enter your password.'), findsOneWidget);
       api.routes['POST /auth/recovery-codes'] = (body) => Reply.fail(401, 'Password is incorrect');
-      await tester.enterText(field('Your password'), 'wrong');
       await tapButton(tester, 'Make new codes');
       expect(find.text("That password isn't right. Try again."), findsOneWidget);
 
       api.routes['POST /auth/recovery-codes'] = (body) => Reply.ok({'codes': codes, 'remaining': 10, 'total': 10, 'created_at': '2026-12-23T10:00:00Z'}, status: 201);
-      await tester.enterText(field('Your password'), 'secret123');
-      await tapButton(tester, 'Make new codes');
+      await unlock(tester);
       expect(api.last('POST /auth/recovery-codes').json, {'password': 'secret123'});
       expect(find.text('Save these codes now'), findsOneWidget);
       for (final code in codes) {
@@ -371,9 +433,8 @@ void main() {
       await open(tester);
       await tester.scrollUntilVisible(find.text('Recovery codes'), 200, scrollable: screenScroll());
       expect(find.text('Not made yet. Make them in case you lose your phone.'), findsOneWidget);
-      await openRow(tester, 'Recovery codes');
+      await openLocked(tester, 'Recovery codes');
       expect(find.text('None made yet'), findsOneWidget);
-      await tester.enterText(field('Your password'), 'secret123');
       await tapButton(tester, 'Make recovery codes');
       expect(find.text('Recovery codes need an authenticator app. Turn it on first.'), findsOneWidget);
       await finish(tester);
@@ -385,9 +446,8 @@ void main() {
       api.routes['POST /auth/2fa/authenticator/enable'] = (body) => Reply.ok({'enabled': true}, status: 201);
       api.routes['POST /auth/recovery-codes'] = (body) => Reply.ok({'codes': codes, 'remaining': 10, 'total': 10, 'created_at': '2026-12-23T10:00:00Z'}, status: 201);
       await open(tester);
-      await openRow(tester, 'Two-step verification');
-      await tap(tester, find.text('Authenticator app'));
-      await tester.enterText(field('Your password'), 'secret123');
+      await openLocked(tester, 'Two-step verification');
+      await tap(tester, find.text('Authenticator app').last);
       await tapButton(tester, 'Set up authenticator app');
       await tester.enterText(field('6-digit code'), '123456');
       await tapButton(tester, 'Confirm');
@@ -405,9 +465,8 @@ void main() {
       api.routes['POST /auth/2fa/authenticator/setup'] = (body) => Reply.ok({'secret': 'JBSWY3DPEHPK3PXP', 'otpauth_url': 'otpauth://totp/x'}, status: 201);
       api.routes['POST /auth/2fa/authenticator/enable'] = (body) => Reply.ok({'enabled': true}, status: 201);
       await open(tester);
-      await openRow(tester, 'Two-step verification');
-      await tap(tester, find.text('Authenticator app'));
-      await tester.enterText(field('Your password'), 'secret123');
+      await openLocked(tester, 'Two-step verification');
+      await tap(tester, find.text('Authenticator app').last);
       await tapButton(tester, 'Set up authenticator app');
       await tester.enterText(field('6-digit code'), '123456');
       await tapButton(tester, 'Confirm');
@@ -422,13 +481,8 @@ void main() {
       methods();
       api.routes['POST /auth/google/link'] = (body) => Reply.ok({'linked': true, 'linked_at': '2026-12-23T10:00:00Z', 'last_used_at': null}, status: 201);
       await open(tester);
-      await openRow(tester, 'Google account');
+      await openLocked(tester, 'Google account');
       expect(find.text("Link a Google account to sign in with it. PrintBot keeps only the account's id: not your Google email, name or photo."), findsOneWidget);
-      expect(find.text('Enter your password first.'), findsOneWidget);
-      await tap(tester, find.bySemanticsLabel('Continue with Google'));
-      expect(phone.calls, isEmpty, reason: 'nothing happens without the password');
-      await tester.enterText(field('Your PrintBot password'), 'secret123');
-      await settle(tester, 2);
       methods(googleLinked: true);
       await tap(tester, find.bySemanticsLabel('Continue with Google'));
       expect(phone.lastNonce, 'n-1');
@@ -442,18 +496,15 @@ void main() {
     testWidgets("link refusals in the API's words; a closed Google sheet says nothing", (tester) async {
       methods();
       await open(tester);
-      await openRow(tester, 'Google account');
-      await tester.enterText(field('Your PrintBot password'), 'secret123');
-      await settle(tester, 2);
+      await openLocked(tester, 'Google account');
       for (final (status, code, message) in [
         (409, 'GOOGLE_ALREADY_LINKED', 'That Google account signs in to another PrintBot account.'),
         (409, 'GOOGLE_LINKED_ALREADY', 'This account already has a Google account. Unlink it first.'),
         (401, 'GOOGLE_TOKEN_REFUSED', "Google couldn't confirm who you are. Try again."),
-        (401, null, "That password isn't right. Try again."),
       ]) {
-        api.routes['POST /auth/google/link'] = (body) => Reply.fail(status, code == null ? 'Password is incorrect' : message, code: code);
+        api.routes['POST /auth/google/link'] = (body) => Reply.fail(status, message, code: code);
         await tap(tester, find.bySemanticsLabel('Continue with Google'));
-        expect(find.text(message), findsOneWidget, reason: code ?? 'password');
+        expect(find.text(message), findsOneWidget, reason: code);
       }
       phone.googleError = const CredentialCancelled();
       await tap(tester, find.bySemanticsLabel('Continue with Google'));
@@ -465,16 +516,13 @@ void main() {
       methods(googleLinked: true);
       api.routes['DELETE /auth/google/link'] = (body) => Reply.fail(401, 'Password is incorrect');
       await open(tester);
-      await openRow(tester, 'Google account');
+      await openLocked(tester, 'Google account');
       expect(find.text('Linked on 21 Dec 2026. You can sign in with Google.'), findsOneWidget);
-      expect(tester.widget<PbButton>(find.widgetWithText(PbButton, 'Unlink Google account')).onPressed, isNull);
-      await tester.enterText(field('Your PrintBot password'), 'wrong');
       await tapButton(tester, 'Unlink Google account');
       expect(find.text("That password isn't right. Try again."), findsOneWidget);
       api.routes['DELETE /auth/google/link'] = (body) => Reply.ok({'linked': false, 'linked_at': null, 'last_used_at': null});
       methods();
-      await tester.enterText(field('Your PrintBot password'), 'secret123');
-      await tapButton(tester, 'Unlink Google account');
+      await unlock(tester);
       expect(api.last('DELETE /auth/google/link').json, {'password': 'secret123'});
       expect(find.text('Google account unlinked'), findsOneWidget);
       expect(find.text('Not linked'), findsWidgets);
@@ -485,14 +533,19 @@ void main() {
   // The stores' checks on the new section and sheets, light and dark, and 200% text, as the other screens' tests do.
   group('store checks', () {
     final cases = <String, Future<void> Function(WidgetTester tester, Brightness brightness, double textScale)>{
-      "a shop owner's Account with the nudge": (tester, brightness, textScale) async {
+      "a shop owner's Settings with the nudge": (tester, brightness, textScale) async {
         methods();
-        await open(tester, role: 'VENDOR', brightness: brightness, textScale: textScale);
+        await open(tester, role: 'VENDOR', brightness: brightness, textScale: textScale, settings: true);
+      },
+      'the password sheet': (tester, brightness, textScale) async {
+        methods(passkeys: [pixel], googleLinked: true);
+        await open(tester, brightness: brightness, textScale: textScale);
+        await openRow(tester, 'Passkeys');
       },
       'the passkeys sheet with a passkey': (tester, brightness, textScale) async {
         methods(passkeys: [pixel]);
         await open(tester, brightness: brightness, textScale: textScale);
-        await openRow(tester, 'Passkeys');
+        await openLocked(tester, 'Passkeys');
       },
       'new recovery codes': (tester, brightness, textScale) async {
         methods(twoFactor: 'authenticator', recovery: {'available': true, 'remaining': 2, 'total': 10, 'created_at': '2026-12-20T06:30:00Z'});
@@ -500,8 +553,7 @@ void main() {
         api.routes['POST /auth/recovery-codes'] = (body) =>
             Reply.ok({'codes': List.generate(10, (i) => 'ABCDE-FGH${i}K'), 'remaining': 10, 'total': 10, 'created_at': '2026-12-23T10:00:00Z'}, status: 201);
         await open(tester, brightness: brightness, textScale: textScale);
-        await openRow(tester, 'Recovery codes');
-        await tester.enterText(field('Your password'), 'secret123');
+        await openLocked(tester, 'Recovery codes');
         await tapButton(tester, 'Make new codes');
         await tester.drag(sheetScroll(), const Offset(0, 400));
         await settle(tester, 3);
@@ -509,9 +561,7 @@ void main() {
       'the Google account sheet': (tester, brightness, textScale) async {
         methods();
         await open(tester, brightness: brightness, textScale: textScale);
-        await openRow(tester, 'Google account');
-        await tester.enterText(field('Your PrintBot password'), 'secret123');
-        await settle(tester, 3);
+        await openLocked(tester, 'Google account');
       },
     };
     for (final entry in cases.entries) {

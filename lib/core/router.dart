@@ -18,6 +18,7 @@ import '../screens/admin/overview.dart';
 import '../screens/admin/shops.dart';
 import '../screens/admin/system.dart';
 import '../screens/admin/tickets.dart';
+import 'api/json.dart';
 import '../screens/customer/account.dart';
 import '../screens/customer/chat.dart';
 import '../screens/customer/files.dart';
@@ -28,6 +29,7 @@ import '../screens/customer/order_detail.dart';
 import '../screens/customer/orders.dart';
 import '../screens/customer/pages.dart';
 import '../screens/customer/pay.dart';
+import '../screens/customer/payment_detail.dart';
 import '../screens/customer/payments.dart';
 import '../screens/customer/photo.dart';
 import '../screens/customer/review.dart';
@@ -87,16 +89,30 @@ String homeFor(Role? role) => switch (role) {
     };
 
 /// Screens only one role has (RN `Stack.Protected` / `Tabs.Protected`): anyone else is sent to their home.
+/// The order and payment pages, in each customer tab that opens them: they link to each other without leaving the tab.
+GoRoute _order(String path) => GoRoute(path: path, builder: (_, s) => OrderDetailScreen(orderId: s.pathParameters['id']!, fromPayment: s.uri.queryParameters['from'] == 'payment'));
+GoRoute _payment(String path) => GoRoute(
+      path: path,
+      builder: (_, s) => PaymentDetailScreen(id: s.pathParameters['id']!, initial: s.extra is Json ? s.extra! as Json : null, fromOrder: s.uri.queryParameters['from'] == 'order'),
+    );
+
 bool _allowed(String path, Role? role) {
   bool starts(List<String> prefixes) => prefixes.any((p) => path == p || path.startsWith('$p/'));
-  const customer = ['/home', '/orders', '/account', '/shop', '/checkout', '/share', '/payments'];
-  const vendor = ['/board', '/earnings', '/vendor-account', '/vendor-order', '/order-file', '/past-orders', '/offers', '/prices', '/stationery'];
+  const customer = ['/home', '/orders', '/payments', '/settings', '/shop', '/checkout', '/share'];
+  const vendor = ['/board', '/earnings', '/shop-settings', '/vendor-order', '/order-file', '/past-orders', '/offers', '/prices', '/stationery'];
   const admin = ['/overview', '/shops', '/all-orders', '/money', '/more', '/admin-order', '/admin-shop', '/admin-customer', '/admin-ticket'];
   if (starts(customer)) return role == Role.user;
   if (starts(vendor)) return role == Role.vendor;
   if (starts(admin)) return role == Role.admin;
   return true;
 }
+
+/// Settings, with Account inside it.
+GoRoute _settings(String path) => GoRoute(
+      path: path,
+      builder: (_, _) => const SettingsScreen(),
+      routes: [GoRoute(path: 'account', builder: (_, _) => const AccountScreen())],
+    );
 
 GoRoute _route(String path, Widget Function(GoRouterState state) build, {bool modal = false}) => GoRoute(
       path: path,
@@ -164,22 +180,25 @@ final routerProvider = Provider<GoRouter>((ref) {
       _route('/reset-password', (s) => ConfirmResetScreen(email: s.extra as String?)),
       _route('/legal/:key', (s) => PolicyScreen(policyKey: s.pathParameters['key']!)),
 
-      // ---- Customer tabs: Shops, Orders, Account (an order opens inside its tab, with the tab bar) ----
+      // ---- Customer tabs: Shop, Orders, Payments, Settings (an order opens inside its tab, with the tab bar) ----
       StatefulShellRoute.indexedStack(
         // Follows an unfinished payment wherever the customer is (Expo's private layout mounts the same watcher).
         builder: (_, _, shell) => PendingPaymentWatcher(child: TabShell(shell: shell, tabs: customerTabs)),
         branches: [
           StatefulShellBranch(routes: [
             GoRoute(path: '/home', builder: (_, _) => const CustomerHomeScreen(), routes: [
-              GoRoute(path: 'orders/:id', builder: (_, s) => OrderDetailScreen(orderId: s.pathParameters['id']!)),
+              _order('orders/:id'),
+              _payment('payments/:id'),
             ]),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/orders', builder: (_, _) => const OrdersScreen(), routes: [
-              GoRoute(path: ':id', builder: (_, s) => OrderDetailScreen(orderId: s.pathParameters['id']!)),
+              _order(':id'),
+              _payment('payments/:id'),
             ]),
           ]),
-          StatefulShellBranch(routes: [GoRoute(path: '/account', builder: (_, _) => const AccountScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/payments', builder: (_, _) => const PaymentsScreen(), routes: [_payment(':id'), _order('orders/:id')])]),
+          StatefulShellBranch(routes: [_settings('/settings')]),
         ],
       ),
 
@@ -189,7 +208,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/board', builder: (_, _) => const VendorBoardScreen())]),
           StatefulShellBranch(routes: [GoRoute(path: '/earnings', builder: (_, _) => const EarningsScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/vendor-account', builder: (_, _) => const AccountScreen())]),
+          StatefulShellBranch(routes: [_settings('/shop-settings')]),
         ],
       ),
 
@@ -209,7 +228,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(path: 'fees', builder: (_, _) => const AdminFeesScreen()),
               GoRoute(path: 'system', builder: (_, _) => const AdminSystemScreen()),
               GoRoute(path: 'tickets', builder: (_, _) => const AdminTicketsScreen()),
-              GoRoute(path: 'account', builder: (_, _) => const AccountScreen()),
+              _settings('settings'),
             ]),
           ]),
         ],
@@ -232,7 +251,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Live chat with PrintBot support (customers and shop owners; the screen says so to anyone else).
       _route('/support/chat', (state) => ChatScreen(ticketId: state.uri.queryParameters['ticket'])),
       _route('/support/ticket/:id', (s) => SupportTicketScreen(ticketId: s.pathParameters['id']!)),
-      _route('/payments', (_) => const PaymentsScreen()),
       _route('/vendor-order/:id', (s) => VendorOrderScreen(orderId: s.pathParameters['id']!)),
       _route('/order-file/:id', (s) => OrderFileScreen(itemId: s.pathParameters['id']!, orderId: s.uri.queryParameters['orderId'] ?? '')),
       _route('/past-orders', (_) => const PastOrdersScreen()),

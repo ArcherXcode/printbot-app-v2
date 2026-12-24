@@ -13,17 +13,15 @@ import '../../../features/auth/google_sign_in.dart';
 import '../../../features/auth/google_widgets.dart';
 import '../../../features/auth/methods_api.dart';
 import '../../../features/auth/platform_credentials.dart';
+import '../../../features/auth/security_unlock.dart';
 import '../../../features/device/device_model.dart';
 import '../../../ui/ui.dart';
 
 /// Account → Sign-in and security: the sheets for passkeys, recovery codes and the Google account
 /// (reactPrintbotDashboard src/modules/users/components/PasskeysSheet.tsx, RecoveryCodes.tsx, GoogleAccountSheet.tsx;
-/// API in docs/sign-in-methods.md). Adding or removing a way to sign in asks for the password (or, for passkeys, one of
-/// the account's passkeys); each change reloads the account's methods so the rows behind the sheet follow.
-
-/// Where someone who signed up with Google (and never chose a password) gets one: the app's reset flow is on the
-/// sign-in screen.
-const _setPasswordHint = 'Signed up with Google and never set one? Sign out, then use “Forgot password?” to choose one.';
+/// API in docs/sign-in-methods.md). None of them asks for the password: the security settings are unlocked once, in
+/// their own sheet (features/auth/security_unlock.dart), and lock again when the app is left. Each change reloads the
+/// account's methods so the rows behind the sheet follow.
 
 /// The status block at the top of a sheet: a tile, the status in its tone ("3 of 10 left" in amber) and a line.
 class _StatusHead extends StatelessWidget {
@@ -67,20 +65,15 @@ String passkeySummary(Passkey passkey, {DateTime? now}) {
   return [if (passkey.synced) 'Synced', if (added != null) 'Added $added', used].join(' · ');
 }
 
-/// A passkey proof: one of the account's passkeys signs a fresh challenge (instead of typing the password).
-Future<PasskeyProof> confirmWithPasskey(WidgetRef ref) async {
-  final api = ref.read(methodsApiProvider);
-  final ceremony = await api.reauthOptions();
-  final credential = await ref.read(platformCredentialsProvider).getPasskey(ceremony.publicKey);
-  return api.reauth(ceremony.ceremonyId, credential);
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Passkeys
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Passkeys: the account's list (tap one to rename or remove it) and adding one on this phone.
-Future<void> showPasskeysSheet(BuildContext context) => showPbSheet<void>(context, title: 'Passkeys', cancelLabel: 'Close', builder: (_) => const _PasskeysBody());
+Future<void> showPasskeysSheet(BuildContext context, WidgetRef ref) async {
+  if (!await ensureSecurityUnlocked(context, ref, passkey: true) || !context.mounted) return;
+  await showPbSheet<void>(context, title: 'Passkeys', cancelLabel: 'Close', builder: (_) => const _PasskeysBody());
+}
 
 class _PasskeysBody extends ConsumerStatefulWidget {
   const _PasskeysBody();
@@ -89,13 +82,10 @@ class _PasskeysBody extends ConsumerStatefulWidget {
   ConsumerState<_PasskeysBody> createState() => _PasskeysBodyState();
 }
 
-enum _Via { password, passkey }
-
 class _PasskeysBodyState extends ConsumerState<_PasskeysBody> {
   final _name = TextEditingController();
-  final _password = TextEditingController();
-  String? _error, _passwordError;
-  _Via? _adding;
+  String? _error;
+  bool _adding = false;
   int _shake = 0;
 
   @override
@@ -109,58 +99,50 @@ class _PasskeysBodyState extends ConsumerState<_PasskeysBody> {
   @override
   void dispose() {
     _name.dispose();
-    _password.dispose();
     super.dispose();
   }
 
-  void _fail({String? error, String? passwordError}) {
+  void _fail(String error) {
     Haptics.error();
     setState(() {
       _error = error;
-      _passwordError = passwordError;
       _shake++;
     });
   }
 
-  Future<void> _add(_Via via) async {
-    if (_adding != null) return;
+  Future<void> _add() async {
+    if (_adding) return;
     final name = _name.text.trim();
-    if (name.isEmpty) return _fail(error: 'Give the passkey a name, so you can tell it apart later.');
-    if (via == _Via.password && _password.text.isEmpty) return _fail(passwordError: 'Enter your password.');
+    if (name.isEmpty) return _fail('Give the passkey a name, so you can tell it apart later.');
     setState(() {
-      _adding = via;
+      _adding = true;
       _error = null;
-      _passwordError = null;
     });
     final api = ref.read(methodsApiProvider);
+    final phone = ref.read(platformCredentialsProvider);
+    final unlock = ref.read(securityUnlockProvider.notifier);
     try {
-      final HolderProof proof = via == _Via.password ? PasswordProof(_password.text) : await confirmWithPasskey(ref);
-      final ceremony = await api.registrationOptions(proof);
-      final credential = await ref.read(platformCredentialsProvider).createPasskey(ceremony.publicKey);
+      final ceremony = await withPasskeyProof(context, ref, api.registrationOptions);
+      if (ceremony == null) return;
+      final credential = await unlock.hold(() => phone.createPasskey(ceremony.publicKey));
       await api.register(ceremony.ceremonyId, name, credential);
       Haptics.success();
       Toasts.success('Passkey added', description: 'You can now sign in with it, no password needed.');
-      _password.clear();
       ref.invalidate(signInMethodsProvider);
     } on CredentialCancelled {
       // Closed: nothing to say.
     } on CredentialFailed catch (error) {
-      if (mounted) _fail(error: error.message);
+      if (mounted) _fail(error.message);
     } on ApiError catch (error) {
-      if (!mounted) return;
-      if (via == _Via.password && error.status == 401 && error.reason == null) {
-        _fail(passwordError: passwordErrorMessage(error));
-      } else {
-        _fail(error: error.message);
-      }
+      if (mounted) _fail(error.message);
     } finally {
-      if (mounted) setState(() => _adding = null);
+      if (mounted) setState(() => _adding = false);
     }
   }
 
-  Future<void> _manage(Passkey passkey, {required bool canUsePasskey}) => showActionSheet(context, title: passkey.name, options: [
+  Future<void> _manage(Passkey passkey) => showActionSheet(context, title: passkey.name, options: [
         SheetOption('Rename', () => showRenamePasskeySheet(context, passkey)),
-        SheetOption('Remove', () => showRemovePasskeySheet(context, passkey, canUsePasskey: canUsePasskey), destructive: true),
+        SheetOption('Remove', () => showRemovePasskeySheet(context, passkey), destructive: true),
       ]);
 
   @override
@@ -168,7 +150,6 @@ class _PasskeysBodyState extends ConsumerState<_PasskeysBody> {
     final query = ref.watch(signInMethodsProvider);
     final passkeys = query.value?.passkeys ?? const <Passkey>[];
     final supported = ref.watch(platformCredentialsProvider).passkeysSupported;
-    final busy = _adding != null;
     final loading = query.isLoading && query.value == null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
       if (loading) Padding(padding: context.gutter, child: const SkeletonRows(count: 2, withLeading: true, inset: false)),
@@ -191,7 +172,7 @@ class _PasskeysBodyState extends ConsumerState<_PasskeysBody> {
               title: passkey.name,
               subtitle: passkeySummary(passkey),
               semanticHint: 'Rename or remove',
-              onPressed: () => _manage(passkey, canUsePasskey: supported),
+              onPressed: () => _manage(passkey),
             ),
         ]),
       Padding(
@@ -204,28 +185,8 @@ class _PasskeysBodyState extends ConsumerState<_PasskeysBody> {
               const PbBanner(tone: BannerTone.warning, text: "This phone can't make passkeys. Add one from PrintBot on the web or another phone.")
             else ...[
               PbTextField(label: 'Name', controller: _name, maxLength: 60, textCapitalization: TextCapitalization.sentences, hint: 'So you know which device it is.'),
-              PbTextField(
-                label: 'Your password',
-                controller: _password,
-                password: true,
-                autofillHints: const [AutofillHints.password],
-                error: _passwordError,
-                hint: _passwordError == null ? "We check it's you before adding a way to sign in. $_setPasswordHint" : null,
-                onChanged: (_) => _passwordError == null ? null : setState(() => _passwordError = null),
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _add(_Via.password),
-              ),
               if (_error != null) PbBanner(tone: BannerTone.danger, text: _error!),
-              PbButton(label: 'Add passkey', icon: LucideIcons.plus, size: ButtonSize.lg, fullWidth: true, loading: _adding == _Via.password, onPressed: busy ? null : () => _add(_Via.password)),
-              if (passkeys.isNotEmpty)
-                PbButton(
-                  label: 'Use a passkey instead of your password',
-                  icon: LucideIcons.key_round,
-                  variant: ButtonVariant.secondary,
-                  fullWidth: true,
-                  loading: _adding == _Via.passkey,
-                  onPressed: busy ? null : () => _add(_Via.passkey),
-                ),
+              PbButton(label: 'Add passkey', icon: LucideIcons.plus, size: ButtonSize.lg, fullWidth: true, loading: _adding, onPressed: _add),
             ],
           ], 16)),
         ),
@@ -286,47 +247,45 @@ class _RenameBodyState extends ConsumerState<_RenameBody> {
       );
 }
 
-/// Remove a passkey: the password, or one of the account's passkeys.
-Future<void> showRemovePasskeySheet(BuildContext context, Passkey passkey, {required bool canUsePasskey}) =>
-    showPbSheet<void>(context, title: 'Remove “${passkey.name}”?', builder: (_) => _RemoveBody(passkey: passkey, canUsePasskey: canUsePasskey));
+/// Remove a passkey.
+Future<void> showRemovePasskeySheet(BuildContext context, Passkey passkey) =>
+    showPbSheet<void>(context, title: 'Remove “${passkey.name}”?', builder: (_) => _RemoveBody(passkey: passkey));
 
 class _RemoveBody extends ConsumerStatefulWidget {
-  const _RemoveBody({required this.passkey, required this.canUsePasskey});
+  const _RemoveBody({required this.passkey});
   final Passkey passkey;
-  final bool canUsePasskey;
 
   @override
   ConsumerState<_RemoveBody> createState() => _RemoveBodyState();
 }
 
 class _RemoveBodyState extends ConsumerState<_RemoveBody> {
-  final _password = TextEditingController();
   String? _error;
-  _Via? _pending;
+  bool _removing = false;
   int _shake = 0;
 
-  @override
-  void dispose() {
-    _password.dispose();
-    super.dispose();
+  void _fail(String message) {
+    if (!mounted) return;
+    Haptics.error();
+    setState(() {
+      _error = message;
+      _shake++;
+    });
   }
 
-  Future<void> _remove(_Via via) async {
-    if (_pending != null) return;
-    if (via == _Via.password && _password.text.isEmpty) {
-      setState(() {
-        _error = 'Enter your password.';
-        _shake++;
-      });
-      return;
-    }
+  Future<void> _remove() async {
+    if (_removing) return;
     setState(() {
-      _pending = via;
+      _removing = true;
       _error = null;
     });
+    final api = ref.read(methodsApiProvider);
     try {
-      final HolderProof proof = via == _Via.password ? PasswordProof(_password.text) : await confirmWithPasskey(ref);
-      await ref.read(methodsApiProvider).remove(widget.passkey.id, proof);
+      final removed = await withPasskeyProof(context, ref, (proof) async {
+        await api.remove(widget.passkey.id, proof);
+        return true;
+      });
+      if (removed == null) return;
       ref.invalidate(signInMethodsProvider);
       Haptics.success();
       Toasts.success('Passkey removed', description: '“${widget.passkey.name}” can no longer sign you in.');
@@ -334,17 +293,11 @@ class _RemoveBodyState extends ConsumerState<_RemoveBody> {
     } on CredentialCancelled {
       // Closed: nothing to say.
     } on CredentialFailed catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      _fail(error.message);
     } on ApiError catch (error) {
-      if (mounted) {
-        Haptics.error();
-        setState(() {
-          _error = via == _Via.password ? passwordErrorMessage(error) : error.message;
-          _shake++;
-        });
-      }
+      _fail(error.message);
     } finally {
-      if (mounted) setState(() => _pending = null);
+      if (mounted) setState(() => _removing = false);
     }
   }
 
@@ -355,32 +308,8 @@ class _RemoveBodyState extends ConsumerState<_RemoveBody> {
           trigger: _shake == 0 ? null : _shake,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
             const PbText('It will no longer sign you in. You can add it again later.', variant: TextVariant.callout, tone: TextTone.textSecondary),
-            PbTextField(
-              label: 'Your password',
-              controller: _password,
-              password: true,
-              autofillHints: const [AutofillHints.password],
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _remove(_Via.password),
-            ),
             if (_error != null) PbBanner(tone: BannerTone.danger, text: _error!),
-            PbButton(
-              label: 'Remove passkey',
-              variant: ButtonVariant.destructive,
-              size: ButtonSize.lg,
-              fullWidth: true,
-              loading: _pending == _Via.password,
-              onPressed: _pending != null ? null : () => _remove(_Via.password),
-            ),
-            if (widget.canUsePasskey)
-              PbButton(
-                label: 'Confirm with a passkey instead',
-                icon: LucideIcons.key_round,
-                variant: ButtonVariant.secondary,
-                fullWidth: true,
-                loading: _pending == _Via.passkey,
-                onPressed: _pending != null ? null : () => _remove(_Via.passkey),
-              ),
+            PbButton(label: 'Remove passkey', variant: ButtonVariant.destructive, size: ButtonSize.lg, fullWidth: true, loading: _removing, onPressed: _remove),
           ], 16)),
         ),
       );
@@ -461,9 +390,11 @@ class _RecoveryCodeListState extends State<RecoveryCodeList> {
   }
 }
 
-/// Recovery codes of an account with an authenticator app: how many are left, and making a new set (the password).
-Future<void> showRecoveryCodesSheet(BuildContext context) =>
-    showPbSheet<void>(context, title: 'Recovery codes', cancelLabel: 'Close', builder: (_) => const _RecoveryBody());
+/// Recovery codes of an account with an authenticator app: how many are left, and making a new set.
+Future<void> showRecoveryCodesSheet(BuildContext context, WidgetRef ref) async {
+  if (!await ensureSecurityUnlocked(context, ref) || !context.mounted) return;
+  await showPbSheet<void>(context, title: 'Recovery codes', cancelLabel: 'Close', builder: (_) => const _RecoveryBody());
+}
 
 class _RecoveryBody extends ConsumerStatefulWidget {
   const _RecoveryBody();
@@ -473,42 +404,28 @@ class _RecoveryBody extends ConsumerStatefulWidget {
 }
 
 class _RecoveryBodyState extends ConsumerState<_RecoveryBody> {
-  final _password = TextEditingController();
   List<String>? _codes;
   String? _error;
   bool _making = false;
   int _shake = 0;
 
-  @override
-  void dispose() {
-    _password.dispose();
-    super.dispose();
-  }
-
   Future<void> _make() async {
     if (_making) return;
-    if (_password.text.isEmpty) {
-      setState(() {
-        _error = 'Enter your password.';
-        _shake++;
-      });
-      return;
-    }
     setState(() {
       _making = true;
       _error = null;
     });
     try {
-      final made = await ref.read(methodsApiProvider).makeRecoveryCodes(_password.text);
+      final made = await withPassword(context, ref, ref.read(methodsApiProvider).makeRecoveryCodes);
+      if (made == null) return;
       Haptics.success();
-      _password.clear();
       ref.invalidate(signInMethodsProvider);
       if (mounted) setState(() => _codes = made.codes);
     } on ApiError catch (error) {
       if (mounted) {
         Haptics.error();
         setState(() {
-          _error = passwordErrorMessage(error);
+          _error = error.message;
           _shake++;
         });
       }
@@ -538,14 +455,6 @@ class _RecoveryBodyState extends ConsumerState<_RecoveryBody> {
             RecoveryCodeList(codes: codes),
             PbButton(label: "I've saved them", size: ButtonSize.lg, fullWidth: true, onPressed: () => Navigator.of(context).pop()),
           ] else ...[
-            PbTextField(
-              label: 'Your password',
-              controller: _password,
-              password: true,
-              autofillHints: const [AutofillHints.password],
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _make(),
-            ),
             if (_error != null) PbBanner(tone: BannerTone.danger, text: _error!),
             PbButton(label: status.total == 0 ? 'Make recovery codes' : 'Make new codes', size: ButtonSize.lg, fullWidth: true, loading: _making, onPressed: _make),
           ],
@@ -559,11 +468,13 @@ class _RecoveryBodyState extends ConsumerState<_RecoveryBody> {
 // Google account
 // ---------------------------------------------------------------------------------------------------------------
 
-/// Linking a Google account to sign in with it, or unlinking it. Both need the password: an account is only ever linked
+/// Linking a Google account to sign in with it, or unlinking it. Both need the settings unlocked with the password: an account is only ever linked
 /// by its signed-in holder (never because an email matches), and it stops using Google only once its holder knows the
 /// password.
-Future<void> showGoogleAccountSheet(BuildContext context) =>
-    showPbSheet<void>(context, title: 'Google account', cancelLabel: 'Close', builder: (_) => const _GoogleBody());
+Future<void> showGoogleAccountSheet(BuildContext context, WidgetRef ref) async {
+  if (!await ensureSecurityUnlocked(context, ref) || !context.mounted) return;
+  await showPbSheet<void>(context, title: 'Google account', cancelLabel: 'Close', builder: (_) => const _GoogleBody());
+}
 
 class _GoogleBody extends ConsumerStatefulWidget {
   const _GoogleBody();
@@ -573,22 +484,9 @@ class _GoogleBody extends ConsumerStatefulWidget {
 }
 
 class _GoogleBodyState extends ConsumerState<_GoogleBody> {
-  final _password = TextEditingController();
   String? _error;
   bool _pending = false;
   int _shake = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _password.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _password.dispose();
-    super.dispose();
-  }
 
   Future<void> _run(Future<void> Function() change) async {
     if (_pending) return;
@@ -598,7 +496,6 @@ class _GoogleBodyState extends ConsumerState<_GoogleBody> {
     });
     try {
       await change();
-      _password.clear();
       ref.invalidate(signInMethodsProvider);
     } on CredentialCancelled {
       // Closed: nothing to say.
@@ -608,7 +505,7 @@ class _GoogleBodyState extends ConsumerState<_GoogleBody> {
       if (mounted) {
         Haptics.error();
         setState(() {
-          _error = passwordErrorMessage(error);
+          _error = error.message;
           _shake++;
         });
       }
@@ -620,15 +517,16 @@ class _GoogleBodyState extends ConsumerState<_GoogleBody> {
   Future<void> _link() => _run(() async {
         final config = await ref.read(signInMethodsConfigProvider.future);
         if (!mounted) return;
-        final token = await requestGoogleIdToken(context, ref, config);
-        if (token == null) return;
-        await ref.read(methodsApiProvider).linkGoogle(token, _password.text);
+        final token = await ref.read(securityUnlockProvider.notifier).hold(() => requestGoogleIdToken(context, ref, config));
+        if (token == null || !mounted) return;
+        final api = ref.read(methodsApiProvider);
+        if (await withPassword(context, ref, (password) => api.linkGoogle(token, password)) == null) return;
         Haptics.success();
         Toasts.success('Google account linked', description: 'You can now sign in with Google.');
       });
 
   Future<void> _unlink() => _run(() async {
-        await ref.read(methodsApiProvider).unlinkGoogle(_password.text);
+        if (await withPassword(context, ref, ref.read(methodsApiProvider).unlinkGoogle) == null) return;
         Haptics.success();
         Toasts.success('Google account unlinked', description: 'It can no longer sign you in.');
       });
@@ -636,7 +534,6 @@ class _GoogleBodyState extends ConsumerState<_GoogleBody> {
   @override
   Widget build(BuildContext context) {
     final link = ref.watch(signInMethodsProvider).value?.google ?? const GoogleLink();
-    final missing = _password.text.isEmpty;
     final used = link.lastUsedAt != null ? ' · last used ${relativeTime(link.lastUsedAt).toLowerCase()}' : '';
     return Padding(
       padding: context.gutter,
@@ -651,13 +548,6 @@ class _GoogleBodyState extends ConsumerState<_GoogleBody> {
                 ? 'Linked on ${formatDate(link.linkedAt) ?? 'an earlier day'}$used. You can sign in with Google.'
                 : "Link a Google account to sign in with it. PrintBot keeps only the account's id: not your Google email, name or photo.",
           ),
-          PbTextField(
-            label: 'Your PrintBot password',
-            controller: _password,
-            password: true,
-            autofillHints: const [AutofillHints.password],
-            hint: '${link.linked ? 'Needed to unlink.' : 'Needed to link.'} $_setPasswordHint',
-          ),
           if (_error != null) PbBanner(tone: BannerTone.danger, text: _error!),
           if (link.linked)
             PbButton(
@@ -666,12 +556,10 @@ class _GoogleBodyState extends ConsumerState<_GoogleBody> {
               size: ButtonSize.lg,
               fullWidth: true,
               loading: _pending,
-              onPressed: missing ? null : _unlink,
+              onPressed: _unlink,
             )
-          else ...[
-            GoogleButton(label: 'Continue with Google', loading: _pending, onPressed: missing ? null : _link),
-            if (missing) const PbText('Enter your password first.', variant: TextVariant.footnote, tone: TextTone.textTertiary, align: TextAlign.center),
-          ],
+          else
+            GoogleButton(label: 'Continue with Google', loading: _pending, onPressed: _link),
         ], 16)),
       ),
     );

@@ -415,7 +415,7 @@ class _PayScreenState extends ConsumerState<PayScreen> {
           note: _refundTiming,
           children: [
             PbButton(label: 'Choose another shop', size: ButtonSize.lg, fullWidth: true, onPressed: () => context.go('/home')),
-            PbButton(label: 'View payments', variant: ButtonVariant.secondary, fullWidth: true, onPressed: () => context.pushReplacement('/payments')),
+            PbButton(label: 'View payments', variant: ButtonVariant.secondary, fullWidth: true, onPressed: () => context.go('/payments')),
             help,
           ],
         ),

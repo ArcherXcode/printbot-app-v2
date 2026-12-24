@@ -4,6 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- As the downloaded app (src/direct): updating itself from Settings. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Debug only: the local stack and the Razorpay mock are plain http (adb reverse to this PC). -->
     <application android:usesCleartextTraffic="true" />
 </manifest>

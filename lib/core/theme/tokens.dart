@@ -178,7 +178,16 @@ const double touchTarget = 48;
 /// design tokens (`context.spacing`, `context.radii`, `context.design.card`).
 abstract final class Layout {
   /// The brand page header's row under the status bar: back arrow, title with its tags and the subtitle line, actions.
-  static const double headerHeight = 72;
+  static const double headerHeight = 62;
+
+  /// Blue between the status bar and that row, so the title and the bell stand clear of the clock and the battery.
+  static const double headerTop = 4;
+
+  /// Blue kept free under the title and the bell, inside [headerHeight]: the status bar already gives them room above.
+  static const double headerBottom = 10;
+
+  /// Search fields and the sort and filter pills beside them: one height, one shape (as tall as the segmented control).
+  static const double toolbarHeight = 50;
 
   /// Tags and status pills (`--tag-height`); the 6 dp dot sits inside.
   static const double tagHeight = 20;

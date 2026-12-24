@@ -27,7 +27,11 @@ import 'package:printbot/screens/public/signup_select.dart';
 import 'package:printbot/screens/public/signup_user.dart';
 import 'package:printbot/screens/public/signup_vendor.dart';
 import 'package:printbot/screens/public/two_factor.dart';
+import 'package:printbot/screens/sign_in_greeting.dart';
 import 'package:printbot/ui/ui.dart';
+
+/// The robot's hello after signing in (it has its own tests in hiding_bars_test.dart).
+final _greeting = find.byWidgetPredicate((w) => w is Semantics && (w.properties.label?.endsWith('You are signed in.') ?? false));
 
 void main() {
   group('customer sign-up checks (same rules and messages as signupUser.tsx)', () {
@@ -387,7 +391,7 @@ void main() {
           // A server without passkeys or Google (sign_in_screens_test.dart covers them).
           signInMethodsConfigProvider.overrideWith((ref) async => SignInMethodsConfig.off),
         ],
-        child: MaterialApp.router(theme: buildTheme(Brightness.light), routerConfig: router, builder: (context, child) => ToastHost(child: child!)),
+        child: MaterialApp.router(theme: buildTheme(Brightness.light), routerConfig: router, builder: (context, child) => SignInGreeting(child: ToastHost(child: child!))),
       ));
       await _settle(tester);
     }
@@ -400,21 +404,19 @@ void main() {
       expect(find.text('route /signup/user'), findsOneWidget);
     });
 
-    testWidgets('customer sign-up: refused step, step 2 with a suggested username, account created', (tester) async {
+    testWidgets('customer sign-up: refused steps, a suggested username, account created', (tester) async {
       await pumpScreen(tester, const SignupUserScreen());
       await _tapButton(tester, 'Continue');
       expect(find.text('Enter your first name.'), findsOneWidget);
-      expect(find.text('Use at least 8 characters.'), findsOneWidget);
+      expect(find.text('Enter a valid email.'), findsOneWidget);
 
       await tester.enterText(_field('First name'), 'Asha');
       await tester.enterText(_field('Last name'), 'K');
       await tester.enterText(_field('Email'), 'Asha.K@example.in');
-      await tester.enterText(_field('Phone'), '9876543210');
-      await tester.enterText(_field('Password'), 'secret123');
       expect(find.text('Enter your first name.'), findsNothing);
       await _tapButton(tester, 'Continue');
-      expect(find.text('Almost done'), findsOneWidget);
-      expect(find.text('Step 2 of 2'), findsOneWidget);
+      expect(find.text('Sign-in details'), findsOneWidget);
+      expect(find.bySemanticsLabel('Step 2 of 4'), findsOneWidget);
       expect(tester.widget<TextField>(_field('Username')).controller!.text, 'asha.k');
 
       // Back returns to step 1 with everything kept.
@@ -423,8 +425,15 @@ void main() {
       expect(find.text('Create your account'), findsOneWidget);
       expect(tester.widget<TextField>(_field('First name')).controller!.text, 'Asha');
       await _tapButton(tester, 'Continue');
-
+      await _tapButton(tester, 'Continue');
+      expect(find.text('Use at least 8 characters.'), findsOneWidget);
+      await tester.enterText(_field('Password'), 'secret123');
+      await _tapButton(tester, 'Continue');
+      expect(find.text('Phone and address'), findsOneWidget);
+      await tester.enterText(_field('Phone'), '9876543210');
       await tester.enterText(_field('Area / street'), 'MG Road');
+      await _tapButton(tester, 'Continue');
+      expect(find.text('Almost done'), findsOneWidget);
       await tester.enterText(_field('City'), 'Bengaluru');
       await tester.enterText(_field('Pincode'), '560001');
       await tester.enterText(_field('State'), 'Karnataka');
@@ -445,9 +454,10 @@ void main() {
       expect(api.calls, ['code Asha.K@example.in', 'check 111111', 'check 123456', 'user asha.k token-1']);
       expect(session.calls, ['signIn asha.k']);
       expect(find.text('Welcome, Asha'), findsOneWidget);
-      expect(find.byType(SuccessCheck), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 1300));
-      expect(find.byType(SuccessCheck), findsNothing);
+      expect(_greeting, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 2300));
+      await tester.pump();
+      expect(_greeting, findsNothing);
       await tester.pump(const Duration(seconds: 6));
     });
 
@@ -474,24 +484,28 @@ void main() {
       await tester.enterText(_field('First name'), 'Asha');
       await tester.enterText(_field('Last name'), 'K');
       await tester.enterText(_field('Email'), 'asha@example.in');
-      await tester.enterText(_field('Phone'), '9876543210');
+      await _tapButton(tester, 'Continue');
       await tester.enterText(_field('Password'), 'secret123');
       await _tapButton(tester, 'Continue');
+      await tester.enterText(_field('Phone'), '9876543210');
       await _tapButton(tester, 'Use my current location');
       await _settle(tester);
       String text(String label) => tester.widget<TextField>(_field(label)).controller!.text;
       // Expo: [name, street (thoroughfare), district].join(', '), not the full first address line.
       expect(text('Area / street'), '12, 100 Feet Road, Indiranagar');
+      await _tapButton(tester, 'Continue');
       expect(text('City'), 'Bengaluru');
       expect(text('State'), 'Karnataka');
       expect(text('Pincode'), '560038');
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await _settle(tester);
 
       // No address for this spot: Expo's message, and the fields stay as they were.
       placemarksAt = (latitude, longitude) async => const [];
       await _tapButton(tester, 'Use my current location');
       await _settle(tester);
       expect(find.text("We couldn't read your address. Please type it."), findsOneWidget);
-      expect(text('City'), 'Bengaluru');
+      expect(text('Area / street'), '12, 100 Feet Road, Indiranagar');
     });
 
     testWidgets('a geocoder that never answers (Android 13+ on an error) gives up after 15 s', (tester) async {
@@ -513,10 +527,12 @@ void main() {
       await tester.enterText(_field('First name'), 'Asha');
       await tester.enterText(_field('Last name'), 'K');
       await tester.enterText(_field('Email'), 'asha@example.in');
-      await tester.enterText(_field('Phone'), '9876543210');
+      await _tapButton(tester, 'Continue');
       await tester.enterText(_field('Password'), 'secret123');
       await _tapButton(tester, 'Continue');
+      await tester.enterText(_field('Phone'), '9876543210');
       await tester.enterText(_field('Area / street'), 'MG Road');
+      await _tapButton(tester, 'Continue');
       await tester.enterText(_field('City'), 'Bengaluru');
       await tester.enterText(_field('Pincode'), '560001');
       await tester.enterText(_field('State'), 'Karnataka');
@@ -538,36 +554,42 @@ void main() {
       await pumpScreen(tester, const SignupVendorScreen());
       expect(find.text('Register your shop'), findsOneWidget);
       await _tapButton(tester, 'Continue');
-      expect(find.text('At least 3 characters.'), findsOneWidget);
+      expect(find.text('Enter your last name.'), findsOneWidget);
 
       await tester.enterText(_field('First name'), 'Asha');
       await tester.enterText(_field('Last name'), 'K');
       await tester.enterText(_field('Email'), 'owner@x.in');
-      await tester.enterText(_field('Phone'), '9876543210');
+      await _tapButton(tester, 'Continue');
+      expect(find.text('Sign-in details'), findsOneWidget);
       await tester.enterText(_field('Username'), 'ashaprints');
       await tester.enterText(_field('Password'), 'secret123');
       await _tapButton(tester, 'Continue');
       expect(find.text('Your shop'), findsOneWidget);
-      expect(tester.widget<TextField>(_field('Shop email')).controller!.text, 'owner@x.in');
-      expect(find.text('Put your shop on the map'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('Different legal contact details?'));
-      await tester.tap(find.text('Different legal contact details?'));
-      await _settle(tester);
-      expect(find.text('Legal email'), findsOneWidget);
-      await tester.ensureVisible(find.text('Use the same details for legal contact'));
-      await tester.tap(find.text('Use the same details for legal contact'));
-      await _settle(tester);
-      expect(find.text('Legal email'), findsNothing);
-
+      expect(find.bySemanticsLabel('Step 3 of 11'), findsOneWidget);
       await tester.enterText(_field('Shop name'), 'Asha Prints');
-      await tester.enterText(_field('Shop address'), '12 MG Road');
-      await tester.enterText(_field('City'), 'Bengaluru');
-      await tester.enterText(_field('Pincode'), '560001');
-      await tester.enterText(_field('State'), 'Karnataka');
+      await tester.enterText(_field('Your phone'), '9876543210');
+      await _tapButton(tester, 'Continue');
+      expect(find.text('Shop contact'), findsOneWidget);
+      expect(tester.widget<TextField>(_field('Shop email')).controller!.text, 'owner@x.in');
+      expect(tester.widget<TextField>(_field('Shop phone')).controller!.text, '9876543210');
+
+      // Its own step, only for a shop with a different legal contact.
+      await tester.tap(find.byType(PbSwitch));
+      await _settle(tester);
+      await _tapButton(tester, 'Continue');
+      expect(find.text('Legal contact'), findsOneWidget);
+      await _tapButton(tester, 'Continue');
+      expect(find.text('Enter a valid email.'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await _settle(tester);
+      await tester.tap(find.byType(PbSwitch));
+      await _settle(tester);
+      await _tapButton(tester, 'Continue');
+      expect(find.text('Legal contact'), findsNothing);
+
+      expect(find.text('Put your shop on the map'), findsWidgets);
       await _tapButton(tester, 'Continue');
       expect(find.text('Tap “Use my current location” while you are at the shop.'), findsOneWidget);
-      expect(find.text('Your shop'), findsOneWidget);
     });
 
     testWidgets('payout cycles and the fee calculator', (tester) async {
@@ -645,9 +667,10 @@ void main() {
 
       await tester.enterText(input, '123456');
       await tester.pump();
-      expect(find.byType(SuccessCheck), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 1300));
-      expect(find.byType(SuccessCheck), findsNothing);
+      expect(_greeting, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 2300));
+      await tester.pump();
+      expect(_greeting, findsNothing);
     });
 
     testWidgets('an older account confirms its email, then its authenticator, on the same screen', (tester) async {
@@ -659,13 +682,13 @@ void main() {
       await _settle(tester);
       expect(find.text('Email confirmed. Now enter the code from your authenticator app.'), findsOneWidget);
       expect(find.text('Open your authenticator app and type the 6-digit code.'), findsOneWidget);
-      expect(find.byType(SuccessCheck), findsNothing, reason: 'not signed in yet');
+      expect(_greeting, findsNothing, reason: 'not signed in yet');
       expect(tester.widget<TextField>(input).controller!.text, '');
       await tester.enterText(input, '123456');
       await tester.pump();
       expect(session.calls, ['verify 123456', 'verify 123456']);
-      expect(find.byType(SuccessCheck), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 1300));
+      expect(_greeting, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 2300));
     });
 
     testWidgets('two-step code without its challenge: says the sign-in has expired', (tester) async {
@@ -706,6 +729,16 @@ void main() {
     });
 
     testWidgets('new password: refusals one at a time, then back to sign in', (tester) async {
+      // Without an address, it asks for that first.
+      await pumpScreen(tester, const ConfirmResetScreen());
+      expect(find.byType(CodeInput), findsNothing);
+      await _tapButton(tester, 'Continue');
+      expect(find.text('Enter your account email.'), findsOneWidget);
+      await tester.enterText(_field('Email'), 'asha@example.in');
+      await _tapButton(tester, 'Continue');
+      expect(find.byType(CodeInput), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
       await pumpScreen(tester, const ConfirmResetScreen(email: 'asha@example.in'));
       expect(find.text('Code sent to asha@example.in', findRichText: true), findsOneWidget);
       await _tapButton(tester, 'Save new password');
@@ -786,6 +819,7 @@ class _FakeSession extends SessionController {
   @override
   Future<SignInResult> signIn(String usernameOrEmail, String password) async {
     calls.add('signIn $usernameOrEmail');
+    await ref.read(signInMomentProvider).greet?.call('Asha');
     state = const SessionState(status: SessionStatus.signedIn);
     return const SignedIn();
   }
@@ -796,6 +830,7 @@ class _FakeSession extends SessionController {
     if (code != '123456') throw const ApiError(code: 'HTTP_401', message: 'That code is not right.', status: 401);
     // An older account's email check, for an account that also has an authenticator: the next challenge.
     if (challengeId == 'verify-email') return const TwoFactorRequired(challengeId: 'c2', method: 'authenticator');
+    await ref.read(signInMomentProvider).greet?.call('Asha');
     state = const SessionState(status: SessionStatus.signedIn);
     return const SignedIn();
   }

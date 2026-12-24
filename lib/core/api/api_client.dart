@@ -21,7 +21,8 @@ abstract interface class SessionHooks {
 ///  - every answer is `{ success, data }` or `{ success: false, error: { code, message } }`; this returns `data`;
 ///  - a 401 from anything but `/auth/*` refreshes the access token once (one refresh at a time) and retries;
 ///  - a refresh that is refused (401/403) ends the session; a network failure doesn't (the user may be offline);
-///  - the refresh cookie is carried by [TokenStore];
+///  - what keeps the phone signed in is carried by [TokenStore]: the app token, sent only to renew the access token and to
+///    sign out, or a sign-in's refresh cookie until it is swapped for one ([adoptAppToken]);
 ///  - every answer, and every request that got none, is reported to [onReachability] (the offline banner);
 ///  - while [awaitingToken] says so (signed in from the phone's saved copy, without an access token yet), a request
 ///    first gets one with the stored refresh cookie.
@@ -102,7 +103,7 @@ class ApiClient {
     if (token != null) requestHeaders[HttpHeaders.authorizationHeader] = 'Bearer $token';
     if (authPath) {
       final refresh = await tokens.readRefreshToken();
-      if (refresh != null && refresh.isNotEmpty) requestHeaders[HttpHeaders.cookieHeader] = 'refresh_token=$refresh';
+      if (refresh != null && refresh.isNotEmpty && !TokenStore.isAppToken(refresh)) requestHeaders[HttpHeaders.cookieHeader] = 'refresh_token=$refresh';
     }
     final data = bodyBuilder != null ? bodyBuilder() : body;
     if (data != null && data is! FormData) requestHeaders[HttpHeaders.contentTypeHeader] = 'application/json';
@@ -193,10 +194,12 @@ class ApiClient {
     final startedWith = session.accessToken;
     final dynamic data;
     try {
-      data = await send('POST', '/auth/refresh', retryOn401: false);
+      data = await _renew();
     } on ApiError catch (error) {
       if (session.accessToken != startedWith) throw ApiError.sessionExpired;
-      if (error.isAuthFailure) {
+      // Only PrintBot saying the refresh token is no good ends the session. Anything else (a restart, too many requests, a
+      // network's own 403 page) leaves it for the next try.
+      if (error.status == 401) {
         await tokens.clear();
         session.onSessionExpired();
         throw ApiError.sessionExpired;
@@ -206,12 +209,61 @@ class ApiClient {
     // Signed out (or into another account) meanwhile: this answer is nobody's.
     if (session.accessToken != startedWith) throw ApiError.sessionExpired;
     final accessToken = data is Map ? data['access_token'] as String? : null;
-    if (accessToken == null || accessToken.isEmpty) {
-      await tokens.clear();
-      session.onSessionExpired();
-      throw ApiError.sessionExpired;
-    }
+    // Not PrintBot's answer (a Wi-Fi sign-in page): the session stays.
+    if (accessToken == null || accessToken.isEmpty) throw const ApiError(code: 'UNKNOWN', message: ApiError.fallbackMessage);
     session.onAccessToken(accessToken);
+  }
+
+  /// This server has no app tokens (an older one answers 404): the refresh cookie stays in use.
+  bool _noAppTokens = false;
+
+  /// A new access token from what the phone holds. A refresh cookie is swapped for an app token on the way.
+  Future<dynamic> _renew() async {
+    final stored = await tokens.readRefreshToken();
+    if (TokenStore.isAppToken(stored)) return send('POST', '/auth/refresh', body: {'app_token': stored}, retryOn401: false);
+    return await _swapForAppToken() ?? await send('POST', '/auth/refresh', retryOn401: false);
+  }
+
+  /// `POST /auth/app-token`: swaps the refresh cookie for this phone's app token. Null when the server has none.
+  Future<dynamic> _swapForAppToken() async {
+    if (_noAppTokens) return null;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final data = await send('POST', '/auth/app-token', retryOn401: false);
+        final token = data is Map ? data['app_token'] : null;
+        if (token is String && TokenStore.isAppToken(token)) await tokens.writeRefreshToken(token);
+        return data;
+      } on ApiError catch (error) {
+        if (error.status == 404) {
+          _noAppTokens = true;
+          return null;
+        }
+        // The answer may have been lost on the way: PrintBot takes the same cookie again for a few seconds.
+        if (!error.isOffline || attempt > 0) rethrow;
+      }
+    }
+  }
+
+  /// Right after a sign-in: this phone's app token instead of the refresh cookie. A failure changes nothing (the next
+  /// renewal does it).
+  Future<void> adoptAppToken() {
+    return _refreshing ??= _adopt().whenComplete(() => _refreshing = null);
+  }
+
+  Future<void> _adopt() async {
+    final stored = await tokens.readRefreshToken();
+    if (stored == null || stored.isEmpty || TokenStore.isAppToken(stored)) return;
+    try {
+      await _swapForAppToken();
+    } on ApiError {
+      // Still signed in with the cookie.
+    }
+  }
+
+  /// `POST /auth/logout`: ends this phone's sign-in on the server.
+  Future<void> logout() async {
+    final stored = await tokens.readRefreshToken();
+    await send('POST', '/auth/logout', body: TokenStore.isAppToken(stored) ? {'app_token': stored} : null, retryOn401: false);
   }
 
   static dynamic parseEnvelope({required int status, String? statusText, String? body, String? retryAfter}) {

@@ -936,9 +936,9 @@ class _GrowingTextFieldState extends State<GrowingTextField> {
   }
 }
 
-/// Search field (expoPrintbotApp components/ui/SearchField.tsx; the voltrack search): magnifier, clear button, the
-/// surface with a `borderStrong` hairline and the inputs' radius. On a brand surface it is the earlier pill on
-/// `brandOverlay` with white text.
+/// Search field: a pill with a magnifier and a clear button, the same height and shape as the sort and filter pills
+/// beside it ([Layout.toolbarHeight]). The surface with a hairline on the canvas; on the header's blue a darker inset with
+/// white text, like the header's chips and buttons.
 class SearchField extends StatelessWidget {
   const SearchField({
     super.key,
@@ -962,8 +962,7 @@ class SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
-    // The same white field on the header's blue as on the canvas, like the sign-in sheet on its blue.
-    final brand = onBrand ?? false;
+    final brand = onBrand ?? SurfaceScope.of(context) == SurfaceLevel.brand;
     final bg = brand ? p.brandOverlay : p.surface;
     final fg = brand ? p.onBrand : p.text;
     final muted = brand ? p.onBrandSecondary : p.textTertiary;
@@ -973,14 +972,12 @@ class SearchField extends StatelessWidget {
       textField: true,
       label: placeholder,
       child: Container(
-        // 48 dp: the field itself is the tap target (store accessibility checks).
-        constraints: const BoxConstraints(minHeight: touchTarget),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        // The voltrack search field: the inputs' radius and `borderStrong` hairline.
+        constraints: const BoxConstraints(minHeight: Layout.toolbarHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(brand ? 999 : context.radii.control),
-          border: brand ? null : Border.all(color: p.borderStrong),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: brand ? Colors.transparent : p.border),
         ),
         child: Row(children: [
           Icon(LucideIcons.search, size: 18, color: muted),

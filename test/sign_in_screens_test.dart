@@ -79,24 +79,24 @@ void main() {
     testWidgets('an older server: only the password (no passkey, no Google, no extra "or")', (tester) async {
       await open(tester, '/login');
       expect(find.text('Sign in'), findsWidgets);
-      expect(find.text('Sign in with a passkey'), findsNothing);
+      expect(find.bySemanticsLabel('Sign in with a passkey'), findsNothing);
       expect(find.bySemanticsLabel('Continue with Google'), findsNothing);
-      expect(find.text('or'), findsNothing);
+      expect(find.text('or continue with'), findsNothing);
       await finish(tester);
     });
 
     testWidgets('both buttons when the server offers them; passkeys only on a phone that can', (tester) async {
       api.routes['GET /auth/methods/config'] = (body) => methodsConfig();
       await open(tester, '/login');
-      expect(find.text('Sign in with a passkey'), findsOneWidget);
+      expect(find.bySemanticsLabel('Sign in with a passkey'), findsOneWidget);
       expect(find.bySemanticsLabel('Continue with Google'), findsOneWidget);
-      expect(find.text('or'), findsOneWidget);
-      expect(tester.getTopLeft(find.text('Sign in with a passkey')).dy, greaterThan(tester.getTopLeft(find.widgetWithText(PbButton, 'Sign in')).dy));
+      expect(find.text('or continue with'), findsOneWidget);
+      expect(tester.getTopLeft(find.bySemanticsLabel('Sign in with a passkey')).dy, greaterThan(tester.getTopLeft(find.widgetWithText(PbButton, 'Sign in')).dy));
       await finish(tester);
 
       phone.supported = false;
       await open(tester, '/login');
-      expect(find.text('Sign in with a passkey'), findsNothing);
+      expect(find.bySemanticsLabel('Sign in with a passkey'), findsNothing);
       expect(find.bySemanticsLabel('Continue with Google'), findsOneWidget);
       await finish(tester);
     });
@@ -105,7 +105,7 @@ void main() {
       api.routes['GET /auth/methods/config'] = (body) => methodsConfig();
       phone.google = false;
       await open(tester, '/login');
-      expect(find.text('Sign in with a passkey'), findsOneWidget);
+      expect(find.bySemanticsLabel('Sign in with a passkey'), findsOneWidget);
       expect(find.bySemanticsLabel('Continue with Google'), findsNothing);
       await finish(tester);
 
@@ -118,7 +118,7 @@ void main() {
     testWidgets('Google switched off: only the passkey', (tester) async {
       api.routes['GET /auth/methods/config'] = (body) => methodsConfig(google: false);
       await open(tester, '/login');
-      expect(find.text('Sign in with a passkey'), findsOneWidget);
+      expect(find.bySemanticsLabel('Sign in with a passkey'), findsOneWidget);
       expect(find.bySemanticsLabel('Continue with Google'), findsNothing);
       await finish(tester);
     });
@@ -128,7 +128,7 @@ void main() {
       api.routes['POST /auth/passkeys/login/options'] = (body) => Reply.ok({'ceremony_id': 'pk-1', 'public_key': requestOptions}, status: 201);
       api.routes['POST /auth/passkeys/login'] = (body) => api.signedIn();
       await open(tester, '/login');
-      await tapButton(tester, 'Sign in with a passkey');
+      await tap(tester, find.bySemanticsLabel('Sign in with a passkey'));
       expect(phone.calls, ['get']);
       expect(phone.lastGet, requestOptions);
       expect(api.last('POST /auth/passkeys/login').json, {'ceremony_id': 'pk-1', 'credential': usedCredential});
@@ -143,25 +143,25 @@ void main() {
       await open(tester, '/login');
 
       phone.getError = const CredentialCancelled();
-      await tapButton(tester, 'Sign in with a passkey');
+      await tap(tester, find.bySemanticsLabel('Sign in with a passkey'));
       expect(find.byType(PbBanner), findsNothing);
       expect(api.calls, isNot(contains('POST /auth/passkeys/login')));
 
       phone.getError = const CredentialFailed('No passkey for PrintBot was found on this phone.');
-      await tapButton(tester, 'Sign in with a passkey');
+      await tap(tester, find.bySemanticsLabel('Sign in with a passkey'));
       expect(find.text('No passkey for PrintBot was found on this phone.'), findsOneWidget);
 
       phone.getError = null;
-      await tapButton(tester, 'Sign in with a passkey');
+      await tap(tester, find.bySemanticsLabel('Sign in with a passkey'));
       expect(find.text("That passkey isn't registered with PrintBot."), findsOneWidget);
       expect(find.text('No passkey for PrintBot was found on this phone.'), findsNothing, reason: 'a new attempt clears the last error');
 
       api.routes['POST /auth/passkeys/login'] = (body) => Reply.fail(401, 'This passkey may have been copied. Remove it and add it again.', code: 'PASSKEY_COUNTER');
-      await tapButton(tester, 'Sign in with a passkey');
+      await tap(tester, find.bySemanticsLabel('Sign in with a passkey'));
       expect(find.text('This passkey may have been copied. Remove it and add it again.'), findsOneWidget);
 
       api.routes['POST /auth/passkeys/login/options'] = (body) => Reply.fail(404, 'Passkeys are switched off.', code: 'PASSKEYS_OFF');
-      await tapButton(tester, 'Sign in with a passkey');
+      await tap(tester, find.bySemanticsLabel('Sign in with a passkey'));
       expect(find.text('Passkeys are switched off.'), findsOneWidget);
       expect(find.text('home user'), findsNothing);
       await finish(tester);
@@ -245,10 +245,13 @@ void main() {
       await tester.enterText(field('First name'), 'Asha');
       await tester.enterText(field('Last name'), 'K');
       await tester.enterText(field('Email'), 'asha@example.in');
+      await tapButton(tester, 'Continue');
+      expect(find.widgetWithText(PbTextField, 'Password'), findsNothing);
+      await tapButton(tester, 'Continue');
       await tester.enterText(field('Phone'), '9876543210');
+      await tester.enterText(field('Area / street'), 'MG Road');
       await tapButton(tester, 'Continue');
       expect(find.text('Almost done'), findsOneWidget);
-      await tester.enterText(field('Area / street'), 'MG Road');
       await tester.enterText(field('City'), 'Bengaluru');
       await tester.enterText(field('Pincode'), '560001');
       await tester.enterText(field('State'), 'Karnataka');
@@ -267,7 +270,7 @@ void main() {
       expect(find.text('Signing up with Google'), findsOneWidget);
       expect(find.widgetWithText(PbTextField, 'Password'), findsNothing, reason: 'the account signs in with Google');
       expect(find.bySemanticsLabel('Sign up with Google'), findsNothing);
-      for (final label in ['First name', 'Last name', 'Email', 'Phone']) {
+      for (final label in ['First name', 'Last name', 'Email']) {
         expect(tester.widget<TextField>(field(label)).controller!.text, isEmpty, reason: '$label is not filled in from Google');
       }
       await fillCustomer(tester);
@@ -304,21 +307,31 @@ void main() {
       await tester.enterText(field('First name'), 'Asha');
       await tester.enterText(field('Last name'), 'K');
       await tester.enterText(field('Email'), 'owner@x.in');
-      await tester.enterText(field('Phone'), '9876543210');
+      await tapButton(tester, 'Continue');
+      expect(find.widgetWithText(PbTextField, 'Password'), findsNothing);
       await tester.enterText(field('Username'), 'ashaprints');
       await tapButton(tester, 'Continue');
       expect(find.text('Your shop'), findsOneWidget);
       await tester.enterText(field('Shop name'), 'Asha Prints');
+      await tester.enterText(field('Your phone'), '9876543210');
+      await tapButton(tester, 'Continue');
+      expect(find.text('Shop contact'), findsOneWidget);
+      await tapButton(tester, 'Continue');
+      await tapButton(tester, 'Use my current location');
+      await tapButton(tester, 'Continue');
       await tester.enterText(field('Shop address'), '12 MG Road');
+      await tapButton(tester, 'Continue');
       await tester.enterText(field('City'), 'Bengaluru');
       await tester.enterText(field('Pincode'), '560001');
       await tester.enterText(field('State'), 'Karnataka');
-      await tapButton(tester, 'Use my current location');
       await tapButton(tester, 'Continue');
-      expect(find.text('Payouts & tax'), findsOneWidget);
+      expect(find.text('Your payouts'), findsOneWidget);
+      await tapButton(tester, 'Continue');
       await tester.enterText(field('Account number'), '123456789012');
+      await tapButton(tester, 'Continue');
       await tester.enterText(field('IFSC'), 'SBIN0001234');
       await tester.enterText(field('Branch address'), 'MG Road branch');
+      await tapButton(tester, 'Continue');
       await tester.enterText(field('GSTIN'), '29ABCDE1234F1Z5');
       await tester.enterText(field('PAN'), 'ABCDE1234F');
       await tapButton(tester, 'Register shop');
@@ -344,28 +357,38 @@ void main() {
       expect(find.text('Your Google sign-up has expired. Continue with Google again.'), findsOneWidget);
       expect(find.text('Create your account'), findsOneWidget, reason: 'step 1');
       expect(find.text('Signing up with Google'), findsNothing);
-      expect(find.widgetWithText(PbTextField, 'Password'), findsOneWidget);
       expect(app.container.read(googleSignupProvider), isNull);
       expect(tester.widget<TextField>(field('First name')).controller!.text, 'Asha', reason: 'nothing typed is lost');
+      await tapButton(tester, 'Continue');
+      expect(find.widgetWithText(PbTextField, 'Password'), findsOneWidget);
       await finish(tester);
     });
 
     testWidgets('"Use a password instead" brings the password back; sending without one goes back for it', (tester) async {
       await open(tester, '/signup/user', googleSignup: pending);
+      await tap(tester, find.text('Use a password instead'));
+      expect(find.text('Signing up with Google'), findsNothing);
+      await finish(tester);
+
+      final app = await open(tester, '/signup/user', googleSignup: pending);
       await tester.enterText(field('First name'), 'Asha');
       await tester.enterText(field('Last name'), 'K');
       await tester.enterText(field('Email'), 'asha@example.in');
-      await tester.enterText(field('Phone'), '9876543210');
       await tapButton(tester, 'Continue');
-      await tap(tester, find.text('Use a password instead'));
-      expect(find.text('Signing up with Google'), findsNothing);
+      expect(find.widgetWithText(PbTextField, 'Password'), findsNothing);
+      await tapButton(tester, 'Continue');
+      await tester.enterText(field('Phone'), '9876543210');
       await tester.enterText(field('Area / street'), 'MG Road');
+      await tapButton(tester, 'Continue');
+      // Its 30 minutes ran out on the last step.
+      app.container.read(googleSignupProvider.notifier).cancel();
+      await settle(tester);
       await tester.enterText(field('City'), 'Bengaluru');
       await tester.enterText(field('Pincode'), '560001');
       await tester.enterText(field('State'), 'Karnataka');
       await tapButton(tester, 'Create account');
-      expect(find.text('Create your account'), findsOneWidget);
-      expect(find.text('Your Google sign-up has ended. Choose a password, or sign up with Google again.'), findsOneWidget);
+      expect(find.text('Sign-in details'), findsOneWidget);
+      expect(find.text('Your Google sign-up has ended. Choose a password, or go back and sign up with Google again.'), findsOneWidget);
       expect(find.text('Use at least 8 characters.'), findsOneWidget);
       expect(api.calls.where((call) => call.contains('signup')), isEmpty, reason: 'nothing sent without a password');
       await finish(tester);
@@ -376,7 +399,6 @@ void main() {
       api.routes['POST /auth/google'] = (body) => Reply.ok({'requires_signup': true, 'google_signup_token': 'gs-9', 'expires_in': 1800}, status: 201);
       final app = await open(tester, '/signup/user');
       expect(find.text('or sign up with your email'), findsOneWidget);
-      expect(find.widgetWithText(PbTextField, 'Password'), findsOneWidget);
       await tapGoogle(tester, 'Sign up with Google');
       expect(find.text('Signing up with Google'), findsOneWidget);
       expect(find.widgetWithText(PbTextField, 'Password'), findsNothing);
@@ -417,7 +439,7 @@ void main() {
       await tapButton(tester, 'Verify');
       expect(api.last('POST /auth/2fa/recovery').json, {'challenge_id': 'c1', 'code': 'ABCDE-FGHJK'});
       expect(find.text('2 recovery codes left'), findsOneWidget);
-      expect(find.text('Make new ones in Account → Sign-in and security.'), findsOneWidget);
+      expect(find.text('Make new ones in Settings → Account.'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
       expect(find.text('home user'), findsOneWidget);
       await finish(tester);

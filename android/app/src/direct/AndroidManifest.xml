@@ -1,0 +1,5 @@
+<!-- Only in the app people download from printbot.cloud: updating itself from Settings (lib/features/update/). Google Play
+     doesn't allow it, so a Play build leaves this file out (PRINTBOT_STORE=play, build.gradle.kts). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+</manifest>

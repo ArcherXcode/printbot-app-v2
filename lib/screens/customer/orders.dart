@@ -17,10 +17,10 @@ import 'order_detail.dart';
 import 'orders/order_format.dart';
 
 const _sorts = [
-  ('newest', 'Newest first'),
-  ('oldest', 'Oldest first'),
-  ('price_high', 'Price: high to low'),
-  ('price_low', 'Price: low to high'),
+  ('newest', 'Newest first', 'Newest'),
+  ('oldest', 'Oldest first', 'Oldest'),
+  ('price_high', 'Price: high to low', 'Highest'),
+  ('price_low', 'Price: low to high', 'Lowest'),
 ];
 
 const _pageSize = 20;
@@ -121,7 +121,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       title: 'Sort orders',
       cancelLabel: 'Close',
       builder: (sheetContext) => ListSection(children: [
-        for (final (value, label) in _sorts)
+        for (final (value, label, _) in _sorts)
           ListRow(
             title: label,
             selected: _sort == value,
@@ -169,7 +169,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       inProgress: summary != null ? math.max(summary.total, summary.items.length) : 0,
       ready: summary?.items.where(isReadyOrder).length ?? 0,
     );
-    final sortLabel = _sorts.firstWhere((s) => s.$1 == _sort, orElse: () => _sorts.first).$2;
+    final (_, sortLabel, sortShort) = _sorts.firstWhere((s) => s.$1 == _sort, orElse: () => _sorts.first);
     final offline = offlineNotice(ref, [
       for (final query in [_query(activeStatusList, 1), _query(pastStatusList, 1)]) ?orderHistorySlot(query),
     ]);
@@ -241,21 +241,22 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
             Padding(
               padding: context.gutter,
               child: Builder(builder: (context) {
-                final search = SearchField(controller: _searchText, placeholder: 'Shop or order number', onChanged: _onSearch);
+                final search = SearchField(controller: _searchText, placeholder: 'Search orders', onChanged: _onSearch);
                 final sort = BrandChip(
                   icon: LucideIcons.arrow_down_up,
                   trailingIcon: LucideIcons.chevron_down,
-                  label: sortLabel,
+                  label: sortShort,
+                  toolbar: true,
                   semanticLabel: 'Sorted ${sortLabel.toLowerCase()}. Change',
                   onPressed: _openSort,
                 );
                 if (MediaQuery.textScalerOf(context).scale(10) > 13) {
-                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [search, const SizedBox(height: 4), Align(alignment: Alignment.centerLeft, child: sort)]);
+                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [search, const SizedBox(height: 8), Align(alignment: Alignment.centerLeft, child: sort)]);
                 }
                 return Row(children: [Expanded(child: search), const SizedBox(width: 8), sort]);
               }),
             ),
-            SizedBox(height: context.spacing.stackGap - 6),
+            SizedBox(height: context.spacing.stackGap),
             SegmentBar<String>(
               semanticLabel: 'Show orders',
               segments: [

@@ -13,6 +13,7 @@ export 'dialogs.dart';
 export 'domain.dart';
 export 'feedback.dart';
 export 'foundation.dart';
+export 'hiding_bars.dart';
 export 'icons.dart';
 export 'page_header.dart';
 export 'page_selector.dart';

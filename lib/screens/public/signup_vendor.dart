@@ -22,10 +22,27 @@ import 'auth_success.dart';
 import 'signup_email.dart';
 import 'signup_select.dart' show GoogleSignupNotice;
 
-const _stepTitles = ['About you', 'Your shop', 'Payouts & tax'];
+/// The steps, with what each asks for: at most two rows of fields, so none scrolls even with the keyboard open. [legal] only when the legal contact differs.
+enum _Step {
+  owner('Register your shop', 'Get orders from customers nearby.', ['first_name', 'last_name', 'email']),
+  details('Sign-in details', 'You can sign in with your username or email.', ['username', 'password']),
+  shop('Your shop', 'The name customers will see.', ['business_legal_name', 'phone']),
+  contact('Shop contact', 'How customers reach your shop.', ['phone_contact', 'email_contact']),
+  legal('Legal contact', 'Who we write to about contracts and tax.', ['email_legal', 'phone_legal']),
+  location('Shop location', 'So customers get exact directions.', []),
+  address('Shop address', 'Where customers collect their prints.', ['address_line_1', 'address_line_2']),
+  city('Shop city', 'The rest of your shop address.', ['city', 'pincode', 'state']),
+  payouts('Your payouts', 'How often should we pay you?', []),
+  bank('Bank account', 'Where we pay you. Encrypted, and checked once by our team.', ['bank_account_holder_name', 'bank_account_number']),
+  branch('Bank branch', 'The codes are on your cheque book or passbook.', ['bank_ifsc_code', 'bank_swift_code', 'bank_branch_address']),
+  tax('Tax details', 'For your invoices and payouts.', ['gstin', 'pan_number']);
 
-/// Shop owner sign-up in 3 short steps: owner → shop + location → payouts & tax (expoPrintbotApp
-/// app/(public)/signupVendor.tsx). A refused step shakes and scrolls to the first field to fix; the shop's position comes
+  const _Step(this.title, this.subtitle, this.fields);
+  final String title, subtitle;
+  final List<String> fields;
+}
+
+/// Shop owner sign-up in short steps ([_Step]), none of which scrolls. A refused step shakes and scrolls to the first field to fix; the shop's position comes
 /// from the phone while standing in the shop; a registered shop is signed straight in with the success frame.
 ///
 /// With Google (owner decision 6), as the customer form: "Sign up with Google" on the first step or a Google account
@@ -42,8 +59,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   final _fields = {for (final key in vendorFields) key: TextEditingController()};
   final _keys = {for (final key in vendorFields) key: GlobalKey()};
   final _bannerKey = GlobalKey();
-  final _locationKey = GlobalKey();
-  int _step = 0;
+  _Step _step = _Step.owner;
   Map<String, String> _errors = {};
   ({double latitude, double longitude})? _location;
   bool _locating = false, _legalDifferent = false, _busy = false;
@@ -56,7 +72,8 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   /// This form was finishing a Google sign-up: if it's no longer there when the form is sent, say why.
   bool _wasGoogle = false;
 
-  List<FieldRules> get _ownerSchema => _google != null ? ownerSchemaGoogle : ownerSchema;
+  List<_Step> get _steps => [for (final step in _Step.values) if (step != _Step.legal || _legalDifferent) step];
+  List<FieldRules> get _rules => [...(_google != null ? ownerSchemaGoogle : ownerSchema), ...shopSchema, ...bankSchema];
 
   @override
   void dispose() {
@@ -73,22 +90,23 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
     if (_errors.containsKey(key)) setState(() => _errors = {..._errors}..remove(key));
   }
 
-  /// Runs a step's checks; on a refusal: the messages, a warning haptic, a shake and the first field to fix in view.
-  bool _check(List<FieldRules> schema, Map<String, String> values) {
-    final errors = validate(schema, values);
+  /// Runs this step's checks; on a refusal: the messages, a warning haptic, a shake and the first field to fix in view.
+  bool _check() {
+    final values = vendorShopValues(_form, legalDifferent: _legalDifferent);
+    final errors = validate([for (final rule in _rules) if (_step.fields.contains(rule.field)) rule], values);
+    if (_step == _Step.location && _location == null) {
+      setState(() => _errors = {'location': 'Tap “Use my current location” while you are at the shop.'});
+      setState(() => _shakeLocation++);
+      Haptics.warning();
+      return false;
+    }
     if (errors.isEmpty) return true;
     setState(() {
       _errors = errors;
       _shake++;
     });
     Haptics.warning();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // The first refused field that is on screen (a hidden legal contact can't be scrolled to).
-      for (final key in vendorFields) {
-        final target = errors.containsKey(key) ? _keys[key]!.currentContext : null;
-        if (target != null) return revealAbove(target);
-      }
-    });
+    revealAboveSoon(_keys[_step.fields.firstWhere(errors.containsKey)]!);
     return false;
   }
 
@@ -130,33 +148,20 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   }
 
   void _next() {
-    if (_busy) return;
-    if (_step == 0) {
-      if (!_check(_ownerSchema, _form)) return;
+    if (_busy || !_check()) return;
+    if (_step == _Step.tax) {
+      _submit();
+      return;
+    }
+    if (_step == _Step.shop) {
       if (_c('email_contact').text.isEmpty) _c('email_contact').text = _c('email').text;
       if (_c('phone_contact').text.isEmpty) _c('phone_contact').text = _c('phone').text;
       if (_c('bank_account_holder_name').text.isEmpty) _c('bank_account_holder_name').text = '${_c('first_name').text} ${_c('last_name').text}'.trim();
-      _goTo(1);
-      return;
     }
-    if (_step == 1) {
-      if (!_check(shopSchema, vendorShopValues(_form, legalDifferent: _legalDifferent))) return;
-      if (_location == null) {
-        setState(() {
-          _errors = {'location': 'Tap “Use my current location” while you are at the shop.'};
-          _shakeLocation++;
-        });
-        Haptics.warning();
-        revealAboveSoon(_locationKey);
-        return;
-      }
-      _goTo(2);
-      return;
-    }
-    _submit();
+    _goTo(_steps[_steps.indexOf(_step) + 1]);
   }
 
-  void _goTo(int step) {
+  void _goTo(_Step step) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _errors = {};
@@ -164,17 +169,17 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
     });
   }
 
-  /// The owner step again before sending: a Google sign-up that ended meanwhile ("Use a password instead", or its 30
-  /// minutes ran out) leaves a form without a password.
-  bool _ownerStillValid() {
-    final errors = validate(_ownerSchema, _form);
+  /// Every step again before sending: a Google sign-up that ended meanwhile ("Use a password instead", or its 30 minutes
+  /// ran out) leaves a form without a password.
+  bool _allStillValid() {
+    final errors = validate(_rules, vendorShopValues(_form, legalDifferent: _legalDifferent));
     if (errors.isEmpty) return true;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _step = 0;
+      _step = _steps.firstWhere((step) => step.fields.any(errors.containsKey), orElse: () => _Step.shop);
       _errors = {
         ...errors,
-        if (_wasGoogle && _google == null) 'form': 'Your Google sign-up has ended. Choose a password, or sign up with Google again.',
+        if (_wasGoogle && _google == null) 'form': 'Your Google sign-up has ended. Choose a password, or go back and sign up with Google again.',
       };
       _shake++;
     });
@@ -184,7 +189,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
 
   Future<void> _submit() async {
     final location = _location;
-    if (!_check(bankSchema, _form) || location == null || !_ownerStillValid()) return;
+    if (location == null || !_allStillValid()) return;
     final payload = vendorSignupPayload(_form, legalDifferent: _legalDifferent, payoutCycle: _payoutCycle, latitude: location.latitude, longitude: location.longitude);
     final google = _google;
     setState(() => _busy = true);
@@ -224,8 +229,6 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   /// `POST /auth/google/signup/vendor`: the shop is registered and signed in (no password to sign in with).
   Future<void> _registerWithGoogle(Map<String, Object> payload, PendingGoogleSignup google, {required String emailToken}) async {
     final email = payload['email']! as String;
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    final reduced = Motion.reduced(context);
     final router = GoRouter.of(context);
     try {
       final result = await ref.read(sessionProvider.notifier).signUpWithGoogle(shop: true, payload: googleSignupPayload(payload, googleToken: google.token, emailToken: emailToken));
@@ -236,13 +239,12 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
         return;
       }
       Toasts.success('Shop registered', description: "We'll review your details and switch on orders soon.");
-      showSuccessFrame(overlay, reduced: reduced);
       // Signed in: the router sends the shop to its board.
     } on ApiError catch (error) {
       // The sign-up token is used, unknown or too old: back to the first step without Google.
       if (error.reason == 'GOOGLE_SIGNUP_EXPIRED' && mounted) {
         ref.read(googleSignupProvider.notifier).cancel();
-        setState(() => _step = 0);
+        setState(() => _step = _Step.owner);
       }
       rethrow;
     }
@@ -250,10 +252,10 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
 
   /// Back goes one step back, not out of the screen with everything typed so far.
   void _back() {
-    if (_step == 0) {
+    if (_step == _Step.owner) {
       context.canPop() ? context.pop() : context.go('/signup');
     } else {
-      _goTo(_step - 1);
+      _goTo(_steps[_steps.indexOf(_step) - 1]);
     }
   }
 
@@ -294,180 +296,148 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   List<Widget> _owner() => [
         // Google only proves who you are: the form below is still yours to fill in.
         if (_google == null && alternativeSignInShown(ref, passkey: false))
-          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AlternativeSignIn(
-              passkey: false,
-              googleLabel: 'Sign up with Google',
-              divider: null,
-              welcome: 'Welcome back',
-              onGoogleSignup: (pending) {
-                ref.read(googleSignupProvider.notifier).start(pending);
-                setState(() => _errors = {});
-              },
-            ),
-            const SizedBox(height: 16),
-            const OrRule(label: 'or sign up with your email'),
-          ]),
+          WhileNotTyping(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              AlternativeSignIn(
+                passkey: false,
+                googleLabel: 'Sign up with Google',
+                divider: null,
+                welcome: 'Welcome back',
+                onGoogleSignup: (pending) {
+                  ref.read(googleSignupProvider.notifier).start(pending);
+                  setState(() => _errors = {});
+                },
+              ),
+              const SizedBox(height: 14),
+              const OrRule(label: 'or sign up with your email'),
+            ]),
+          ),
         _pair(
-          _field('first_name', 'First name', autofillHints: const [AutofillHints.givenName]),
-          _field('last_name', 'Last name', autofillHints: const [AutofillHints.familyName]),
+          _field('first_name', 'First name', capitalization: TextCapitalization.words, autofillHints: const [AutofillHints.givenName]),
+          _field('last_name', 'Last name', capitalization: TextCapitalization.words, autofillHints: const [AutofillHints.familyName]),
         ),
         _field('email', 'Email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none, autofillHints: const [AutofillHints.email]),
-        _field('phone', 'Phone', keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber]),
+      ];
+
+  List<Widget> _details() => [
         _field('username', 'Username', capitalization: TextCapitalization.none, autofillHints: const [AutofillHints.username]),
         if (_google == null) _field('password', 'Password', password: true, autofillHints: const [AutofillHints.newPassword], hint: 'At least 8 characters.'),
       ];
 
-  List<Widget> _shop(Palette p) {
+  List<Widget> _shop() => [
+        _field('business_legal_name', 'Shop name', glyph: building2Glyph, capitalization: TextCapitalization.words, hint: "As registered (it's shown to customers)."),
+        _field('phone', 'Your phone', keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber]),
+      ];
+
+  List<Widget> _contact() => [
+        _field('phone_contact', 'Shop phone', keyboardType: TextInputType.phone),
+        _field('email_contact', 'Shop email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none),
+        // The legal contact is its own short step, only for shops that have one.
+        WhileNotTyping(child: Row(children: [
+          const Expanded(child: ExcludeSemantics(child: PbText('My legal contact is different', variant: TextVariant.callout))),
+          PbSwitch(value: _legalDifferent, semanticLabel: 'My legal contact is different', onChanged: (value) => setState(() => _legalDifferent = value)),
+        ])),
+      ];
+
+  List<Widget> _legal() => [
+        _field('email_legal', 'Legal email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none),
+        _field('phone_legal', 'Legal phone', keyboardType: TextInputType.phone),
+      ];
+
+  List<Widget> _place(Palette p) {
     final location = _location;
     final saved = location != null;
-    final toggleLabel = _legalDifferent ? 'Use the same details for legal contact' : 'Different legal contact details?';
     return [
-      _field('business_legal_name', 'Shop name', glyph: building2Glyph, capitalization: TextCapitalization.words, hint: "As registered (it's shown to customers)."),
-      _field('phone_contact', 'Shop phone', keyboardType: TextInputType.phone),
-      _field('email_contact', 'Shop email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none),
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: MergeSemantics(
-            child: Semantics(
-              checked: _legalDifferent,
-              child: Pressable(
-                button: false,
-                semanticLabel: toggleLabel,
-                excludeChildSemantics: true,
-                onPressed: () => setState(() => _legalDifferent = !_legalDifferent),
-                builder: (context, pressed) => Opacity(
-                  opacity: pressed ? 0.5 : 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 36),
-                    child: Align(widthFactor: 1, alignment: Alignment.centerLeft, child: PbText(toggleLabel, variant: TextVariant.subheadStrong, tone: TextTone.link)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        // The legal contact opens and closes smoothly under its link.
-        AnimatedSize(
-          duration: Motion.of(context, const Duration(milliseconds: 200)),
+      Shake(
+        trigger: _shakeLocation,
+        child: AnimatedContainer(
+          duration: Motion.of(context, Motion.sheet),
           curve: Motion.ease,
-          alignment: Alignment.topCenter,
-          child: _legalDifferent
-              ? FadeSlideIn(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      _field('email_legal', 'Legal email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none),
-                      const SizedBox(height: 16),
-                      _field('phone_legal', 'Legal phone', keyboardType: TextInputType.phone),
-                    ]),
-                  ),
-                )
-              : const SizedBox(width: double.infinity),
-        ),
-      ]),
-      KeyedSubtree(
-        key: _locationKey,
-        child: Shake(
-          trigger: _shakeLocation,
-          child: AnimatedContainer(
-            duration: Motion.of(context, Motion.sheet),
-            curve: Motion.ease,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: saved ? p.successSubtle : p.accentSubtle, borderRadius: BorderRadius.circular(context.radii.card)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-              Row(children: [
-                AnimatedSwitcher(
-                  duration: Motion.of(context, const Duration(milliseconds: 220)),
-                  switchInCurve: Curves.easeOutCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(scale: Tween<double>(begin: 0.7, end: 1).animate(animation), child: child),
-                  ),
-                  child: IconTile(
-                    saved ? LucideIcons.circle_check : LucideIcons.map_pin,
-                    key: ValueKey(saved),
-                    tone: saved ? TileTone.success : TileTone.brand,
-                    background: p.surface,
-                  ),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: saved ? p.successSubtle : p.accentSubtle, borderRadius: BorderRadius.circular(context.radii.card)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+            Row(children: [
+              AnimatedSwitcher(
+                duration: Motion.of(context, const Duration(milliseconds: 220)),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(scale: Tween<double>(begin: 0.7, end: 1).animate(animation), child: child),
                 ),
-                const SizedBox(width: 12),
-                Expanded(child: PbText(saved ? 'Shop location saved' : 'Put your shop on the map', variant: TextVariant.headline)),
-              ]),
-              PbText(
-                saved ? '${location.latitude.toStringAsFixed(5)}, ${location.longitude.toStringAsFixed(5)}' : 'Stand inside your shop and tap the button so customers get exact directions.',
-                variant: TextVariant.subhead,
-                tone: TextTone.textSecondary,
-                tabular: saved,
+                child: IconTile(
+                  saved ? LucideIcons.circle_check : LucideIcons.map_pin,
+                  key: ValueKey(saved),
+                  tone: saved ? TileTone.success : TileTone.brand,
+                  background: p.surface,
+                ),
               ),
-              PbButton(
-                label: saved ? 'Update location' : 'Use my current location',
-                icon: LucideIcons.locate_fixed,
-                variant: saved ? ButtonVariant.secondary : ButtonVariant.primary,
-                loading: _locating,
-                onPressed: _captureLocation,
-              ),
-              if (_errors['location'] != null)
-                FadeSlideIn(child: Semantics(liveRegion: true, child: PbText(_errors['location']!, variant: TextVariant.footnote, tone: TextTone.dangerText))),
-            ], 12)),
-          ),
+              const SizedBox(width: 12),
+              Expanded(child: PbText(saved ? 'Shop location saved' : 'Put your shop on the map', variant: TextVariant.headline)),
+            ]),
+            PbText(
+              saved ? '${location.latitude.toStringAsFixed(5)}, ${location.longitude.toStringAsFixed(5)}' : 'Stand inside your shop and tap the button so customers get exact directions.',
+              variant: TextVariant.subhead,
+              tone: TextTone.textSecondary,
+              tabular: saved,
+            ),
+            PbButton(
+              label: saved ? 'Update location' : 'Use my current location',
+              icon: LucideIcons.locate_fixed,
+              variant: saved ? ButtonVariant.secondary : ButtonVariant.primary,
+              loading: _locating,
+              onPressed: _captureLocation,
+            ),
+            if (_errors['location'] != null)
+              FadeSlideIn(child: Semantics(liveRegion: true, child: PbText(_errors['location']!, variant: TextVariant.footnote, tone: TextTone.dangerText))),
+          ], 12)),
         ),
       ),
-      _field('address_line_1', 'Shop address', autofillHints: const [AutofillHints.streetAddressLine1]),
-      _field('address_line_2', 'Landmark / area (optional)', autofillHints: const [AutofillHints.streetAddressLine2]),
-      _pair(
-        _field('city', 'City', autofillHints: const [AutofillHints.addressCity]),
-        _field('pincode', 'Pincode', keyboardType: TextInputType.number, autofillHints: const [AutofillHints.postalCode], maxLength: 6),
-      ),
-      _field('state', 'State', autofillHints: const [AutofillHints.addressState]),
     ];
   }
 
-  List<Widget> _payouts(Palette p, FeeSchedule? fees) => [
-        PayoutCycleOptions(
-          inset: false,
-          header: 'How often should we pay you?',
-          value: _payoutCycle,
-          onChanged: (cycle) => setState(() => _payoutCycle = cycle),
-          footer: 'You can change this later in Account. A change applies to new orders.',
+  List<Widget> _address() => [
+        _field('address_line_1', 'Shop address', autofillHints: const [AutofillHints.streetAddressLine1]),
+        _field('address_line_2', 'Landmark / area (optional)', autofillHints: const [AutofillHints.streetAddressLine2]),
+      ];
+
+  List<Widget> _city() => [
+        _pair(
+          _field('city', 'City', autofillHints: const [AutofillHints.addressCity]),
+          _field('pincode', 'Pincode', keyboardType: TextInputType.number, autofillHints: const [AutofillHints.postalCode], maxLength: 6),
         ),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: p.accentSubtle, borderRadius: BorderRadius.circular(context.radii.card)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-            const PbText('How fees work', variant: TextVariant.headline),
-            AnimatedSwitcher(
-              duration: Motion.of(context, Motion.press),
-              layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
-              child: PbText(
-                'The prices you set include GST${fees != null ? ' (${formatPercent(fees.gstPercent)})' : ''}, and customers pay exactly that. From each order, payment processing${fees != null ? ' (${formatPercent(fees.gatewayFeeWithGstPercent)} with GST)' : ''} comes off first. PrintBot\'s commission is a share of what\'s left, set by your payout cycle, plus GST. The rest is yours.',
-                key: ValueKey(fees != null),
-                variant: TextVariant.subhead,
-                tone: TextTone.textSecondary,
-              ),
-            ),
-            PbButton(
-              label: 'See the full breakdown',
-              icon: LucideIcons.calculator,
-              variant: ButtonVariant.secondary,
-              semanticHint: 'Opens a price calculator',
-              onPressed: () => showFeeCalculatorSheet(context, cycle: _payoutCycle),
-            ),
-          ], 10)),
+        _field('state', 'State', autofillHints: const [AutofillHints.addressState]),
+      ];
+
+  List<Widget> _payouts() => [
+        PayoutCycleOptions(inset: false, value: _payoutCycle, onChanged: (cycle) => setState(() => _payoutCycle = cycle)),
+        PbButton(
+          label: 'How fees work',
+          icon: LucideIcons.calculator,
+          variant: ButtonVariant.secondary,
+          fullWidth: true,
+          semanticHint: 'Opens a price calculator',
+          onPressed: () => showFeeCalculatorSheet(context, cycle: _payoutCycle),
         ),
-        _field('bank_account_holder_name', 'Account holder name'),
+        const PbText('You can change this later in Settings.', variant: TextVariant.footnote, tone: TextTone.textTertiary, align: TextAlign.center),
+      ];
+
+  List<Widget> _bank() => [
+        _field('bank_account_holder_name', 'Account holder name', capitalization: TextCapitalization.words),
         _field('bank_account_number', 'Account number', keyboardType: TextInputType.number),
+      ];
+
+  List<Widget> _branch() => [
         _pair(
           _field('bank_ifsc_code', 'IFSC', upperCase: true, maxLength: 11),
           _field('bank_swift_code', 'SWIFT (optional)', upperCase: true, maxLength: 11),
         ),
         _field('bank_branch_address', 'Branch address'),
-        _pair(
-          _field('gstin', 'GSTIN', upperCase: true, maxLength: 15),
-          _field('pan_number', 'PAN', upperCase: true, maxLength: 10),
-        ),
-        const PbBanner(tone: BannerTone.info, text: 'Your bank and tax details are encrypted and only used for payouts and verification.'),
+      ];
+
+  List<Widget> _tax() => [
+        _field('gstin', 'GSTIN', upperCase: true, maxLength: 15),
+        _field('pan_number', 'PAN', upperCase: true, maxLength: 10),
+        const WhileNotTyping(child: PbBanner(tone: BannerTone.info, text: 'Your bank and tax details are encrypted and only used for payouts and verification.')),
       ];
 
   @override
@@ -475,45 +445,55 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
     _google = freshGoogleSignup(ref);
     if (_google != null) _wasGoogle = true;
     final p = context.pb;
-    // Loaded from the start (as the Expo screen does) so the payout step has its rates ready.
-    final fees = ref.watch(feesProvider).value;
+    // Loaded from the start so the payout step has its rates ready.
+    ref.watch(feesProvider);
     final formError = _errors['form'];
+    final steps = _steps;
+    final last = _step == _Step.tax;
     final body = switch (_step) {
-      0 => _owner(),
-      1 => _shop(p),
-      _ => _payouts(p, fees),
+      _Step.owner => _owner(),
+      _Step.details => _details(),
+      _Step.shop => _shop(),
+      _Step.contact => _contact(),
+      _Step.legal => _legal(),
+      _Step.location => _place(p),
+      _Step.address => _address(),
+      _Step.city => _city(),
+      _Step.payouts => _payouts(),
+      _Step.bank => _bank(),
+      _Step.branch => _branch(),
+      _Step.tax => _tax(),
     };
     return PopScope(
-      canPop: _step == 0,
+      canPop: _step == _Step.owner,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
       child: AuthScaffold(
         back: true,
         onBack: _back,
-        title: _step == 0 ? 'Register your shop' : _stepTitles[_step],
-        subtitle: switch (_step) {
-          0 => 'Get orders from customers nearby. No extra hardware.',
-          1 => 'Customers see this when they pick a shop.',
-          _ => 'How often and where we pay you. Bank details are checked once by our team.',
-        },
-        step: 'Step ${_step + 1} of ${_stepTitles.length}',
-        progress: (_step + 1, _stepTitles.length),
-        footer: const [LegalNote()],
+        title: _step.title,
+        subtitle: _step.subtitle,
+        progress: (steps.indexOf(_step) + 1, steps.length),
+        footer: [if (last) const LegalNote()],
         children: [
           // A refusal (checks or the API) shakes the form, message included.
           Shake(
             trigger: _shake,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-              if (_google != null) GoogleSignupNotice(onCancel: () => ref.read(googleSignupProvider.notifier).cancel()),
-              if (formError != null) KeyedSubtree(key: _bannerKey, child: PbBanner(tone: BannerTone.danger, text: formError)),
-              StepSwitcher(
-                step: _step,
-                child: AutofillGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(body, 16))),
-              ),
-            ], 16)),
+            child: Builder(
+              builder: (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+                if (_google != null && (_step == _Step.owner || _step == _Step.details))
+                  WhileNotTyping(child: GoogleSignupNotice(onCancel: () => ref.read(googleSignupProvider.notifier).cancel())),
+                if (formError != null) KeyedSubtree(key: _bannerKey, child: PbBanner(tone: BannerTone.danger, text: formError)),
+                StepSwitcher(
+                  key: const ValueKey('steps'),
+                  step: _step.index,
+                  child: AutofillGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(body, AuthFrame.gapOf(context)))),
+                ),
+              ], AuthFrame.gapOf(context))),
+            ),
           ),
-          PbButton(label: _step == 2 ? 'Register shop' : 'Continue', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _next),
+          PbButton(label: last ? 'Register shop' : 'Continue', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _next),
         ],
       ),
     );

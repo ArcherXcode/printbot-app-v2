@@ -202,16 +202,20 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Admi
           title: ordersToday != null ? '${pluralize(ordersToday, 'order')} today' : 'Orders',
           subtitle: hasPastDeadline ? '${pluralize(pastDeadline, 'order')} past the deadline.' : (dashboard != null ? 'None past the deadline.' : null),
           children: [
-            SearchField(controller: _search, placeholder: 'Order ref, customer or phone', onChanged: _onSearch),
-            BrandChipRow(children: [
+            Row(children: [
+              Expanded(child: SearchField(controller: _search, placeholder: 'Ref, name or phone', onChanged: _onSearch)),
+              const SizedBox(width: 8),
               BrandChip(
+                toolbar: true,
                 icon: LucideIcons.sliders_horizontal,
                 label: active.isNotEmpty ? 'Filters · ${active.length}' : 'Filters',
                 selected: active.isNotEmpty,
                 semanticLabel: active.isNotEmpty ? 'Filters, ${active.length} on' : 'Filters',
                 onPressed: _openFilters,
               ),
-              if (hasPastDeadline && !f.overdue) BrandChip(icon: LucideIcons.clock, label: 'Past deadline', value: jsNumber(pastDeadline), semanticHint: 'Shows only these orders', onPressed: _showPastDeadline),
+            ]),
+            if (hasPastDeadline && !f.overdue) BrandChipRow(children: [
+              BrandChip(icon: LucideIcons.clock, label: 'Past deadline', value: jsNumber(pastDeadline), semanticHint: 'Shows only these orders', onPressed: _showPastDeadline),
             ]),
           ],
         );

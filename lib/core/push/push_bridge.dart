@@ -39,7 +39,7 @@ String? pushUserKey(SessionState session) => session.status == SessionStatus.sig
 /// - at startup (Expo `installNotificationHandler`): both Android channels, local notifications, Firebase when this
 ///   build has it;
 /// - after sign-in or unlock (Expo PushNotificationsBridge.tsx): asks for the permission and registers this phone,
-///   once per person (`claimPushRegistration`), 1.5 s after the first screen; keeps a rotated token registered;
+///   once per person (`claimPushRegistration`), 2.6 s after the first screen (the sign-in greeting has played); keeps a rotated token registered;
 /// - a push that arrives while the app is open is shown on its channel (Expo's handler shows banners in the
 ///   foreground) and refreshes what it makes out of date;
 /// - a tap (app in the background, started by the tap, or one of the notifications shown here) marks the notification
@@ -149,8 +149,8 @@ class _PushNotificationsBridgeState extends ConsumerState<PushNotificationsBridg
     if (userKey == null || !_push.claimPushRegistration(userKey)) return;
     _claimed = true;
     _registerFired = false;
-    // Let the first screen settle before showing the system permission prompt.
-    _registerTimer = Timer(const Duration(milliseconds: 1500), () {
+    // Let the sign-in greeting finish and the first screen settle before showing the system permission prompt.
+    _registerTimer = Timer(const Duration(milliseconds: 2600), () {
       _registerFired = true;
       _push.registerForPushNotifications().then((result) {
         // Try again next time someone signs in.

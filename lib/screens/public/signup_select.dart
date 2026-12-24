@@ -25,7 +25,6 @@ class SignupSelectScreen extends ConsumerWidget {
             const PbText('Already have an account?', variant: TextVariant.callout, tone: TextTone.textSecondary),
             TextLink('Sign in', variant: TextVariant.calloutStrong, onPressed: () => context.go('/login')),
           ]),
-          const LegalNote(),
         ],
         children: [
           if (freshGoogleSignup(ref) != null) GoogleSignupNotice(onCancel: () => ref.read(googleSignupProvider.notifier).cancel(), choosing: true),
@@ -113,8 +112,8 @@ class GoogleSignupNotice extends StatelessWidget {
         icon: LucideIcons.user_check,
         title: 'Signing up with Google',
         text: choosing
-            ? "Choose how you'll use PrintBot, then fill in your details: nothing is copied from your Google account. You'll sign in with Google, so you don't need a password."
-            : "Fill in your details below: nothing is copied from your Google account. You'll sign in with Google, so you don't need a password.",
+            ? 'Next, your details. No password needed.'
+            : 'Fill in your details. No password needed.',
         actionLabel: 'Use a password instead',
         onAction: onCancel,
       );

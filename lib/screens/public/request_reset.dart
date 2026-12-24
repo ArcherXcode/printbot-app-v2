@@ -66,6 +66,7 @@ class _RequestResetScreenState extends ConsumerState<RequestResetScreen> {
     final email = _email.text.trim();
     return AuthScaffold(
       back: true,
+      keepSubtitle: true,
       title: _sent ? 'Check your email' : 'Reset your password',
       subtitle: _sent ? "If $email has an account, we've sent a reset code. Check spam too." : "We'll email you a code to set a new one.",
       children: [

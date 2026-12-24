@@ -30,7 +30,8 @@ class _ConfirmResetScreenState extends ConsumerState<ConfirmResetScreen> {
   bool _busy = false;
   int _shake = 0;
 
-  bool get _knownEmail => (widget.email ?? '').isNotEmpty;
+  /// Opened without an address: that is asked for first, on its own.
+  late bool _knownEmail = (widget.email ?? '').isNotEmpty;
 
   @override
   void dispose() {
@@ -48,6 +49,13 @@ class _ConfirmResetScreenState extends ConsumerState<ConfirmResetScreen> {
 
   Future<void> _submit() async {
     if (_busy) return;
+    if (!_knownEmail) {
+      if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(_email.text.trim())) return _refuse('Enter your account email.');
+      return setState(() {
+        _error = null;
+        _knownEmail = true;
+      });
+    }
     final problem = confirmResetError(email: _email.text, code: _code, password: _password.text);
     if (problem != null) return _refuse(problem);
     setState(() {
@@ -70,7 +78,7 @@ class _ConfirmResetScreenState extends ConsumerState<ConfirmResetScreen> {
   Widget build(BuildContext context) => AuthScaffold(
         back: true,
         title: 'Set a new password',
-        subtitle: 'Enter the code we emailed you and choose a new password.',
+        subtitle: _knownEmail ? 'Enter the code we emailed you and choose a new password.' : 'Which email did we send the code to?',
         children: [
           Shake(
             trigger: _shake,
@@ -78,15 +86,15 @@ class _ConfirmResetScreenState extends ConsumerState<ConfirmResetScreen> {
               if (_error != null) PbBanner(tone: BannerTone.danger, text: _error!),
               if (!_knownEmail)
                 PbTextField(label: 'Email', controller: _email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email])
-              else
-                Text.rich(
+              else ...[
+                WhileNotTyping(child: Text.rich(
                   TextSpan(children: [
                     const TextSpan(text: 'Code sent to '),
                     TextSpan(text: _email.text, style: PbText.styleOf(context, TextVariant.subheadStrong)),
                   ]),
                   style: PbText.styleOf(context, TextVariant.subhead, color: context.pb.textTertiary),
                   textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.8),
-                ),
+                )),
               CodeInput(value: _code, onChanged: (value) => setState(() => _code = value), error: _error != null && _code.length < 6, label: 'Reset code'),
               PbTextField(
                 label: 'New password',
@@ -97,9 +105,10 @@ class _ConfirmResetScreenState extends ConsumerState<ConfirmResetScreen> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _submit(),
               ),
+              ],
             ], 16)),
           ),
-          PbButton(label: 'Save new password', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _submit),
+          PbButton(label: _knownEmail ? 'Save new password' : 'Continue', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _submit),
         ],
       );
 }

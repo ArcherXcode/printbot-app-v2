@@ -27,7 +27,7 @@ import '../../features/orders/notifications_bell.dart';
 const _emptyIcon = {'PAID': LucideIcons.inbox, 'ACCEPTED': LucideIcons.circle_check, 'PRINTING': LucideIcons.printer, 'READY': LucideIcons.package_check};
 
 /// Shop "Orders" tab, the counter (expoPrintbotApp components/vendor/VendorBoard.tsx): brand header (shop name, Open/
-/// Closed switch, today's New / Printing / Ready counts, "Verify code", "Past orders") → segmented New / Accepted /
+/// Closed switch, "Verify code", "Past orders") → segmented New / Accepted /
 /// Printing / Ready → order cards with one action, swipe for Accept / Reject. Polls every 15 s while in front; a new
 /// order buzzes, says so and is highlighted for a few seconds.
 class VendorBoardScreen extends ConsumerStatefulWidget {
@@ -193,14 +193,12 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
     final visible = byColumn[_column]!;
 
     final openState = !isOpen ? 'Closed' : (opensAt != null ? 'Outside opening hours' : 'Open for orders');
-    // The voltrack page header: "Orders", whether the shop takes orders and today's counts as tags, the shop's name.
-    final counts = [for (final key in const ['PAID', 'PRINTING', 'READY']) '${byColumn[key]!.length} ${columnLabel(key).toLowerCase()}'].join(' · ');
+    // The voltrack page header: "Orders", whether the shop takes orders as a tag, the shop's name.
     final header = PageHeader(
       title: 'Orders',
       back: false,
       tags: [
         Pill(label: !isOpen ? 'Closed' : (opensAt != null ? 'Opens $opensAt' : 'Open'), tone: !isOpen ? StatusTone.neutral : (opensAt != null ? StatusTone.warning : StatusTone.success), ring: true),
-        if (!loading) Semantics(label: 'Today: $counts', container: true, excludeSemantics: true, child: Pill(label: counts, tone: StatusTone.accent, dot: false, ring: true)),
       ],
       subtitle: shopName,
       actions: const [NotificationsBell()],

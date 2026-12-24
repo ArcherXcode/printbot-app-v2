@@ -21,15 +21,13 @@ class WelcomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => AuthScaffold(
-        hero: true,
-        brandTitle: 'Print at a shop near you.',
-        brandSubtitle: 'Send the file from your phone, pay in the app and collect it in minutes.',
-        title: 'How it works',
+        title: 'Print at a shop near you',
+        subtitle: 'Send a file, pay in the app, collect it in minutes.',
         footer: const [LegalNote()],
         children: [
           Column(children: [
             for (var i = 0; i < _steps.length; i++) ...[
-              if (i > 0) const SizedBox(height: 18),
+              if (i > 0) const SizedBox(height: 16),
               StaggeredIn(
                 index: i,
                 child: Semantics(

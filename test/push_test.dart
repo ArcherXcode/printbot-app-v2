@@ -520,7 +520,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     }
 
-    testWidgets('at startup: channels and local notifications; registers 1.5 s after sign-in, once per person', (tester) async {
+    testWidgets('at startup: channels and local notifications; registers 2.6 s after sign-in, once per person', (tester) async {
       final platform = FakePushPlatform();
       final (container, http, prefs, _) = await pumpBridge(tester, platform);
       expect(platform.channelCalls, hasLength(1));
@@ -529,7 +529,7 @@ void main() {
       expect(platform.prompts, 0, reason: 'never asked at app start');
 
       await signIn(tester, container);
-      await _pumpFor(tester, const Duration(milliseconds: 1200));
+      await _pumpFor(tester, const Duration(milliseconds: 2400));
       expect(platform.prompts, 0, reason: 'the first screen settles first');
       expect(http.registrations, isEmpty);
       await _pumpFor(tester, const Duration(milliseconds: 500));
@@ -556,12 +556,12 @@ void main() {
       expect(http.unregistrations.single.data, {'device_token': 'fcm-token-1'});
       expect(prefs.getString(pushTokenStorageKey), isNull);
       expect(container.read(pushControllerProvider).deviceRegistered, isFalse, reason: 'reset on sign-out');
-      // Allowed already, so as in Expo: PermissionsGate registers at once, and the bridge again after 1.5 s (the API
+      // Allowed already, so as in Expo: PermissionsGate registers at once, and the bridge again after 2.6 s (the API
       // takes the same token again).
       await signIn(tester, container);
       await _pumpFor(tester, const Duration(milliseconds: 200));
       expect(http.registrations, hasLength(2));
-      await _pumpFor(tester, const Duration(milliseconds: 1400));
+      await _pumpFor(tester, const Duration(milliseconds: 2500));
       expect(http.registrations, hasLength(3));
       expect(http.registrations.last.data, _registerBody('fcm-token-1'));
       expect(platform.prompts, 1, reason: 'already allowed');
@@ -570,7 +570,7 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('signing out before the 1.5 s are up cancels and frees the claim', (tester) async {
+    testWidgets('signing out before the 2.6 s are up cancels and frees the claim', (tester) async {
       final platform = FakePushPlatform();
       final (container, http, _, _) = await pumpBridge(tester, platform);
       await signIn(tester, container);
@@ -591,7 +591,7 @@ void main() {
       expect(platform.foreground.hasListener, isFalse);
       expect(platform.opened.hasListener, isFalse);
       await signIn(tester, container);
-      await _pumpFor(tester, const Duration(milliseconds: 1600));
+      await _pumpFor(tester, const Duration(milliseconds: 2700));
       expect(platform.prompts, 1);
       expect(platform.tokenCalls, 0);
       expect(http.registrations, isEmpty);
@@ -603,7 +603,7 @@ void main() {
       final (container, http, prefs, _) = await pumpBridge(tester, platform);
       expect(platform.refreshed.hasListener, isFalse, reason: 'only while signed in');
       await signIn(tester, container);
-      await _pumpFor(tester, const Duration(milliseconds: 1600));
+      await _pumpFor(tester, const Duration(milliseconds: 2700));
       final before = http.registrations.length;
       platform.refreshed.add(const DeviceRegistration(provider: 'fcm', deviceToken: 'fcm-token-2'));
       await _pumpFor(tester, const Duration(milliseconds: 200));
@@ -619,7 +619,7 @@ void main() {
       final platform = FakePushPlatform(status: PushPermissionStatus.deniedPermanently);
       final (container, http, _, _) = await pumpBridge(tester, platform);
       await signIn(tester, container);
-      await _pumpFor(tester, const Duration(milliseconds: 1600));
+      await _pumpFor(tester, const Duration(milliseconds: 2700));
       expect(platform.prompts, 0);
       expect(http.registrations, isEmpty);
 
@@ -840,7 +840,7 @@ void main() {
       expect(find.text("Off in your phone's Settings."), findsNothing);
     });
 
-    testWidgets('on the Account screen under Preferences; Sign out removes this phone before the session ends', (tester) async {
+    testWidgets('on the Settings screen under Preferences; Sign out removes this phone before the session ends', (tester) async {
       final platform = FakePushPlatform(status: PushPermissionStatus.granted);
       final (container, http, _) = await _container(platform, prefs: {pushTokenStorageKey: 'fcm-token-1'});
       addTearDown(container.dispose);
@@ -848,7 +848,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 10));
         await container.read(sessionProvider.notifier).signIn('demo', 'password123');
       });
-      final router = GoRouter(initialLocation: '/account', routes: [GoRoute(path: '/account', builder: (_, _) => const AccountScreen())]);
+      final router = GoRouter(initialLocation: '/account', routes: [GoRoute(path: '/account', builder: (_, _) => const SettingsScreen())]);
       addTearDown(router.dispose);
       await tester.binding.setSurfaceSize(const Size(412, 915));
       addTearDown(() => tester.binding.setSurfaceSize(null));

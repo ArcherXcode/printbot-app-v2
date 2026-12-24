@@ -18,24 +18,15 @@ List<String> checkoutStepsFor(String? serviceType) {
 /// Maps the 1–4 step number to the service's own list (stationery skips the files step).
 int _stepIndex(int step, String? serviceType) => serviceType == 'STATIONERY_ITEMS' ? (step <= 1 ? 1 : step - 1) : step;
 
-/// Nav bar of a checkout step (`CheckoutNavTitle`): the blue page header; the shop's name with the service tag (service colour and icon) under it, or [subtitle].
-class CheckoutNavBar extends StatelessWidget implements PreferredSizeWidget {
-  const CheckoutNavBar({super.key, required this.shopName, this.serviceType, this.subtitle});
-  final String shopName;
-  final String? serviceType, subtitle;
-
-  @override
-  Size get preferredSize => const Size.fromHeight(Layout.headerHeight);
-
-  @override
-  Widget build(BuildContext context) {
-    final tile = serviceInfo(serviceType);
-    final tagged = serviceType != null && subtitle == null;
-    return PageHeader(
-      title: shopName,
-      titleWidget: NavTitle(title: shopName, subtitle: subtitle ?? tile.label, tone: tagged ? tile.tone : null, icon: tagged ? tile.icon : null),
-    );
-  }
+/// The page header of a checkout step (`CheckoutNavTitle`): the shop's name with the service tag (service colour and
+/// icon) under it, or [subtitle].
+PageHeader checkoutPageHeader({required String shopName, String? serviceType, String? subtitle}) {
+  final tile = serviceInfo(serviceType);
+  final tagged = serviceType != null && subtitle == null;
+  return PageHeader(
+    title: shopName,
+    titleWidget: NavTitle(title: shopName, subtitle: subtitle ?? tile.label, tone: tagged ? tile.tone : null, icon: tagged ? tile.icon : null),
+  );
 }
 
 /// A checkout step's frame: the blue nav bar over a canvas screen (scroll, pull to refresh, bottom bar). The first
@@ -49,10 +40,13 @@ class CheckoutScaffold extends StatelessWidget {
   final Future<void> Function()? onRefresh;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: context.pb.canvas,
-        appBar: CheckoutNavBar(shopName: shopName, serviceType: serviceType, subtitle: navSubtitle),
-        body: PbScreen(navBar: NavBarStyle.none, topPadding: 0, gap: 0, onRefresh: onRefresh, footer: footer, children: checkoutChildren(children)),
+  Widget build(BuildContext context) => PbScreen(
+        header: checkoutPageHeader(shopName: shopName, serviceType: serviceType, subtitle: navSubtitle),
+        topPadding: 0,
+        gap: 0,
+        onRefresh: onRefresh,
+        footer: footer,
+        children: checkoutChildren(children),
       );
 }
 

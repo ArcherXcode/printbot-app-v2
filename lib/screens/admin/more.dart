@@ -59,7 +59,7 @@ class AdminMoreScreen extends ConsumerWidget {
             leadingWidth: 44,
             title: name,
             subtitle: email,
-            onPressed: () => context.go('/more/account'),
+            onPressed: () => context.go('/more/settings'),
             semanticHint: 'Opens your account settings',
           ),
         ])),

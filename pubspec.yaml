@@ -1,7 +1,7 @@
 name: printbot
 description: PrintBot mobile app (Flutter rewrite of expoPrintbotApp). Same API, same design language.
 publish_to: none
-version: 1.0.7+8
+version: 1.0.8+9
 
 environment:
   sdk: ^3.13.0

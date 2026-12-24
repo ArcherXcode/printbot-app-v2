@@ -20,6 +20,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var unreadableFiles = 0
     private var shareChannel: MethodChannel? = null
     private var deviceChannel: MethodChannel? = null
+    private var updateChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // An activity Android re-creates gets the same share again: it is made safe again, but not reported twice.
@@ -51,6 +52,7 @@ class MainActivity : FlutterFragmentActivity() {
                 if (call.method == "model") result.success(deviceModel()) else result.notImplemented()
             }
         }
+        updateChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL).also { it.setMethodCallHandler(AppUpdates(this)) }
     }
 
     /** "Google Pixel 8", "Samsung SM-S918B": the maker, unless the model already starts with it, then the model. */
@@ -69,6 +71,8 @@ class MainActivity : FlutterFragmentActivity() {
         shareChannel = null
         deviceChannel?.setMethodCallHandler(null)
         deviceChannel = null
+        updateChannel?.setMethodCallHandler(null)
+        updateChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -192,5 +196,6 @@ class MainActivity : FlutterFragmentActivity() {
         const val TAG = "PrintBotShare"
         const val SHARE_CHANNEL = "cloud.printbot.app/share"
         const val DEVICE_CHANNEL = "cloud.printbot.app/device"
+        const val UPDATE_CHANNEL = "cloud.printbot.app/update"
     }
 }

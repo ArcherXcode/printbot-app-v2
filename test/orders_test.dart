@@ -20,6 +20,7 @@ import 'package:printbot/screens/customer/notifications.dart';
 import 'package:printbot/screens/customer/order_detail.dart';
 import 'package:printbot/screens/customer/orders.dart';
 import 'package:printbot/screens/customer/orders/order_format.dart';
+import 'package:printbot/screens/customer/payment_detail.dart';
 import 'package:printbot/screens/customer/payments.dart';
 import 'package:printbot/screens/customer/support.dart';
 import 'package:printbot/screens/customer/support/tickets.dart';
@@ -457,13 +458,17 @@ Future<_FakeHttp> _pumpScreen(WidgetTester tester, String path, {Brightness brig
     await Future<void>.delayed(const Duration(milliseconds: 10));
     await container.read(sessionProvider.notifier).signIn('demo.customer', 'password123');
   });
+  // As core/router.dart.
+  GoRoute order(String path) => GoRoute(path: path, builder: (_, s) => OrderDetailScreen(orderId: s.pathParameters['id']!, fromPayment: s.uri.queryParameters['from'] == 'payment'));
+  GoRoute payment(String path) =>
+      GoRoute(path: path, builder: (_, s) => PaymentDetailScreen(id: s.pathParameters['id']!, initial: s.extra as Map<String, dynamic>?, fromOrder: s.uri.queryParameters['from'] == 'order'));
   final router = GoRouter(initialLocation: path, routes: [
-    GoRoute(path: '/orders', builder: (_, _) => const OrdersScreen(), routes: [GoRoute(path: ':id', builder: (_, s) => OrderDetailScreen(orderId: s.pathParameters['id']!))]),
+    GoRoute(path: '/orders', builder: (_, _) => const OrdersScreen(), routes: [order(':id'), payment('payments/:id')]),
     GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
     GoRoute(path: '/support', builder: (_, _) => const SupportScreen()),
     GoRoute(path: '/support/create', builder: (_, _) => const SupportCreateScreen()),
     GoRoute(path: '/support/ticket/:id', builder: (_, s) => SupportTicketScreen(ticketId: s.pathParameters['id']!)),
-    GoRoute(path: '/payments', builder: (_, _) => const PaymentsScreen()),
+    GoRoute(path: '/payments', builder: (_, _) => const PaymentsScreen(), routes: [payment(':id'), order('orders/:id')]),
   ]);
   addTearDown(router.dispose);
   await tester.binding.setSurfaceSize(size);
@@ -502,7 +507,7 @@ void screenTests() {
       expect(find.text('Pickup window closed'), findsOneWidget);
       // Ready orders come first under "In progress".
       expect(tester.getTopLeft(find.text('Photo Point')).dy, lessThan(tester.getTopLeft(find.text('Sharma Xerox').first).dy));
-      await tester.tap(find.text('Newest first'));
+      await tester.tap(find.text('Newest'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Sort orders'), findsOneWidget);
       expect(find.text('Price: high to low'), findsOneWidget);
@@ -612,14 +617,65 @@ void screenTests() {
       expect(find.text('Photo Point'), findsOneWidget);
       await _finish(tester);
     });
+
+    testWidgets('a payment opens its own page, its order opens in the same tab, and the links go back and forth', (tester) async {
+      await _pumpScreen(tester, '/payments');
+      await _go(tester, find.text('₹40').first);
+      expect(find.text('Payment details'), findsOneWidget);
+      expect(find.text('Refund pending'), findsWidgets);
+      expect(_path(tester, PaymentDetailScreen), '/payments/p2');
+      await _go(tester, find.text('Order ${orderRef(_cancelledOrder['id'])}'));
+      expect(_path(tester, OrderDetailScreen), '/payments/orders/${_cancelledOrder['id']}', reason: 'still the Payments tab');
+      // The order's link goes back to the payment it came from, not to a second copy of it.
+      await _go(tester, find.text('Payment details').last);
+      expect(find.byType(OrderDetailScreen), findsNothing);
+      expect(find.byType(PaymentDetailScreen), findsOneWidget);
+      await _go(tester, find.bySemanticsLabel('Back').last);
+      expect(find.byType(PaymentDetailScreen), findsNothing);
+      expect(find.byType(PaymentsScreen), findsOneWidget);
+      await _finish(tester);
+    });
+
+    testWidgets('an order opens its payment inside the Orders tab', (tester) async {
+      await _pumpScreen(tester, '/orders/${_readyOrder['id']}');
+      await _go(tester, find.text('Payment details').last);
+      expect(_path(tester, PaymentDetailScreen), '/orders/payments/${_readyOrder['id']}');
+      expect(find.text('₹120'), findsWidgets);
+      await _go(tester, find.text('Order ${orderRef(_readyOrder['id'])}'));
+      expect(find.byType(PaymentDetailScreen), findsNothing);
+      expect(find.byType(OrderDetailScreen), findsOneWidget);
+      await _finish(tester);
+    });
+
+    testWidgets('a failed payment has a page without an order; an unknown one says so', (tester) async {
+      await _pumpScreen(tester, '/payments/p3');
+      expect(find.text("This payment didn't go through"), findsOneWidget);
+      expect(find.text('No order was placed for it.'), findsOneWidget);
+      await _finish(tester);
+      await _pumpScreen(tester, '/payments/nope');
+      expect(find.text("Couldn't load this payment."), findsOneWidget);
+      await _finish(tester);
+    });
   });
 }
+
+/// Taps and lets the page change finish.
+Future<void> _go(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(finder);
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+String _path(WidgetTester tester, Type screen) => GoRouterState.of(tester.element(find.byType(screen).last)).uri.path;
 
 /// Store review checks for the customer's order screens (see vendor_test.dart storeChecks): contrast, 48 dp / 44 pt
 /// tap targets and labels in light and dark, 200% text, and the tablet list–detail layout.
 void storeChecks() {
   group('store checks', () {
-    final screens = ['/orders', '/orders/${_readyOrder['id']}', '/notifications', '/support', '/payments'];
+    final screens = ['/orders', '/orders/${_readyOrder['id']}', '/notifications', '/support', '/payments', '/payments/p2', '/payments/p3'];
     for (final brightness in Brightness.values) {
       for (final path in screens) {
         testWidgets('$path in ${brightness.name}: contrast, tap targets, labels', (tester) async {

@@ -1,8 +1,10 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// The refresh token, in the Keystore / Keychain.
+/// What keeps this phone signed in, in the Keystore / Keychain: PrintBot's app token (`pba_…`, POST /auth/app-token),
+/// which stays the same and is renewed each time it is used; or, just after a sign-in and with a server that has no app
+/// tokens, the refresh token.
 ///
-/// The API sets it as an HttpOnly cookie scoped to `/v1/api/auth` and never puts it in a response body. React Native's
+/// The API sets the refresh token as an HttpOnly cookie scoped to `/v1/api/auth` and never puts it in a response body. React Native's
 /// networking keeps that cookie for the Expo app; Dart's HTTP stack has no cookie jar, so the API client hands every
 /// `Set-Cookie: refresh_token=…` from an `/auth/*` response to this store and sends it back as a `Cookie` header on
 /// `/auth/*` requests. The access token stays in memory only.
@@ -14,6 +16,9 @@ class TokenStore {
   String? _cached;
   bool _loaded = false;
 
+  static bool isAppToken(String? token) => token != null && token.startsWith('pba_');
+
+  /// The app token or the refresh token.
   Future<String?> readRefreshToken() async {
     if (!_loaded) {
       _cached = await _storage.read(key: _refreshKey);

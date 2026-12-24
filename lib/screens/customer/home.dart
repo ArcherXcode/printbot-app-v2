@@ -147,13 +147,13 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     });
   }
 
-  /// Brings the shop list into view (just under the status bar).
+  /// Brings the shop list into view, just under the page header.
   void _scrollToShops() {
     final box = _shopsKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !_scroll.hasClients) return;
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport == null) return;
-    final top = MediaQuery.viewPaddingOf(context).top;
+    final top = HeaderInset.of(_shopsKey.currentContext!);
     final target = math.min(math.max(0.0, viewport.getOffsetToReveal(box, 0).offset - 8 - top), _scroll.position.maxScrollExtent);
     if (Motion.reduced(context)) {
       _scroll.jumpTo(target);
@@ -408,7 +408,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         padding: context.gutter,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SearchField(controller: _searchText, focusNode: _searchFocus, placeholder: 'Search shops', textCapitalization: TextCapitalization.words, onChanged: _onSearch),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Align(
             alignment: Alignment.centerLeft,
             child: BrandChip(
@@ -504,11 +504,11 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       value: brandStatusBar(context),
       child: Scaffold(
         backgroundColor: p.canvas,
-        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          pageHeader,
-          Expanded(
-            child: RefreshIndicator(
+        body: HidingHeader(
+          header: pageHeader,
+          body: (context, headerInset) => RefreshIndicator(
             onRefresh: _refresh,
+            edgeOffset: headerInset,
             color: p.accent,
             backgroundColor: p.surface,
             child: CustomScrollView(
@@ -516,6 +516,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
+                SliverToBoxAdapter(child: SizedBox(height: headerInset)),
                 SliverToBoxAdapter(child: header),
                 SliverList.separated(
                   itemCount: visibleShops.length,
@@ -539,10 +540,11 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                     child: footer,
                   )),
                 ),
+                SliverToBoxAdapter(child: SizedBox(height: TabBarInset.of(context))),
               ],
             ),
-          )),
-        ]),
+          ),
+        ),
       ),
     );
   }

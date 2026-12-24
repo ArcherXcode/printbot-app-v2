@@ -86,4 +86,6 @@ PRINTBOT_SIGNING_PROPERTIES="$HOME/Documents/Printbot Cloud/android-release/key.
 Bump `version:` in `pubspec.yaml` first (the name is shown in Account; the build number must grow with every release),
 then publish with `nestPrintbotBackend/infra/oracle/deploy/publish-apk.sh <apk> <version>` and update the website's
 `ANDROID_APK`.
+Last, `announce-update.sh <version> <build> ["what's new" ...]` (same folder) tells the installed apps: Settings → App version
+offers the update (lib/features/update/). A Play Store build sets `PRINTBOT_STORE=play`, which leaves this out.
 

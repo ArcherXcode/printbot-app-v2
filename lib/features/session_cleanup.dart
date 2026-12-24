@@ -62,6 +62,7 @@ class _SessionCleanupState extends ConsumerState<SessionCleanup> {
   /// (the phone's notification services and permission; its registration state is reset below).
   late final Set<Object> _keep = {
     sessionProvider,
+    signInMomentProvider,
     routerProvider,
     preferencesProvider,
     tokenStoreProvider,

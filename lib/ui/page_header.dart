@@ -12,7 +12,8 @@ import 'foundation.dart';
 /// on the sign-in screens. A back arrow on pushed screens, the title (`title2` on a tab's root screen, `title3` on
 /// pushed ones) with its tags right beside it (under it when they don't fit), a one-line subtitle under the
 /// title — what the page is for, or "Updated 9:03 pm. New orders appear instantly." — and the actions (48 dp icon
-/// buttons: the bell) at the right. At least [Layout.headerHeight] tall; it grows with large text instead of clipping.
+/// buttons: the bell) at the right. [Layout.headerTop] under the status bar and at least [Layout.headerHeight]
+/// tall; it grows with large text instead of clipping.
 ///
 /// On tablets and foldables the row lines up with the screen's content column, as the cards under it do.
 class PageHeader extends StatelessWidget {
@@ -75,7 +76,7 @@ class PageHeader extends StatelessWidget {
       ],
     ]);
     final row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: Layout.headerHeight),
+      constraints: const BoxConstraints(minHeight: Layout.headerHeight - Layout.headerBottom),
       child: Row(children: [
         if (showBack)
           Padding(
@@ -94,15 +95,16 @@ class PageHeader extends StatelessWidget {
           )
         else
           SizedBox(width: gutter + 4),
-        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: heading)),
-        if (actions.isNotEmpty) ...[const SizedBox(width: 4), ...actions, const SizedBox(width: 4)] else SizedBox(width: gutter),
+        Expanded(child: heading),
+        // An icon button's circle is 4 dp inside its tap area: it ends where the cards and the search field do.
+        if (actions.isNotEmpty) ...[const SizedBox(width: 4), ...actions, SizedBox(width: gutter - 4)] else SizedBox(width: gutter),
       ]),
     );
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: brandStatusBar(context),
       child: Container(
         color: p.brandSurface,
-        padding: EdgeInsets.only(top: insets.top, left: insets.left, right: insets.right),
+        padding: EdgeInsets.only(top: insets.top + Layout.headerTop, bottom: Layout.headerBottom, left: insets.left, right: insets.right),
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: contentMaxWidth), child: SurfaceScope(level: SurfaceLevel.brand, child: row)),

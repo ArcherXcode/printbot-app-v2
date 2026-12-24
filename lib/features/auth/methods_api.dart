@@ -262,7 +262,10 @@ final signInMethodsProvider = FutureProvider.autoDispose<SignInMethods?>((ref) a
   }
 });
 
+/// "Password is incorrect" is a 401 without a code of its own (an ended session has [ApiError.sessionExpired]).
+bool isWrongPassword(ApiError error) => error.status == 401 && error.reason == null && !identical(error, ApiError.sessionExpired);
+
 /// The message for a refused password in the sheets that check it ("Password is incorrect" comes as a 401).
-String passwordErrorMessage(ApiError error) => error.status == 401 && error.reason == null ? "That password isn't right. Try again." : error.message;
+String passwordErrorMessage(ApiError error) => isWrongPassword(error) ? "That password isn't right. Try again." : error.message;
 
 List<Object?> _list(Object? value) => value is List ? value : const [];

@@ -158,7 +158,7 @@ class _FeeCalculatorState extends ConsumerState<_FeeCalculator> {
         ),
         ListSection(
           header: 'Same price, other payout cycles',
-          footer: 'Shorter payout cycles cost more. Change yours any time in Account → Payout cycle.',
+          footer: 'Shorter payout cycles cost more. Change yours any time in Settings → Payout cycle.',
           children: [
             for (final entry in fees.cycles)
               Builder(builder: (context) {

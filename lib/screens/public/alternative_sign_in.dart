@@ -14,7 +14,6 @@ import '../../features/auth/google_widgets.dart';
 import '../../features/auth/methods_api.dart';
 import '../../features/auth/platform_credentials.dart';
 import '../../ui/ui.dart';
-import 'auth_success.dart';
 
 /// The ways in besides the password (reactPrintbotDashboard AlternativeSignIn.tsx): "Sign in with a passkey" (no
 /// username, password or second step) and "Continue with Google". Each shows only when `GET /auth/methods/config` says
@@ -28,6 +27,7 @@ class AlternativeSignIn extends ConsumerStatefulWidget {
     this.google = true,
     this.googleLabel = 'Continue with Google',
     this.divider = 'or',
+    this.sideBySide = false,
     required this.onGoogleSignup,
     this.welcome,
   });
@@ -37,6 +37,8 @@ class AlternativeSignIn extends ConsumerStatefulWidget {
 
   /// The words on the rule above the buttons; none when null.
   final String? divider;
+  /// Two short buttons next to each other ("Passkey", "Google") when both are offered; screen readers hear them in full.
+  final bool sideBySide;
   final void Function(GoogleSignupRequired pending) onGoogleSignup;
 
   /// A toast after signing in (sign-up screens: an existing Google account signs in instead of signing up).
@@ -60,8 +62,6 @@ class _AlternativeSignInState extends ConsumerState<AlternativeSignIn> {
       _error = null;
     });
     final router = GoRouter.of(context);
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    final reduced = Motion.reduced(context);
     try {
       final result = await attempt();
       switch (result) {
@@ -75,7 +75,6 @@ class _AlternativeSignInState extends ConsumerState<AlternativeSignIn> {
           Haptics.success();
           if (widget.welcome != null) {
             Toasts.success(widget.welcome!);
-            showSuccessFrame(overlay, reduced: reduced);
           }
         // Signed in: the router sends the account to its home.
       }
@@ -117,25 +116,32 @@ class _AlternativeSignInState extends ConsumerState<AlternativeSignIn> {
     final showPasskey = widget.passkey && _passkeysShown(ref, config);
     final showGoogle = widget.google && googleOffered(ref, config);
     if (!showPasskey && !showGoogle) return const SizedBox.shrink();
+    final short = widget.sideBySide && showPasskey && showGoogle && MediaQuery.textScalerOf(context).scale(10) < 14;
+    final passkey = PbButton(
+      label: short ? 'Passkey' : 'Sign in with a passkey',
+      semanticLabel: 'Sign in with a passkey',
+      icon: LucideIcons.key_round,
+      variant: ButtonVariant.secondary,
+      size: ButtonSize.lg,
+      fullWidth: true,
+      loading: _busy == _Way.passkey,
+      onPressed: _busy == null ? () => _run(_Way.passkey, _withPasskey) : null,
+    );
+    final google = GoogleButton(
+      label: short ? 'Google' : widget.googleLabel,
+      semanticLabel: widget.googleLabel,
+      loading: _busy == _Way.google,
+      onPressed: _busy == null ? () => _run(_Way.google, () => _withGoogle(config)) : null,
+    );
     return FadeSlideIn(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
         if (widget.divider != null) OrRule(label: widget.divider!),
-        if (showPasskey)
-          PbButton(
-            label: 'Sign in with a passkey',
-            icon: LucideIcons.key_round,
-            variant: ButtonVariant.secondary,
-            size: ButtonSize.lg,
-            fullWidth: true,
-            loading: _busy == _Way.passkey,
-            onPressed: _busy == null ? () => _run(_Way.passkey, _withPasskey) : null,
-          ),
-        if (showGoogle)
-          GoogleButton(
-            label: widget.googleLabel,
-            loading: _busy == _Way.google,
-            onPressed: _busy == null ? () => _run(_Way.google, () => _withGoogle(config)) : null,
-          ),
+        if (short)
+          Row(children: [Expanded(child: passkey), const SizedBox(width: 12), Expanded(child: google)])
+        else ...[
+          if (showPasskey) passkey,
+          if (showGoogle) google,
+        ],
         if (_error != null) Shake(trigger: _shake, child: PbBanner(tone: BannerTone.danger, text: _error!)),
       ], 12)),
     );

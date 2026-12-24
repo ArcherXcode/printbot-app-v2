@@ -15,6 +15,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../ui/ui.dart';
 import '../../../features/auth/methods_api.dart';
+import '../../../features/auth/security_unlock.dart';
 import '../../secure/legal/devices.dart' show forgetThisDevice, legalKeystoreProvider;
 import 'account_data.dart';
 import 'sign_in_security.dart' show RecoveryCodeList;
@@ -186,13 +187,11 @@ Future<void> showProfileSheet(BuildContext context, WidgetRef ref, Json profile,
 // ---------------------------------------------------------------------------------------------------------------
 
 class _PasswordForm extends SheetForm {
-  final current = TextEditingController();
   final next = TextEditingController();
   final confirm = TextEditingController();
 
   @override
   void dispose() {
-    current.dispose();
     next.dispose();
     confirm.dispose();
     super.dispose();
@@ -200,7 +199,8 @@ class _PasswordForm extends SheetForm {
 }
 
 /// Change password. The backend signs every session out after it, so this phone goes back to sign-in.
-Future<void> showPasswordSheet(BuildContext context, WidgetRef ref) {
+Future<void> showPasswordSheet(BuildContext context, WidgetRef ref) async {
+  if (!await ensureSecurityUnlocked(context, ref) || !context.mounted) return;
   final form = _PasswordForm();
   Future<void> save(BuildContext sheetContext) async {
     if (form.next.text.length < 8) return form.fail('Use at least 8 characters for the new password.');
@@ -210,7 +210,12 @@ Future<void> showPasswordSheet(BuildContext context, WidgetRef ref) {
       form.error = null;
     });
     try {
-      await changePassword(ref.read(apiClientProvider), current: form.current.text, next: form.next.text, confirm: form.confirm.text);
+      final api = ref.read(apiClientProvider);
+      final changed = await withPassword(sheetContext, ref, (current) async {
+        await changePassword(api, current: current, next: form.next.text, confirm: form.confirm.text);
+        return true;
+      });
+      if (changed == null) return;
       Toasts.success('Password changed', description: 'Please sign in again with your new password.');
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();
       await endLocalSession(ref);
@@ -221,7 +226,7 @@ Future<void> showPasswordSheet(BuildContext context, WidgetRef ref) {
     }
   }
 
-  return showPbSheet<void>(
+  await showPbSheet<void>(
     context,
     title: 'Change password',
     listenable: form,
@@ -229,8 +234,7 @@ Future<void> showPasswordSheet(BuildContext context, WidgetRef ref) {
       child: _body(form, children: [
         const PbBanner(icon: LucideIcons.key_round, text: 'After the change, you sign in again with your new password.'),
         if (form.error != null) PbBanner(tone: BannerTone.danger, text: form.error!),
-        PbTextField(label: 'Current password', password: true, controller: form.current, autofillHints: const [AutofillHints.password], textInputAction: TextInputAction.next),
-        PbTextField(label: 'New password', password: true, controller: form.next, autofillHints: const [AutofillHints.newPassword], hint: 'At least 8 characters.', textInputAction: TextInputAction.next),
+        PbTextField(label: 'New password', password: true, autofocus: true, controller: form.next, autofillHints: const [AutofillHints.newPassword], hint: 'At least 8 characters.', textInputAction: TextInputAction.next),
         PbTextField(label: 'Repeat new password', password: true, controller: form.confirm, autofillHints: const [AutofillHints.newPassword], textInputAction: TextInputAction.done),
       ]),
     ),
@@ -242,14 +246,17 @@ Future<void> showPasswordSheet(BuildContext context, WidgetRef ref) {
 // Two-step verification
 // ---------------------------------------------------------------------------------------------------------------
 
-/// Two-step verification: email codes or an authenticator app; turning it off asks for the password. Turning it on
+/// Two-step verification: email codes or an authenticator app; with the settings unlocked. Turning it on
 /// plays the success check before the sheet closes; turning on the authenticator app also makes the account's recovery
 /// codes with the same password and shows them this once (docs/sign-in-methods.md), before the sheet closes.
-Future<void> showTwoFactorSheet(BuildContext context, {required bool enabled, required VoidCallback onChanged}) => showPbSheet<void>(
-      context,
-      title: 'Two-step verification',
-      builder: (_) => _TwoFactorBody(enabled: enabled, onChanged: onChanged),
-    );
+Future<void> showTwoFactorSheet(BuildContext context, WidgetRef ref, {required bool enabled, required VoidCallback onChanged}) async {
+  if (!await ensureSecurityUnlocked(context, ref) || !context.mounted) return;
+  await showPbSheet<void>(
+    context,
+    title: 'Two-step verification',
+    builder: (_) => _TwoFactorBody(enabled: enabled, onChanged: onChanged),
+  );
+}
 
 class _TwoFactorBody extends ConsumerStatefulWidget {
   const _TwoFactorBody({required this.enabled, required this.onChanged});
@@ -262,7 +269,6 @@ class _TwoFactorBody extends ConsumerStatefulWidget {
 
 class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
   final _code = TextEditingController();
-  final _password = TextEditingController();
   String _method = 'email';
   Json? _setup;
   String? _error, _busy, _turnedOn;
@@ -274,7 +280,6 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
   @override
   void initState() {
     super.initState();
-    _password.addListener(_rebuild);
     _code.addListener(_rebuild);
   }
 
@@ -283,7 +288,6 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
   @override
   void dispose() {
     _code.dispose();
-    _password.dispose();
     super.dispose();
   }
 
@@ -305,6 +309,14 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
       if (mounted) setState(() => _busy = null);
     }
   }
+
+  /// Runs a change with the password that unlocked the settings; false when the person closed the password sheet.
+  Future<bool> _confirmed(Future<void> Function(String password) change) async =>
+      await withPassword(context, ref, (password) async {
+        await change(password);
+        return true;
+      }) ??
+      false;
 
   Future<void> _done(String title, {bool on = false}) async {
     widget.onChanged();
@@ -369,18 +381,16 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
       );
     }
     final api = ref.read(apiClientProvider);
-    final password = _password.text;
     final List<Widget?> content;
     if (widget.enabled) {
       content = [
-        PbTextField(label: 'Your password', password: true, controller: _password, autofillHints: const [AutofillHints.password]),
         PbButton(
           label: 'Turn off two-step verification',
           variant: ButtonVariant.destructive,
           loading: _busy == 'disable',
           fullWidth: true,
           onPressed: () => _run('disable', () async {
-            await disableTwoFactor(api, password);
+            if (!await _confirmed((password) => disableTwoFactor(api, password))) return;
             await _done('Two-step verification is off');
           }),
         ),
@@ -394,12 +404,10 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
             label: 'Turn on email codes',
             loading: _busy == 'email',
             fullWidth: true,
-            onPressed: password.isEmpty
-                ? null
-                : () => _run('email', () async {
-                      await enableEmailTwoFactor(api, password);
-                      await _done('Two-step verification is on', on: true);
-                    }),
+            onPressed: () => _run('email', () async {
+              if (!await _confirmed((password) => enableEmailTwoFactor(api, password))) return;
+              await _done('Two-step verification is on', on: true);
+            }),
           ),
         ], 16));
       } else if (_setup != null) {
@@ -428,10 +436,12 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
             label: 'Confirm',
             loading: _busy == 'app',
             fullWidth: true,
-            onPressed: _code.text.length != 6 || password.isEmpty
+            onPressed: _code.text.length != 6
                 ? null
                 : () => _run('app', () async {
-                      await enableAuthenticatorTwoFactor(api, code: _code.text, password: password);
+                      // Opening the authenticator app left PrintBot, so this asks for the password again.
+                      if (!await _confirmed((password) => enableAuthenticatorTwoFactor(api, code: _code.text, password: password))) return;
+                      final password = ref.read(securityUnlockProvider).password ?? '';
                       // Recovery codes for a lost phone, made now with the same password. Without them (an older server)
                       // two-step still works; they can be made later from Recovery codes.
                       final made = await ref.read(methodsApiProvider).makeRecoveryCodes(password).then<NewRecoveryCodes?>((made) => made, onError: (_) => null);
@@ -466,7 +476,6 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
           value: _method,
           onChanged: (value) => setState(() => _method = value),
         ),
-        PbTextField(label: 'Your password', password: true, controller: _password, autofillHints: const [AutofillHints.password]),
         SmoothSwitcher(child: methodBody),
       ];
     }

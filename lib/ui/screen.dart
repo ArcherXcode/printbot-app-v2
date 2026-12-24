@@ -6,6 +6,7 @@ import '../core/theme/tokens.dart';
 import 'adaptive.dart';
 import 'brand.dart';
 import 'foundation.dart';
+import 'hiding_bars.dart';
 import 'page_header.dart';
 
 /// Which header a screen has: none (the screen draws its own top), the page header with the screen's [PbScreen.title]
@@ -101,38 +102,44 @@ class _PbScreenState extends State<PbScreen> {
     if (widget.padded) content = Padding(padding: context.gutter, child: content);
     content = Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: contentMaxWidth), child: content));
 
-    Widget body;
-    if (!widget.scroll) {
-      body = lead.isEmpty ? content : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [PageHeaderBand(children: lead), Expanded(child: content)]);
-    } else {
-      body = SingleChildScrollView(
+    Widget scrolling(BuildContext context, double headerInset) {
+      final Widget body = SingleChildScrollView(
         controller: _controller,
         physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(height: headerInset),
           ?legacyTop,
           if (lead.isNotEmpty) PageHeaderBand(children: lead),
           Padding(padding: EdgeInsets.only(top: widget.topPadding ?? spacing.screenTop), child: content),
-          SizedBox(height: bottomPad),
+          SizedBox(height: bottomPad + TabBarInset.of(context)),
         ]),
       );
-      if (widget.onRefresh != null) {
-        body = RefreshIndicator(
-          // Expo's PullToRefresh gives a selection tick when the refresh starts.
-          onRefresh: () {
-            Haptics.select();
-            return widget.onRefresh!();
-          },
-          color: p.accent,
-          backgroundColor: p.surface,
-          child: body,
-        );
-      }
+      if (widget.onRefresh == null) return body;
+      return RefreshIndicator(
+        // Expo's PullToRefresh gives a selection tick when the refresh starts.
+        onRefresh: () {
+          Haptics.select();
+          return widget.onRefresh!();
+        },
+        edgeOffset: headerInset,
+        color: p.accent,
+        backgroundColor: p.surface,
+        child: body,
+      );
+    }
+
+    final Widget page;
+    if (!widget.scroll) {
+      final body = lead.isEmpty ? content : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [PageHeaderBand(children: lead), Expanded(child: content)]);
+      page = header == null ? body : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [header, Expanded(child: body)]);
+    } else {
+      page = header == null ? scrolling(context, 0) : HidingHeader(header: header, body: scrolling);
     }
 
     final scaffold = Scaffold(
       backgroundColor: p.canvas,
-      body: header == null ? body : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [header, Expanded(child: body)]),
+      body: page,
       bottomNavigationBar: widget.footer,
     );
     return AnnotatedRegion<SystemUiOverlayStyle>(value: header == null ? canvasStatusBar(context) : brandStatusBar(context), child: scaffold);
@@ -150,7 +157,7 @@ class PbNavBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onBack;
 
   @override
-  Size get preferredSize => const Size.fromHeight(Layout.headerHeight);
+  Size get preferredSize => const Size.fromHeight(Layout.headerTop + Layout.headerHeight);
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(

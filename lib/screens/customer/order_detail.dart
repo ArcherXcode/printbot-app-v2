@@ -9,7 +9,6 @@ import '../../core/api/api_error.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
 import '../../core/offline/network_status.dart';
-import '../../core/theme/tokens.dart';
 import '../../features/orders/common.dart';
 import '../../features/orders/invoices.dart';
 import '../../features/orders/orders_data.dart';
@@ -19,15 +18,20 @@ import '../../features/offline/offline.dart';
 import '../../ui/ui.dart';
 import '../secure/widgets/legal_document_item.dart' show LegalDocumentItem;
 import 'orders/order_format.dart';
+import 'payment_detail.dart';
 
 /// Order detail (expoPrintbotApp app/(private)/(tabs)/(orders)/[id].tsx, §6 v4): a cobalt hero (service, order ref,
 /// shop, what's happening, status · total · items) → the pickup ticket when ready, otherwise the timeline,
-/// overlapping it → shop card, items card, payment card (with the subtotal and offer when a coupon was used), GST
+/// overlapping it → shop card, items card, price (with the subtotal and offer when a coupon was used) and a link to the payment's own page, GST
 /// invoice (once collected), help row. Refreshes every 10 s while open and the order can still change. The same screen
-/// opens inside the Orders tab (`/orders/:id`) and the Shops tab (`/home/orders/:id`).
+/// opens inside the Orders tab (`/orders/:id`), the Shops tab (`/home/orders/:id`) and the Payments tab
+/// (`/payments/orders/:id`).
 class OrderDetailScreen extends ConsumerStatefulWidget {
-  const OrderDetailScreen({super.key, required this.orderId});
+  const OrderDetailScreen({super.key, required this.orderId, this.fromPayment = false});
   final String orderId;
+
+  /// Opened from its payment's page: the link to the payment goes back there.
+  final bool fromPayment;
 
   @override
   ConsumerState<OrderDetailScreen> createState() => _OrderDetailScreenState();
@@ -78,7 +82,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> with Relo
         onAction: () => ref.invalidate(orderDetailProvider(widget.orderId)),
       );
     } else {
-      body = _OrderBody(key: const ValueKey('order'), order: order, onHelp: () => context.push('/support/create?orderId=${Uri.encodeComponent(asString(order['id']) ?? widget.orderId)}'));
+      body = _OrderBody(key: const ValueKey('order'), order: order, fromPayment: widget.fromPayment, onHelp: () => context.push('/support/create?orderId=${Uri.encodeComponent(asString(order['id']) ?? widget.orderId)}'));
     }
     return PbScreen(
       navBar: NavBarStyle.brand,
@@ -122,8 +126,9 @@ class _OrderHero extends StatelessWidget implements PageHeaderSource {
 }
 
 class _OrderBody extends ConsumerStatefulWidget {
-  const _OrderBody({super.key, required this.order, required this.onHelp});
+  const _OrderBody({super.key, required this.order, required this.fromPayment, required this.onHelp});
   final Json order;
+  final bool fromPayment;
   final VoidCallback onHelp;
 
   @override
@@ -172,12 +177,6 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
     final address = vendor != null ? joinAddress([vendor['address_line_1'], vendor['address_line_2'], vendor['city'], vendor['pincode']]) : '';
     final service = serviceInfo(order['service_type']);
     final fileCount = items.length + stationery.length;
-    final discount = asDouble(order['discount']) ?? 0;
-    final coupon = order['coupon'] is Map ? asJson(order['coupon']) : null;
-    // With a PrintBot coupon the GST is on the full price (the shop's invoice), not on what the customer paid.
-    final platformCoupon = coupon?['funded_by'] == 'platform';
-    final gstIncluded = platformCoupon ? null : asDouble(order['gst_included']);
-    final gstLine = platformCoupon ? 'Prices include GST' : (gstIncluded != null && gstIncluded > 0 ? 'Includes ${formatMoney(gstIncluded)} GST' : null);
     final collectBy = pickupDeadlineLabel(order);
     final closesAt = asDate(order['pickup_closes_at']);
     // The reminder goes out a day before the window closes; from then on the note turns amber.
@@ -188,7 +187,6 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
     final code = asString(order['pickup_otp']);
     final price = formatPrice(order['total_price']);
     final invoices = asJsonList(order['invoices']);
-    final offerTitle = coupon != null ? 'Offer ${asString(coupon['code']) ?? ''}' : 'Offer';
     final uncollectedAt = formatDateTimeOf(order['uncollected_at']);
     // Offline: what was saved, and when (the code shown is the one saved while the order was ready).
     final offline = offlineNotice(ref, [orderSlot(_id)], note: status == 'READY' ? 'Show this code at the shop. Getting a new one needs the internet.' : null);
@@ -229,8 +227,8 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
         PbBanner(
           inset: true,
           tone: BannerTone.warning,
-          title: refunded ? 'Refunded' : 'Refund in progress',
-          text: '${cancellationSentence(order)} ${refunded ? '$refundAmount went back to your payment method.' : 'A full refund of $refundAmount has started. $refundTiming'}',
+          title: refunded ? 'Refunded' : (refundNeedsHelp ? "Refund didn't go through" : 'Refund in progress'),
+          text: '${cancellationSentence(order)} ${refunded ? '$refundAmount went back to your payment method.' : (refundNeedsHelp ? "Your refund of $refundAmount didn't go through. Contact us and we'll sort it out." : 'A full refund of $refundAmount has started. $refundTiming')}',
           actionLabel: refundNeedsHelp ? 'Get help' : null,
           onAction: refundNeedsHelp ? widget.onHelp : null,
         ),
@@ -274,24 +272,18 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
       ]),
       ListSection(
         header: 'Payment',
-        footer: refund != null && !refunded ? refundTiming : (invoiceLater ? 'Your GST invoice is ready once you collect the order.' : null),
+        footer: refund != null && !refunded && !refundNeedsHelp ? refundTiming : (invoiceLater ? 'Your GST invoice is ready once you collect the order.' : null),
         children: [
-          if (discount > 0) ListRow(title: 'Subtotal', value: formatPrice(order['subtotal'] ?? ((asDouble(order['total_price']) ?? 0) + discount))),
-          if (discount > 0)
-            ListRow(
-              title: offerTitle,
-              trailing: PbText('−${formatMoney(discount)}', tone: TextTone.successText, tabular: true),
-              semanticLabel: '$offerTitle, minus ${formatMoney(discount)}',
-            ),
+          ...priceRows(order),
           ListRow(
-            title: discount > 0 ? 'Paid' : 'Total',
-            subtitle: gstLine,
-            trailing: PbText(price, variant: TextVariant.headline, tabular: true),
-            semanticLabel: '${discount > 0 ? 'Paid' : 'Total'} $price${gstLine != null ? ', ${gstLine.toLowerCase()}' : ''}',
+            icon: LucideIcons.credit_card,
+            iconTone: TileTone.brand,
+            title: 'Payment details',
+            trailing: _Badge(refund != null ? refundBadge(refund['status']) : paymentBadge(asJson(order['payment'])['status'] ?? 'paid')),
+            chevron: true,
+            semanticHint: 'Opens the payment',
+            onPressed: () => openPaymentPage(context, _id, cameFromIt: widget.fromPayment),
           ),
-          ListRow(title: 'Payment', trailing: _Badge(paymentBadge(asJson(order['payment'])['status'] ?? 'paid'))),
-          ListRow(title: 'Paid on', value: formatDateTimeOf(order['created_at']) ?? '—'),
-          if (refund != null) ListRow(title: 'Refund', value: refundAmount, trailing: _Badge(refundBadge(refund['status']), dot: false)),
         ],
       ),
       if (invoices.isNotEmpty) InvoiceSection(invoices: invoices),
@@ -325,13 +317,12 @@ class _ItemRow extends StatelessWidget {
 }
 
 class _Badge extends StatelessWidget {
-  const _Badge(this.spec, {this.dot = true});
+  const _Badge(this.spec);
   final BadgeSpec spec;
-  final bool dot;
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
         duration: Motion.of(context, Motion.press),
-        child: Pill(key: ValueKey(spec.label), label: spec.label, tone: spec.tone, dot: dot),
+        child: Pill(key: ValueKey(spec.label), label: spec.label, tone: spec.tone),
       );
 }

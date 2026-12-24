@@ -83,7 +83,7 @@ class _PendingPaymentWatcherState extends ConsumerState<PendingPaymentWatcher> w
       case PaymentOrdered(:final orderId):
         final path = _path;
         // Don't pull someone out of a form they're filling in: tell them instead.
-        final inTabs = path.startsWith('/home') || path.startsWith('/orders') || path.startsWith('/account');
+        final inTabs = const ['/home', '/orders', '/payments', '/settings'].any(path.startsWith);
         if (inTabs || path.startsWith('/checkout')) {
           unawaited(_router.push('/checkout/success/$orderId'));
         } else {

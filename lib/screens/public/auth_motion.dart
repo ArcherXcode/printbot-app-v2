@@ -57,11 +57,11 @@ class _StepSwitcherState extends State<StepSwitcher> with SingleTickerProviderSt
 }
 
 /// After the next frame (once a new error is laid out), scrolls the screen up so [key]'s widget (a refused field, an
-/// error banner) sits just below the status bar, if it is above the visible part. Fields further down are left alone.
+/// error banner) sits near the top of the card, if it is above the visible part. Fields further down are left alone.
 void revealAboveSoon(GlobalKey key, {double margin = 24}) =>
     WidgetsBinding.instance.addPostFrameCallback((_) => revealAbove(key.currentContext, margin: margin));
 
-/// Scrolls the screen up so [target] sits [margin] below the status bar, if it is above the visible part.
+/// Scrolls the screen up so [target] sits [margin] under the card's top, if it is above the visible part.
 void revealAbove(BuildContext? target, {double margin = 24}) {
   if (target == null || !target.mounted) return;
   final box = target.findRenderObject();
@@ -70,7 +70,7 @@ void revealAbove(BuildContext? target, {double margin = 24}) {
   final viewport = RenderAbstractViewport.maybeOf(box);
   if (viewport == null) return;
   final position = scrollable.position;
-  final top = viewport.getOffsetToReveal(box, 0).offset - MediaQuery.viewPaddingOf(target).top - margin;
+  final top = viewport.getOffsetToReveal(box, 0).offset - margin;
   if (position.pixels <= top) return;
   position.animateTo(
     top.clamp(position.minScrollExtent, position.maxScrollExtent),

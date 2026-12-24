@@ -131,7 +131,7 @@ class ListDetailPlaceholder extends StatelessWidget {
       color: p.canvas,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
-          height: MediaQuery.viewPaddingOf(context).top + Layout.headerHeight,
+          height: MediaQuery.viewPaddingOf(context).top + Layout.headerTop + Layout.headerHeight,
           color: p.brandSurface,
         ),
         Expanded(child: Center(child: Padding(padding: const EdgeInsets.all(24), child: empty))),

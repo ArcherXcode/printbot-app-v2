@@ -23,10 +23,15 @@ class TabSpec {
   final String? group;
 }
 
-/// Tab bars per role (expoPrintbotApp app/(private)/(tabs)/_layout.tsx): Customer — Shops, Orders, Account · Shop —
-/// Orders, Earnings, Account · Admin — Overview, Shops, Orders, Money, More. The groups are the web app's sidebar groups.
-const customerTabs = [TabSpec('Shops', LucideIcons.store, 'Printing'), TabSpec('Orders', LucideIcons.package), TabSpec('Account', LucideIcons.circle_user, 'Account')];
-const vendorTabs = [TabSpec('Orders', LucideIcons.inbox, 'Counter'), TabSpec('Earnings', LucideIcons.chart_column, 'Money'), TabSpec('Account', LucideIcons.circle_user, 'Shop')];
+/// Tab bars per role (expoPrintbotApp app/(private)/(tabs)/_layout.tsx): Customer — Shop, Orders, Payments, Settings
+/// · Shop owner — Orders, Earnings, Settings · Admin — Overview, Shops, Orders, Money, More. The groups are the web app's sidebar groups.
+const customerTabs = [
+  TabSpec('Shop', LucideIcons.store, 'Printing'),
+  TabSpec('Orders', LucideIcons.package),
+  TabSpec('Payments', LucideIcons.credit_card, 'Account'),
+  TabSpec('Settings', LucideIcons.settings),
+];
+const vendorTabs = [TabSpec('Orders', LucideIcons.inbox, 'Counter'), TabSpec('Earnings', LucideIcons.chart_column, 'Money'), TabSpec('Settings', LucideIcons.settings, 'Shop')];
 const adminTabs = [
   TabSpec('Overview', LucideIcons.layout_dashboard, 'Monitor'),
   TabSpec('Shops', LucideIcons.store, 'Operations'),
@@ -52,16 +57,52 @@ class TabShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final window = windowSizeOf(context);
     if (window == WindowSize.compact) {
+      // The keyboard covers the bar, as it does the pages.
+      final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+      final bar = PbTabBar.heightOf(context);
+      final inset = math.max(0.0, bar - keyboard);
+      // Pages run on under the floating bar (their last row clears it: TabBarInset). A screen reader gets them above it.
+      final under = !MediaQuery.accessibleNavigationOf(context);
       return Scaffold(
-        body: HingeSafe(child: shell),
-        bottomNavigationBar: PbTabBar(tabs: tabs, index: shell.currentIndex, onSelect: _select),
+        body: HideOnScroll(
+          enabled: HideBarsSettings.tabBarOf(context),
+          showFor: shell.shellRouteContext.routerState.uri.path,
+          child: MediaQuery.removePadding(
+            context: context,
+            removeBottom: true,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: under ? 0 : inset),
+              child: TabBarInset(height: under ? inset : 0, child: HingeSafe(child: shell)),
+            ),
+          ),
+          builder: (context, hidden, page) => Stack(clipBehavior: Clip.none, children: [
+            Positioned.fill(child: page),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: -keyboard,
+              child: AnimatedBuilder(
+                animation: hidden,
+                builder: (_, child) => IgnorePointer(
+                  ignoring: hidden.value > 0.5,
+                  child: Transform.translate(
+                    // Its shadow goes too.
+                    offset: Offset(0, (bar + 16) * hidden.value),
+                    child: child,
+                  ),
+                ),
+                child: PbTabBar(tabs: tabs, index: shell.currentIndex, onSelect: _select),
+              ),
+            ),
+          ]),
+        ),
       );
     }
     final session = ref.watch(sessionProvider);
     final size = MediaQuery.sizeOf(context);
     final expanded = window == WindowSize.expanded;
     final sideWidth = (expanded ? PbSidebar.width : PbNavRail.width) + MediaQuery.viewPaddingOf(context).left;
-    // The account is the last tab (Account, or More for admins).
+    // The account is the last tab (Settings, or More for admins).
     void openAccount() => _select(tabs.length - 1);
     return Scaffold(
       body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -188,8 +229,8 @@ class PbSidebar extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           // Logo row: the page header's blue, as tall as it and behind the status bar too, so the two are one band.
           Container(
-            height: insets.top + Layout.headerHeight,
-            padding: EdgeInsets.only(left: insets.left + 12, right: 12, top: insets.top),
+            height: insets.top + Layout.headerTop + Layout.headerHeight,
+            padding: EdgeInsets.only(left: insets.left + 12, right: 12, top: insets.top + Layout.headerTop, bottom: Layout.headerBottom),
             color: p.brandSurface,
             child: Semantics(
               header: true,
@@ -299,8 +340,8 @@ class PbNavRail extends StatelessWidget {
       child: Column(children: [
         Container(
           width: double.infinity,
-          height: insets.top + Layout.headerHeight,
-          padding: EdgeInsets.only(left: insets.left, top: insets.top),
+          height: insets.top + Layout.headerTop + Layout.headerHeight,
+          padding: EdgeInsets.only(left: insets.left, top: insets.top + Layout.headerTop, bottom: Layout.headerBottom),
           alignment: Alignment.center,
           color: p.brandSurface,
           child: const BrandMark(size: 32, onBrand: true),
@@ -375,69 +416,117 @@ class _RailSurface extends StatelessWidget {
       );
 }
 
-/// The bottom tab bar on phones: the surface with a 1 px top border, 24 dp Lucide icons and 12 dp labels. The current
-/// tab's icon sits in the filled brand pill (56 × 32, white icon) with its label in the selected colour, one step
-/// bolder; the others are `textSecondary`. 64 dp tall (Android-sized targets), and the bar's surface runs on under the
-/// navigation bar or gesture handle: the app draws edge to edge (main.dart). A design file's `components.nav_bar` sets
-/// the height (at least 56 dp), icon and label size, label weight and selected colour.
+/// The bottom tab bar on phones: a floating capsule over the page's own background, each tab its Lucide icon with the
+/// label under it. A soft brand pill sits behind the current tab and slides to the next one. Pages show at full strength
+/// right up to the bar and fade only behind it, towards the gesture handle. A design file's `components.nav_bar` sets the height (at least 56 dp), icon and
+/// label size, label weight and selected colour.
 class PbTabBar extends StatelessWidget {
   const PbTabBar({super.key, required this.tabs, required this.index, required this.onSelect});
   final List<TabSpec> tabs;
   final int index;
   final ValueChanged<int> onSelect;
 
+  static const _inset = 5.0, _above = 2.0;
+
+  /// From the bar's top to the bottom of the screen.
+  static double heightOf(BuildContext context) => _above + math.max(context.design.navBar.height, touchTarget) + math.max(MediaQuery.viewPaddingOf(context).bottom, 12);
+
   @override
   Widget build(BuildContext context) {
     final p = context.pb;
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
     final nav = context.design.navBar;
-    return Container(
-      decoration: BoxDecoration(color: p.surface, border: Border(top: BorderSide(color: p.border))),
-      padding: EdgeInsets.only(bottom: bottom),
-      // 64 dp plus the navigation-bar inset; each tab centres its 28 dp icon pill and the label under it.
-      child: SizedBox(
-        height: math.max(nav.height, touchTarget),
-        child: Row(children: [
-          for (var i = 0; i < tabs.length; i++)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: i == index,
-                label: '${tabs[i].title}, tab ${i + 1} of ${tabs.length}',
-                excludeSemantics: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelect(i),
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      AnimatedContainer(
-                        duration: Motion.of(context, Motion.press),
-                        curve: Motion.ease,
-                        width: 56,
-                        height: 28,
-                        decoration: BoxDecoration(color: i == index ? p.accent : Colors.transparent, borderRadius: BorderRadius.circular(14)),
-                        child: Center(child: Icon(tabs[i].icon, size: nav.iconSize - 2, color: i == index ? p.onAccent : p.textSecondary)),
+    final height = math.max(nav.height, touchTarget);
+    final radius = BorderRadius.circular(height / 2);
+    final slide = Motion.of(context, const Duration(milliseconds: 280));
+    return Stack(children: [
+      Positioned.fill(
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0.4, 0.85], colors: [p.canvas.withValues(alpha: 0), p.canvas]),
+            ),
+          ),
+        ),
+      ),
+      Padding(
+        padding: EdgeInsets.fromLTRB(12, _above, 12, math.max(bottom, 12)),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: p.surface,
+                borderRadius: radius,
+                border: Border.all(color: p.border),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: context.isDark ? 0.4 : 0.10), blurRadius: 20, offset: const Offset(0, 6))],
+              ),
+              child: SizedBox(
+                height: height,
+                child: Padding(
+                  padding: const EdgeInsets.all(_inset),
+                  child: Stack(children: [
+                    AnimatedAlign(
+                      duration: slide,
+                      curve: Curves.easeOutCubic,
+                      alignment: AlignmentDirectional(tabs.length < 2 ? 0 : -1 + 2 * index / (tabs.length - 1), 0),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / tabs.length,
+                        heightFactor: 1,
+                        child: DecoratedBox(decoration: BoxDecoration(color: p.accentSubtle, borderRadius: radius)),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        tabs[i].title,
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontWeight: fontWeightOf(i == index ? math.min(nav.labelWeight + 100, 700) : nav.labelWeight),
-                          fontSize: nav.labelSize,
-                          height: 1.21,
-                          color: i == index ? nav.selected(p) : p.textSecondary,
-                        ),
-                        maxLines: 1,
-                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-                      ),
+                    ),
+                    Row(children: [
+                      for (var i = 0; i < tabs.length; i++) Expanded(child: _tab(context, i, nav.selected(p), slide)),
                     ]),
-                  ),
+                  ]),
                 ),
               ),
             ),
-        ]),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _tab(BuildContext context, int i, Color selectedColor, Duration duration) {
+    final nav = context.design.navBar;
+    final selected = i == index;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${tabs[i].title}, tab ${i + 1} of ${tabs.length}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onSelect(i),
+        child: TweenAnimationBuilder<Color?>(
+          duration: duration,
+          tween: ColorTween(end: selected ? selectedColor : context.pb.textSecondary),
+          builder: (context, color, _) => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(tabs[i].icon, size: nav.iconSize - 2, color: color),
+            const SizedBox(height: 3),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  tabs[i].title,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontWeight: fontWeightOf(selected ? math.min(nav.labelWeight + 100, 700) : nav.labelWeight),
+                    fontSize: nav.labelSize,
+                    height: 1.21,
+                    color: color,
+                  ),
+                  maxLines: 1,
+                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                ),
+              ),
+            ),
+          ]),
+        ),
       ),
     );
   }
@@ -605,7 +694,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with SingleTickerPr
                       // Signal waves from the antennas.
                       Transform.translate(
                         offset: Offset(0, _hop.value),
-                        child: CustomPaint(size: const Size.square(_robot), painter: _SignalPainter(_signal.value)),
+                        child: CustomPaint(size: const Size.square(_robot), painter: SignalPainter(_signal.value)),
                       ),
                       // The robot: squashed and stretched about its feet, so it lands on the spot.
                       Transform.translate(
@@ -655,8 +744,8 @@ class _Printout extends StatelessWidget {
 }
 
 /// Two arcs pulsing up from each antenna ball (in the robot's own box), fading as they spread.
-class _SignalPainter extends CustomPainter {
-  const _SignalPainter(this.progress);
+class SignalPainter extends CustomPainter {
+  const SignalPainter(this.progress);
   final double progress;
 
   @override
@@ -680,5 +769,5 @@ class _SignalPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SignalPainter oldDelegate) => oldDelegate.progress != progress;
+  bool shouldRepaint(SignalPainter oldDelegate) => oldDelegate.progress != progress;
 }

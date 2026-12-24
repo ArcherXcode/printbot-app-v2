@@ -10,6 +10,9 @@ abstract final class AppConfig {
   static const String _checkoutPageOrigin = String.fromEnvironment('PRINTBOT_CHECKOUT_PAGE_ORIGIN');
   static const String websiteUrl = String.fromEnvironment('PRINTBOT_WEBSITE_URL', defaultValue: 'https://www.printbot.cloud');
 
+  /// The newest version of the downloaded Android app (lib/features/update/).
+  static const String updatesUrl = String.fromEnvironment('PRINTBOT_UPDATES_URL', defaultValue: 'https://downloads.printbot.cloud/android/latest.json');
+
   static const String apiPrefix = '/v1/api';
 
   /// `https://api.printbot.cloud` (scheme + host + optional port), with any trailing `/v1/api` removed.

@@ -9,255 +9,203 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../ui/ui.dart';
 
-const _defaultBrandTitle = 'Print from your phone. Collect in minutes.';
+/// What the screens inside an [AuthScaffold] need to know to fit in one view: whether the keyboard is open, and whether
+/// the screen is short.
+class AuthFrame extends InheritedWidget {
+  const AuthFrame({super.key, required this.typing, required this.compact, required super.child});
+  final bool typing, compact;
 
-/// v4 auth frame (expoPrintbotApp components/auth/AuthScaffold.tsx): a full-bleed brand top with the white wordmark, a
-/// headline and (hero) the pickup-ticket motif; a white card with 28 pt top corners rising over it with the form.
-/// Sign-up steps keep the frame with a progress indicator.
-class AuthScaffold extends StatefulWidget {
+  static AuthFrame? _of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AuthFrame>();
+  static bool typingOf(BuildContext context) => _of(context)?.typing ?? false;
+
+  /// The space between a form's fields.
+  static double gapOf(BuildContext context) => _of(context)?.compact ?? false ? 12 : 16;
+
+  @override
+  bool updateShouldNotify(AuthFrame old) => typing != old.typing || compact != old.compact;
+}
+
+/// Something the person doesn't need while typing (other ways in, links to other screens): gone while the keyboard is
+/// open, so the fields and the button stay in view. It keeps its place among its siblings, so no field loses its focus.
+class WhileNotTyping extends StatelessWidget {
+  const WhileNotTyping({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AuthFrame.typingOf(context) ? const SizedBox.shrink() : child;
+}
+
+/// The frame of every signed-out screen, always one view without scrolling: the brand colour with the back arrow (or the
+/// wordmark) and the sign-up progress at the top, and a white card at the bottom, within reach of the thumb and only as
+/// tall as its form and footer, the title just above it. With the keyboard open the card sits on the keyboard and the
+/// footer goes; when little room is left the title moves up beside the back arrow. Only when even that can't fit (very
+/// large text, a phone on its side) does the card scroll.
+class AuthScaffold extends StatelessWidget {
   const AuthScaffold({
     super.key,
     required this.children,
-    this.title,
+    required this.title,
     this.subtitle,
     this.footer = const [],
     this.back = false,
     this.onBack,
-    this.step,
     this.progress,
-    this.hero = false,
-    this.brandTitle,
-    this.brandSubtitle,
+    this.keepSubtitle = false,
   });
 
   final List<Widget?> children;
-  final String? title, subtitle, step, brandTitle, brandSubtitle;
+  final String title;
+  final String? subtitle;
   final List<Widget> footer;
-  final bool back, hero;
+  final bool back;
+
+  /// The line under the title says what to type (a code): it stays while typing, if there is
+  /// room.
+  final bool keepSubtitle;
   final VoidCallback? onBack;
 
   /// Segmented sign-up progress: (current, total), 1-based.
   final (int, int)? progress;
 
   @override
-  State<AuthScaffold> createState() => _AuthScaffoldState();
-}
-
-class _AuthScaffoldState extends State<AuthScaffold> {
-  final _brandKey = GlobalKey();
-  double _brandHeight = 0, _innerMin = 0;
-
-  /// The brand top's height, measured after layout, so the card can fill the rest of the screen (its footer sits at
-  /// the bottom on short forms, like RN's `marginTop: "auto"`).
-  void _measure() {
-    final box = _brandKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null && box.hasSize && box.size.height != _brandHeight) setState(() => _brandHeight = box.size.height);
-  }
-
-  List<Widget?> get children => widget.children;
-  String? get title => widget.title;
-  String? get subtitle => widget.subtitle;
-  String? get step => widget.step;
-  String? get brandTitle => widget.brandTitle;
-  String? get brandSubtitle => widget.brandSubtitle;
-  List<Widget> get footer => widget.footer;
-  bool get back => widget.back;
-  bool get hero => widget.hero;
-  VoidCallback? get onBack => widget.onBack;
-  (int, int)? get progress => widget.progress;
-
-  @override
   Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     final p = context.pb;
-    final top = MediaQuery.viewPaddingOf(context).top;
-    final bottom = MediaQuery.viewPaddingOf(context).bottom;
-    final headline = hero ? (brandTitle ?? _defaultBrandTitle) : (title ?? '');
-    final headlineSub = hero ? brandSubtitle : subtitle;
-    Widget column(Widget child) => Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child));
+    final media = MediaQuery.of(context);
+    final typing = media.viewInsets.bottom > 0;
+    final height = media.size.height - media.viewInsets.bottom;
+    final compact = typing || height < 720;
+    final top = media.viewPadding.top;
+    final bottom = typing ? 0.0 : media.viewPadding.bottom;
+    // The title beside the back arrow: a small phone with the keyboard open.
+    final inline = typing && height <= 420;
+    final showSubtitle = subtitle != null && (!typing || (keepSubtitle && height > 420));
+    Widget column(Widget child) => Align(alignment: Alignment.topCenter, heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child));
 
-    final brandTop = Container(
-      key: _brandKey,
-      color: p.brandSurface,
-      padding: EdgeInsets.fromLTRB(20, top + 4, 20, hero ? 0 : 52),
-      child: column(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            back
-                ? Transform.translate(
-                    offset: const Offset(-6, 0),
-                    child: PbIconButton(icon: LucideIcons.chevron_left, tone: IconButtonTone.onBrand, label: 'Back', onPressed: onBack ?? () => context.canPop() ? context.pop() : context.go('/login')),
-                  )
-                : const Wordmark(onBrand: true),
-            if (step != null) PbText(step!, variant: TextVariant.footnoteStrong, tone: TextTone.onBrandSecondary),
-          ]),
-        ),
-        if (progress != null) ...[
-          const SizedBox(height: 12),
-          Semantics(
-            label: 'Step ${progress!.$1} of ${progress!.$2}',
-            child: Row(children: [
-              for (var i = 0; i < progress!.$2; i++) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Expanded(
-                  child: AnimatedContainer(
-                    duration: Motion.of(context, Motion.sheet),
-                    height: 4,
-                    decoration: BoxDecoration(color: i < progress!.$1 ? p.onBrand : p.brandOverlay, borderRadius: BorderRadius.circular(2)),
-                  ),
-                ),
-              ],
-            ]),
-          ),
-        ],
-        const SizedBox(height: 20),
-        // A new title cross-fades in (the next sign-up step, "Check your email").
-        AnimatedSwitcher(
-          duration: Motion.of(context, const Duration(milliseconds: 220)),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
-          child: Column(key: ValueKey('$headline\n$headlineSub'), mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Semantics(header: true, child: PbText(headline, variant: TextVariant.title1, tone: TextTone.onBrand)),
-            if (headlineSub != null) ...[const SizedBox(height: 8), PbText(headlineSub, variant: TextVariant.callout, tone: TextTone.onBrandSecondary)],
-          ]),
-        ),
-        if (hero)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 24, 8, 0),
-            child: ClipRect(
-              child: SizedBox(
-                height: 172,
-                child: OverflowBox(
-                  alignment: Alignment.topCenter,
-                  maxHeight: double.infinity,
-                  child: PickupTicket(
-                    preview: true,
-                    inset: false,
-                    shopName: 'Your print shop',
-                    status: 'READY',
-                    code: '482913',
-                    reference: '#A41C07',
-                    meta: const ['2 files', '₹48'],
-                    notchColor: p.brandSurface,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ])),
+    final heading = AnimatedSwitcher(
+      // A new title cross-fades in (the next sign-up step, "Check your email").
+      duration: Motion.of(context, const Duration(milliseconds: 220)),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (current, previous) => Stack(alignment: Alignment.bottomLeft, children: [
+        for (final child in previous) Positioned(left: 0, right: 0, bottom: 0, child: child),
+        ?current,
+      ]),
+      child: Column(key: ValueKey('$title\n$subtitle'), mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(header: true, child: PbText(title, variant: TextVariant.title1, tone: TextTone.onBrand)),
+        if (showSubtitle) ...[const SizedBox(height: 6), PbText(subtitle!, variant: TextVariant.callout, tone: TextTone.onBrandSecondary)],
+      ]),
     );
 
-    // Hero: a dark translucent radial scrim (the modal backdrop's ink) where the card rises over the ticket, so the two
-    // white surfaces read as separate layers while the code above stays crisp.
-    final brand = hero
-        ? Stack(children: [
-            brandTop,
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 112,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment.bottomCenter,
-                      radius: 1.0,
-                      transform: const _WideEllipse(),
-                      colors: [const Color(0xFF121826).withValues(alpha: 0.24), const Color(0xFF121826).withValues(alpha: 0.08), const Color(0x00121826)],
-                      stops: const [0, 0.5, 1],
-                    ),
+    final bar = Padding(
+      padding: EdgeInsets.fromLTRB(20, top + (typing ? 4 : Layout.headerTop), 20, 0),
+      child: column(ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: touchTarget),
+        child: Row(children: [
+          if (back)
+            Transform.translate(
+              offset: const Offset(-6, 0),
+              child: PbIconButton(icon: LucideIcons.chevron_left, tone: IconButtonTone.onBrand, label: 'Back', onPressed: onBack ?? () => context.canPop() ? context.pop() : context.go('/login')),
+            )
+          else if (!inline)
+            const Wordmark(onBrand: true),
+          if (inline) ...[
+            if (back) const SizedBox(width: 8),
+            Expanded(child: Semantics(header: true, child: PbText(title, variant: TextVariant.title3, tone: TextTone.onBrand, maxLines: 1))),
+          ] else if (progress case (final current, final total)) ...[
+            const SizedBox(width: 12),
+            Expanded(child: _Progress(current: current, total: total)),
+          ],
+        ]),
+      )),
+    );
+
+    final gap = compact ? 12.0 : 16.0;
+    final padTop = typing ? 12.0 : (compact ? 16.0 : 28.0);
+    final padBottom = bottom + (typing ? 8 : (compact ? 12 : 20));
+    final card = Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(context.radii.hero)),
+        border: context.isDark ? Border(top: BorderSide(color: p.border)) : null,
+      ),
+      child: SurfaceScope(
+        level: SurfaceLevel.surface,
+        // The next step's card grows or shrinks to its own height.
+        child: AnimatedSize(
+          duration: Motion.of(context, Motion.sheet),
+          curve: Motion.ease,
+          alignment: Alignment.topCenter,
+          child: SingleChildScrollView(
+            // Nothing to scroll when it fits: a drag does nothing.
+            physics: const ClampingScrollPhysics(),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, padTop, 20, padBottom),
+              child: column(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(children, gap)),
+                if (footer.isNotEmpty && !typing)
+                  Padding(
+                    padding: EdgeInsets.only(top: gap),
+                    child: Column(children: spaced(footer.map((w) => Center(child: w)), 4)),
                   ),
-                ),
-              ),
+              ])),
             ),
-          ])
-        : brandTop;
-
-    Widget card(double minHeight) => Container(
-          constraints: BoxConstraints(minHeight: minHeight),
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(context.radii.hero)),
-            border: context.isDark ? Border(top: BorderSide(color: p.border)) : null,
           ),
-          padding: EdgeInsets.fromLTRB(20, 28, 20, bottom + 20),
-          child: SurfaceScope(
-            level: SurfaceLevel.surface,
-            // Form on top, footer at the bottom when there's room (RN `marginTop: "auto"`).
-            child: column(ConstrainedBox(constraints: BoxConstraints(minHeight: _innerMin), child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (hero && (title != null || subtitle != null)) ...[
-                  if (title != null) Semantics(header: true, child: PbText(title!, variant: TextVariant.title1)),
-                  if (subtitle != null) ...[const SizedBox(height: 6), PbText(subtitle!, variant: TextVariant.callout, tone: TextTone.textSecondary)],
-                  const SizedBox(height: 24),
-                ],
-                ...spaced(children, 16),
-              ]),
-              if (footer.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 32),
-                  child: Column(children: spaced(footer.map((w) => Center(child: w)), 12)),
-                ),
-            ]))),
-          ),
-        );
+        ),
+      ),
+    );
 
-    return AnnotatedRegion(
-      value: brandStatusBar(context),
-      child: Scaffold(
-        backgroundColor: p.surface,
-        // The card fills the rest of the screen on short forms and scrolls with the brand top on tall ones. It rises
-        // over the brand top (painted, not laid out, so the column never clips it).
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final overlap = hero ? 40.0 : 28.0;
-            final cardMin = _brandHeight == 0 ? 0.0 : (constraints.maxHeight - _brandHeight + overlap).clamp(0.0, double.infinity);
-            _innerMin = (cardMin - 28 - (bottom + 20)).clamp(0.0, double.infinity);
-            final scroll = SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                brand,
-                // Painted over the brand top's bottom edge; the column gives the overlap back at the end.
-                Transform.translate(
-                  offset: Offset(0, -overlap),
-                  child: card(cardMin),
-                ),
-                SizedBox(height: 0, child: OverflowBox(maxHeight: 0, child: SizedBox(height: overlap))),
+    return AuthFrame(
+      typing: typing,
+      compact: compact,
+      child: AnnotatedRegion(
+        value: brandStatusBar(context),
+        child: Scaffold(
+          backgroundColor: p.brandSurface,
+          body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SurfaceScope(level: SurfaceLevel.brand, child: bar),
+            Expanded(
+              child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (inline)
+                  const SizedBox(height: 6)
+                else
+                  SurfaceScope(
+                    level: SurfaceLevel.brand,
+                    child: Padding(padding: EdgeInsets.fromLTRB(20, typing ? 2 : 6, 20, typing ? 10 : (compact ? 16 : 24)), child: column(heading)),
+                  ),
+                Flexible(child: card),
               ]),
-            );
-            // A brand strip behind the status bar, so text scrolled up (with the keyboard open) never runs under the
-            // clock. Unscrolled it is the same colour as the brand top, so it can't be seen.
-            return Stack(children: [
-              scroll,
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: MediaQuery.viewPaddingOf(context).top,
-                child: IgnorePointer(child: ColoredBox(color: p.brandSurface)),
-              ),
-            ]);
-          },
+            ),
+          ]),
         ),
       ),
     );
   }
 }
 
-/// Stretches a radial gradient sideways so it spreads across the full width as a wide, low ellipse.
-class _WideEllipse extends GradientTransform {
-  const _WideEllipse();
+/// The sign-up steps as short bars, the done ones white.
+class _Progress extends StatelessWidget {
+  const _Progress({required this.current, required this.total});
+  final int current, total;
 
   @override
-  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
-    final scaleX = bounds.width / bounds.height * 0.75;
-    return Matrix4.identity()
-      ..translateByDouble(bounds.center.dx, bounds.bottom, 0, 1)
-      ..scaleByDouble(scaleX, 1, 1, 1)
-      ..translateByDouble(-bounds.center.dx, -bounds.bottom, 0, 1);
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    return Semantics(
+      label: 'Step $current of $total',
+      child: Row(children: [
+        for (var i = 0; i < total; i++) ...[
+          if (i > 0) const SizedBox(width: 5),
+          Expanded(
+            child: AnimatedContainer(
+              duration: Motion.of(context, Motion.sheet),
+              height: 4,
+              decoration: BoxDecoration(color: i < current ? p.onBrand : p.brandOverlay, borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+        ],
+      ]),
+    );
   }
 }
 

@@ -66,7 +66,7 @@ class _PolicyScreenState extends ConsumerState<PolicyScreen> {
     if (viewport == null) return;
     Haptics.select();
     final position = _scroll.position;
-    final target = (viewport.getOffsetToReveal(box, 0).offset - 12).clamp(position.minScrollExtent, position.maxScrollExtent);
+    final target = (viewport.getOffsetToReveal(box, 0).offset - 12 - HeaderInset.of(_sectionKeys[index]!.currentContext!)).clamp(position.minScrollExtent, position.maxScrollExtent);
     _scroll.animateTo(target, duration: Motion.of(context, const Duration(milliseconds: 450)), curve: Curves.easeInOutCubic);
   }
 

@@ -10,7 +10,6 @@ import '../../core/format.dart' show pluralize;
 import '../../features/auth/signup_rules.dart';
 import '../../ui/ui.dart';
 import 'auth_scaffold.dart';
-import 'auth_success.dart';
 import 'code_input.dart';
 
 /// The two-step code at sign-in (expoPrintbotApp app/(public)/twoFactor.tsx): six digit boxes that send the code as the
@@ -76,8 +75,6 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
       _busy = true;
     });
     final session = ref.read(sessionProvider.notifier);
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    final reduced = Motion.reduced(context);
     try {
       final result = await session.verifyRecoveryCode(_challenge.challengeId, _recoveryCode.text);
       Haptics.success();
@@ -85,10 +82,9 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
       if (left != null && left <= 3) {
         Toasts.info(
           left == 0 ? 'That was your last recovery code' : '${pluralize(left, 'recovery code')} left',
-          description: 'Make new ones in Account → Sign-in and security.',
+          description: 'Make new ones in Settings → Account.',
         );
       }
-      showSuccessFrame(overlay, reduced: reduced);
       // Signed in: the router sends the account to its home.
     } on ApiError catch (error) {
       if (!mounted) return;
@@ -121,8 +117,6 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
       _busy = true;
     });
     final session = ref.read(sessionProvider.notifier);
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    final reduced = Motion.reduced(context);
     try {
       final result = await session.verifyTwoFactor(_challenge.challengeId, code);
       if (result is TwoFactorRequired) {
@@ -138,7 +132,6 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
         return;
       }
       Haptics.success();
-      showSuccessFrame(overlay, reduced: reduced);
       // Signed in: the router sends the account to its home.
     } on ApiError catch (error) {
       if (!mounted) return;
@@ -157,13 +150,14 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
     final recovery = _usingRecovery;
     return AuthScaffold(
       back: true,
+      keepSubtitle: true,
       title: _challenge.method == 'email_verification' ? 'Confirm your email' : (recovery ? 'Use a recovery code' : 'Enter your code'),
       subtitle: recovery
-          ? 'Enter one of the recovery codes you saved when you set up your authenticator app. Each code works once.'
+          ? 'Enter one of the codes you saved with your authenticator app. Each works once.'
           : switch (_challenge.method) {
               'authenticator' => 'Open your authenticator app and type the 6-digit code.',
               'email_verification' =>
-                "We've sent a 6-digit code to ${_challenge.emailHint ?? 'your email'}. Enter it to confirm the address; you only need to do this once.",
+                "We've sent a 6-digit code to ${_challenge.emailHint ?? 'your email'}. You only need to do this once.",
               _ => "We've emailed you a 6-digit code. It expires in a few minutes.",
             },
       children: [
@@ -210,7 +204,7 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
             fullWidth: true,
             onPressed: _busy ? null : _toggleRecovery,
           ),
-        PbButton(label: 'Back to sign in', variant: ButtonVariant.plain, fullWidth: true, onPressed: () => context.canPop() ? context.pop() : context.go('/login')),
+        WhileNotTyping(child: PbButton(label: 'Back to sign in', variant: ButtonVariant.plain, fullWidth: true, onPressed: () => context.canPop() ? context.pop() : context.go('/login'))),
       ],
     );
   }

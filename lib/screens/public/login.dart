@@ -12,8 +12,8 @@ import '../../ui/ui.dart';
 import 'alternative_sign_in.dart';
 import 'auth_scaffold.dart';
 
-/// Sign in (expoPrintbotApp app/(public)/login.tsx): the hero auth frame, email or username, password, "Forgot
-/// password?", and the two-step code when the account has it. A refused sign-in shakes the form and says why.
+/// Sign in, in one view: the hero auth frame, email or username, password, "Forgot password?", the other ways in, and
+/// the two-step code when the account has it. A refused sign-in shakes the form and says why.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -98,7 +98,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } on ApiError catch (error) {
       if (!mounted) return;
       setState(() {
-        _formError = error.message.isNotEmpty ? error.message : "That email and password don't match. Try again.";
+        _formError = error.message.isNotEmpty && error.message != 'Invalid credentials' ? error.message : "That email and password don't match. Try again.";
         _shake++;
       });
     } finally {
@@ -119,90 +119,84 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   /// Email or username, password, Sign in; with biometric unlock on (`locked`: a stored session waits behind it) the
-  /// unlock button follows under Sign in, and the header greets the account.
+  /// unlock button follows, and the header greets the account; then a passkey or Google, when the server offers them.
   Widget _passwordForm(BuildContext context, {required bool locked, required String name}) => AuthScaffold(
-        hero: true,
-        brandTitle: locked ? (name.isNotEmpty ? 'Welcome back, $name' : 'Welcome back') : null,
-        brandSubtitle: locked ? 'Sign in to continue to PrintBot.' : null,
-        title: 'Sign in',
-        subtitle: locked
-            ? 'Use your password, or ${_kind != null ? 'unlock with ${_kind!.name}' : 'unlock'} below.'
-            : 'Welcome back. Use your email or username.',
+        title: locked ? (name.isNotEmpty ? 'Welcome back, $name' : 'Welcome back') : 'Sign in',
+        subtitle: locked ? 'Sign in to continue to PrintBot.' : 'Welcome back to PrintBot.',
         footer: [
           Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
-            const PbText('New to PrintBot?', tone: TextTone.textSecondary),
-            TextLink('Create an account', onPressed: () => context.push('/signup')),
+            const PbText('New to PrintBot?', variant: TextVariant.callout, tone: TextTone.textSecondary),
+            TextLink('Create an account', variant: TextVariant.calloutStrong, onPressed: () => context.push('/signup')),
           ]),
-          const LegalNote(),
         ],
         children: [
           if (_formError != null) Shake(trigger: _shake, child: PbBanner(tone: BannerTone.danger, text: _formError!)),
           Shake(
             trigger: _formError == null ? _shake : null,
             child: AutofillGroup(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                PbTextField(
-                  label: 'Email or username',
-                  controller: _username,
-                  placeholder: 'you@example.com',
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.username, AutofillHints.email],
-                  textInputAction: TextInputAction.next,
-                  onSubmitted: (_) => _passwordFocus.requestFocus(),
-                  onChanged: (_) => _usernameError == null ? null : setState(() => _usernameError = null),
-                  error: _usernameError,
-                ),
-                const SizedBox(height: 16),
-                PbTextField(
-                  label: 'Password',
-                  controller: _password,
-                  focusNode: _passwordFocus,
-                  password: true,
-                  placeholder: 'Your password',
-                  autofillHints: const [AutofillHints.password],
-                  textInputAction: TextInputAction.go,
-                  onSubmitted: (_) => _signIn(),
-                  onChanged: (_) => _passwordError == null ? null : setState(() => _passwordError = null),
-                  error: _passwordError,
-                ),
-              ]),
-            ),
-          ),
-          // "Forgot password?" in a 48 dp tap area (Android's minimum), its text 6 dp nearer the field than the form's
-          // 16 dp rhythm, and Sign in where it would be under a 36 dp link: the link is drawn 12 dp up over the gap above
-          // it, and the button follows 4 dp under its slot.
-          Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            Transform.translate(
-              offset: const Offset(0, -12),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: TextLink('Forgot password?', variant: TextVariant.subheadStrong, onPressed: () => context.push('/forgot-password')),
+              child: Builder(
+                builder: (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  PbTextField(
+                    label: 'Email or username',
+                    hideLabel: true,
+                    icon: LucideIcons.user,
+                    controller: _username,
+                    placeholder: 'Email or username',
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.username, AutofillHints.email],
+                    textInputAction: TextInputAction.next,
+                    onSubmitted: (_) => _passwordFocus.requestFocus(),
+                    onChanged: (_) => _usernameError == null ? null : setState(() => _usernameError = null),
+                    error: _usernameError,
+                  ),
+                  SizedBox(height: AuthFrame.gapOf(context)),
+                  PbTextField(
+                    label: 'Password',
+                    hideLabel: true,
+                    icon: LucideIcons.lock,
+                    controller: _password,
+                    focusNode: _passwordFocus,
+                    password: true,
+                    placeholder: 'Password',
+                    autofillHints: const [AutofillHints.password],
+                    textInputAction: TextInputAction.go,
+                    onSubmitted: (_) => _signIn(),
+                    onChanged: (_) => _passwordError == null ? null : setState(() => _passwordError = null),
+                    error: _passwordError,
+                  ),
+                  // Its 48 dp tap area is close to the field and the button; the text sits in the middle.
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextLink('Forgot password?', variant: TextVariant.subheadStrong, onPressed: () => context.push('/forgot-password')),
+                  ),
+                  PbButton(label: 'Sign in', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _signIn),
+                ]),
               ),
             ),
-            const SizedBox(height: 4),
-            PbButton(label: 'Sign in', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _signIn),
-          ]),
-          if (locked) ...[
-            const OrRule(),
-            PbButton(
-              label: _kind != null ? 'Unlock with ${_kind!.name}' : 'Unlock',
-              icon: _kind?.face ?? false ? LucideIcons.scan_face : LucideIcons.fingerprint_pattern,
-              variant: ButtonVariant.secondary,
-              size: ButtonSize.lg,
-              fullWidth: true,
-              loading: _unlocking,
-              onPressed: _busy ? null : _unlock,
+          ),
+          if (locked)
+            WhileNotTyping(
+              child: PbButton(
+                label: _kind != null ? 'Unlock with ${_kind!.name}' : 'Unlock',
+                icon: _kind?.face ?? false ? LucideIcons.scan_face : LucideIcons.fingerprint_pattern,
+                variant: ButtonVariant.secondary,
+                size: ButtonSize.lg,
+                fullWidth: true,
+                loading: _unlocking,
+                onPressed: _busy ? null : _unlock,
+              ),
             ),
-          ],
-          // A passkey or Google, when the server offers them (under the unlock button without a second "or").
           if (alternativeSignInShown(ref))
-            AlternativeSignIn(
-              divider: locked ? null : 'or',
-              onGoogleSignup: (pending) {
-                // A Google account PrintBot doesn't know: choose customer or shop, then fill in the sign-up form.
-                ref.read(googleSignupProvider.notifier).start(pending);
-                context.push('/signup');
-              },
+            WhileNotTyping(
+              child: AlternativeSignIn(
+                sideBySide: true,
+                divider: 'or continue with',
+                onGoogleSignup: (pending) {
+                  // A Google account PrintBot doesn't know: choose customer or shop, then fill in the sign-up form.
+                  ref.read(googleSignupProvider.notifier).start(pending);
+                  context.push('/signup');
+                },
+              ),
             ),
         ],
       );

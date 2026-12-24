@@ -27,6 +27,9 @@ val signingProperties = Properties().apply {
 }
 val hasReleaseKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all { !signingProperties.getProperty(it).isNullOrBlank() }
 
+// PRINTBOT_STORE=play for a Google Play bundle: without the in-app updater, which Play doesn't allow (src/direct).
+val forPlay = System.getenv("PRINTBOT_STORE") == "play"
+
 android {
     namespace = "cloud.printbot.app"
     // 37: receive_sharing_intent compiles against it (only the APIs the build sees; targetSdk is unchanged).
@@ -56,6 +59,8 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
+
+    if (!forPlay) sourceSets.getByName("release").manifest.srcFile("src/direct/AndroidManifest.xml")
 
     signingConfigs {
         if (hasReleaseKey) {

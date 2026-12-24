@@ -1,0 +1,182 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:printbot/core/auth/session.dart';
+import 'package:printbot/core/preferences.dart';
+import 'package:printbot/core/theme/app_theme.dart';
+import 'package:printbot/screens/customer/account/hide_bars.dart';
+import 'package:printbot/screens/shell.dart';
+import 'package:printbot/screens/sign_in_greeting.dart';
+import 'package:printbot/ui/ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Settings → Scrolling (lib/ui/hiding_bars.dart) and the hello after signing in (lib/screens/sign_in_greeting.dart).
+void main() {
+  Widget page(String title, int rows) => PbScreen(title: title, showBack: false, children: [for (var i = 0; i < rows; i++) SizedBox(height: 80, child: Text('$title $i'))]);
+
+  Future<void> pump(WidgetTester tester, {bool header = true, bool tabBar = true, Size size = const Size(400, 800), bool screenReader = false, int rows = 40, double keyboard = 0, ValueNotifier<bool>? headerSwitch}) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = size
+      ..padding = const FakeViewPadding(top: 30, bottom: 20)
+      ..viewPadding = const FakeViewPadding(top: 30, bottom: 20)
+      ..viewInsets = FakeViewPadding(bottom: keyboard);
+    addTearDown(tester.view.reset);
+    if (screenReader) tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final router = GoRouter(initialLocation: '/a', routes: [
+      StatefulShellRoute.indexedStack(builder: (_, _, shell) => TabShell(shell: shell, tabs: customerTabs.take(2).toList()), branches: [
+        StatefulShellBranch(routes: [GoRoute(path: '/a', builder: (_, _) => page('First', rows))]),
+        StatefulShellBranch(routes: [GoRoute(path: '/b', builder: (_, _) => page('Second', rows))]),
+      ]),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp.router(
+        theme: buildTheme(Brightness.light),
+        routerConfig: router,
+        builder: (_, child) => ValueListenableBuilder(
+          valueListenable: headerSwitch ?? ValueNotifier(header),
+          builder: (_, on, _) => HideBarsSettings(header: on, tabBar: tabBar, child: child!),
+        ),
+      ),
+    ));
+    await tester.pump();
+  }
+
+  double bar(WidgetTester tester) => tester.getTopLeft(find.byType(PbTabBar)).dy;
+  double header(WidgetTester tester) => tester.getBottomLeft(find.byType(PageHeader).first).dy;
+  Future<void> drag(WidgetTester tester, double by) async {
+    await tester.drag(find.byType(Scrollable).first, Offset(0, by));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('both slide away on the way down, leaving the blue behind the clock, and come back on the way up', (tester) async {
+    await pump(tester);
+    final (barAt, headerAt) = (bar(tester), header(tester));
+    expect(barAt, lessThan(800));
+    expect(tester.getTopLeft(find.text('First 0')).dy, greaterThanOrEqualTo(headerAt), reason: 'the page starts clear of the header');
+    await drag(tester, -400);
+    expect(bar(tester), greaterThanOrEqualTo(800));
+    expect(header(tester), 30, reason: 'as tall as the status bar');
+    await drag(tester, 60);
+    expect((bar(tester), header(tester)), (barAt, headerAt));
+  });
+
+  testWidgets('each switch works alone', (tester) async {
+    await pump(tester, header: false);
+    final headerAt = header(tester);
+    await drag(tester, -400);
+    expect(bar(tester), greaterThanOrEqualTo(800));
+    expect(header(tester), headerAt);
+  });
+
+  testWidgets('switching off brings the header back and leaves the page where it was', (tester) async {
+    final on = ValueNotifier(true);
+    await pump(tester, tabBar: false, headerSwitch: on);
+    final barAt = bar(tester), headerAt = header(tester);
+    await drag(tester, -400);
+    expect(bar(tester), barAt);
+    expect(header(tester), 30);
+    final row = tester.getTopLeft(find.text('First 7')).dy;
+    on.value = false;
+    await tester.pumpAndSettle();
+    expect(header(tester), headerAt);
+    expect(tester.getTopLeft(find.text('First 7')).dy, row);
+  });
+
+  testWidgets('another tab shows the bar again', (tester) async {
+    await pump(tester);
+    final barAt = bar(tester);
+    await drag(tester, -400);
+    GoRouter.of(tester.element(find.byType(PbScreen).first)).go('/b');
+    await tester.pumpAndSettle();
+    expect(find.text('Second 0'), findsOneWidget);
+    expect(bar(tester), barAt);
+  });
+
+  testWidgets('the last row clears the tab bar', (tester) async {
+    await pump(tester, header: false, tabBar: false);
+    await drag(tester, -5000);
+    expect(tester.getBottomLeft(find.text('First 39')).dy, lessThan(bar(tester)));
+  });
+
+  testWidgets('nothing hides on a short page, on a tablet or with a screen reader', (tester) async {
+    for (final (size, reader, rows) in [(const Size(400, 800), false, 6), (const Size(400, 800), true, 40)]) {
+      await pump(tester, size: size, screenReader: reader, rows: rows);
+      final before = (bar(tester), header(tester));
+      await drag(tester, -300);
+      expect((bar(tester), header(tester)), before);
+      await tester.pumpWidget(const SizedBox());
+    }
+    await pump(tester, size: const Size(1000, 800));
+    final headerAt = header(tester);
+    await drag(tester, -400);
+    expect(header(tester), headerAt);
+  });
+
+  testWidgets('the keyboard covers the tab bar', (tester) async {
+    await pump(tester, keyboard: 300);
+    expect(bar(tester), greaterThan(500));
+    expect(tester.getBottomLeft(find.byType(PbTabBar)).dy, 800);
+  });
+
+  test('both are on until switched off, and the choice is kept', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    ProviderContainer open() {
+      final container = ProviderContainer(overrides: [preferencesProvider.overrideWithValue(prefs)]);
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    final first = open();
+    expect(first.read(hideBarsProvider), (tabBar: true, header: true));
+    first.read(hideBarsProvider.notifier).setHeader(false);
+    expect(open().read(hideBarsProvider), (tabBar: true, header: false));
+  });
+
+  group('hello after signing in', () {
+    Future<void> show(WidgetTester tester, {bool reduced = false}) async {
+      if (reduced) tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: buildTheme(Brightness.light), builder: (_, child) => SignInGreeting(child: child!), home: const Text('Home')),
+      ));
+      expect(find.byType(RobotMark), findsNothing, reason: 'not when the app opens signed in');
+      var covered = false;
+      container.read(signInMomentProvider).greet!('Asha').then((_) => covered = true).ignore();
+      await tester.pump();
+      expect(covered, reduced, reason: 'the home page waits until the blue covers the sign-in page');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump();
+      expect(covered, isTrue);
+    }
+
+    testWidgets('greets by name, then opens onto the home screen', (tester) async {
+      await show(tester);
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(find.text('Hi, Asha'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(RobotMark), findsNothing);
+      expect(find.text('Home'), findsOneWidget);
+    });
+
+    testWidgets('a tap skips it; Reduce Motion leaves it out', (tester) async {
+      await show(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tapAt(const Offset(200, 200));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+      expect(find.byType(RobotMark), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, reduced: true);
+      expect(find.byType(RobotMark), findsNothing);
+    });
+  });
+}

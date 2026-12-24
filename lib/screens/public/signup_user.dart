@@ -17,10 +17,15 @@ import 'auth_success.dart';
 import 'signup_email.dart';
 import 'signup_select.dart' show GoogleSignupNotice;
 
-const _stepOneFields = ['first_name', 'last_name', 'email', 'phone', 'password'];
-const _stepTwoFields = ['username', 'address', 'city', 'pincode', 'state'];
+/// What each step asks for, in order: at most two rows of fields, so none scrolls even with the keyboard open.
+const _stepFields = [
+  ['first_name', 'last_name', 'email'],
+  ['username', 'password'],
+  ['phone', 'address'],
+  ['city', 'pincode', 'state'],
+];
 
-/// Customer sign-up in two short steps (expoPrintbotApp app/(public)/signupUser.tsx); signs you straight in afterwards.
+/// Customer sign-up in four short steps (name and email, sign-in details, phone and street, city); signs you straight in afterwards.
 /// A refused step shakes and scrolls to the first field to fix; a new account gets the success frame.
 ///
 /// With Google (owner decision 6): "Sign up with Google" at the top of step 1, or a Google account from the sign-in
@@ -35,11 +40,11 @@ class SignupUserScreen extends ConsumerStatefulWidget {
 }
 
 class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
-  final _fields = {for (final key in [..._stepOneFields, ..._stepTwoFields]) key: TextEditingController()};
-  final _keys = {for (final key in [..._stepOneFields, ..._stepTwoFields]) key: GlobalKey()};
-  final _focus = {for (final key in const ['last_name', 'email', 'phone', 'password']) key: FocusNode()};
+  final _fields = {for (final key in [for (final step in _stepFields) ...step]) key: TextEditingController()};
+  final _keys = {for (final key in [for (final step in _stepFields) ...step]) key: GlobalKey()};
+  final _focus = {for (final step in _stepFields) for (final key in step) key: FocusNode()};
   final _bannerKey = GlobalKey();
-  int _step = 1;
+  int _step = 0;
   Map<String, String> _errors = {};
   bool _locating = false, _busy = false;
   int _shake = 0;
@@ -67,34 +72,35 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
     if (_errors.containsKey(key)) setState(() => _errors = {..._errors}..remove(key));
   }
 
+  List<FieldRules> get _rules => [...(_google != null ? userStepOneGoogle : userStepOne), ...userStepTwo];
+
   /// Runs a step's checks; on a refusal: the messages, a warning haptic, a shake and the first field to fix in view.
-  bool _validate(List<FieldRules> schema, List<String> order) {
-    final errors = validate(schema, _form);
-    if (errors.isEmpty) {
-      setState(() => _errors = {});
-      return true;
-    }
+  bool _validate(int step) {
+    final errors = validate([for (final rule in _rules) if (_stepFields[step].contains(rule.field)) rule], _form);
     setState(() {
       _errors = errors;
-      _shake++;
+      if (errors.isNotEmpty) _shake++;
     });
+    if (errors.isEmpty) return true;
     Haptics.warning();
-    revealAboveSoon(_keys[order.firstWhere(errors.containsKey)]!);
+    revealAboveSoon(_keys[_stepFields[step].firstWhere(errors.containsKey)]!);
     return false;
   }
 
   void _next() {
-    if (!_validate(_google != null ? userStepOneGoogle : userStepOne, _stepOneFields)) return;
+    if (!_validate(_step)) return;
     final username = _fields['username']!;
     if (username.text.isEmpty) username.text = suggestUsername(_fields['email']!.text);
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _step = 2);
+    _goTo(_step + 1);
   }
 
-  /// Back goes to step 1, not out of the screen with everything typed so far.
-  void _back() {
+  /// Back goes to the step before, not out of the screen with everything typed so far.
+  void _goTo(int step) {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _step = 1);
+    setState(() {
+      _errors = {};
+      _step = step;
+    });
   }
 
   void _formError(String message) {
@@ -133,17 +139,17 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
     }
   }
 
-  /// Step 1 again before sending: a Google sign-up that ended meanwhile ("Use a password instead", or its 30 minutes
+  /// Every step again before sending: a Google sign-up that ended meanwhile ("Use a password instead", or its 30 minutes
   /// ran out) leaves a form without a password.
-  bool _stepOneStillValid() {
-    final errors = validate(_google != null ? userStepOneGoogle : userStepOne, _form);
+  bool _allStillValid() {
+    final errors = validate(_rules, _form);
     if (errors.isEmpty) return true;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _step = 1;
+      _step = _stepFields.indexWhere((fields) => fields.any(errors.containsKey));
       _errors = {
         ...errors,
-        if (_wasGoogle && _google == null) 'form': 'Your Google sign-up has ended. Choose a password, or sign up with Google again.',
+        if (_wasGoogle && _google == null) 'form': 'Your Google sign-up has ended. Choose a password, or go back and sign up with Google again.',
       };
       _shake++;
     });
@@ -152,7 +158,7 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
   }
 
   Future<void> _create() async {
-    if (_busy || !_validate(userStepTwo, _stepTwoFields) || !_stepOneStillValid()) return;
+    if (_busy || !_validate(_stepFields.length - 1) || !_allStillValid()) return;
     final payload = userSignupPayload(_form);
     final google = _google;
     setState(() => _busy = true);
@@ -192,8 +198,6 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
   /// `POST /auth/google/signup/user`: the account is made and signed in (no password to sign in with).
   Future<void> _createWithGoogle(Map<String, Object> payload, PendingGoogleSignup google, {required String emailToken}) async {
     final email = payload['email']! as String;
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    final reduced = Motion.reduced(context);
     final router = GoRouter.of(context);
     try {
       final result = await ref.read(sessionProvider.notifier).signUpWithGoogle(shop: false, payload: googleSignupPayload(payload, googleToken: google.token, emailToken: emailToken));
@@ -204,13 +208,12 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
         return;
       }
       Toasts.success('Welcome, ${payload['first_name']}');
-      showSuccessFrame(overlay, reduced: reduced);
       // Signed in: the router sends the account to its home.
     } on ApiError catch (error) {
-      // The sign-up token is used, unknown or too old: back to step 1 without Google.
+      // The sign-up token is used, unknown or too old: back to the first step without Google.
       if (error.reason == 'GOOGLE_SIGNUP_EXPIRED' && mounted) {
         ref.read(googleSignupProvider.notifier).cancel();
-        setState(() => _step = 1);
+        setState(() => _step = 0);
       }
       rethrow;
     }
@@ -249,98 +252,115 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
         ),
       );
 
-  Widget _stepOne() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+  /// Name and email, or Google.
+  List<Widget> _about() => [
         // Google only proves who you are: the form below is still yours to fill in.
         if (_google == null && alternativeSignInShown(ref, passkey: false))
-          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AlternativeSignIn(
-              passkey: false,
-              googleLabel: 'Sign up with Google',
-              divider: null,
-              welcome: 'Welcome back',
-              onGoogleSignup: (pending) {
-                ref.read(googleSignupProvider.notifier).start(pending);
-                setState(() => _errors = {});
-              },
-            ),
-            const SizedBox(height: 16),
-            const OrRule(label: 'or sign up with your email'),
-          ]),
+          WhileNotTyping(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              AlternativeSignIn(
+                passkey: false,
+                googleLabel: 'Sign up with Google',
+                divider: null,
+                welcome: 'Welcome back',
+                onGoogleSignup: (pending) {
+                  ref.read(googleSignupProvider.notifier).start(pending);
+                  setState(() => _errors = {});
+                },
+              ),
+              const SizedBox(height: 14),
+              const OrRule(label: 'or sign up with your email'),
+            ]),
+          ),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: _field('first_name', 'First name', autofillHints: const [AutofillHints.givenName], next: 'last_name')),
+          Expanded(child: _field('first_name', 'First name', capitalization: TextCapitalization.words, autofillHints: const [AutofillHints.givenName], next: 'last_name')),
           const SizedBox(width: 12),
-          Expanded(child: _field('last_name', 'Last name', autofillHints: const [AutofillHints.familyName], next: 'email')),
+          Expanded(child: _field('last_name', 'Last name', capitalization: TextCapitalization.words, autofillHints: const [AutofillHints.familyName], next: 'email')),
         ]),
-        _field('email', 'Email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none, autofillHints: const [AutofillHints.email], next: 'phone'),
+        _field('email', 'Email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none, autofillHints: const [AutofillHints.email], onSubmit: _next),
+      ];
+
+  List<Widget> _details() => [
+        _field(
+          'username',
+          'Username',
+          capitalization: TextCapitalization.none,
+          autofillHints: const [AutofillHints.username],
+          next: _google == null ? 'password' : null,
+          onSubmit: _google == null ? null : _next,
+        ),
+        if (_google == null) _field('password', 'Password', password: true, autofillHints: const [AutofillHints.newPassword], hint: 'At least 8 characters.', onSubmit: _next),
+      ];
+
+  List<Widget> _reach() => [
         _field(
           'phone',
           'Phone',
           keyboardType: TextInputType.phone,
           autofillHints: const [AutofillHints.telephoneNumber],
           placeholder: '+91 98765 43210',
-          hint: 'For shop updates about your order.',
-          next: _google == null ? 'password' : null,
-          onSubmit: _google == null ? null : _next,
+          next: 'address',
         ),
-        if (_google == null) _field('password', 'Password', password: true, autofillHints: const [AutofillHints.newPassword], hint: 'At least 8 characters.', onSubmit: _next),
-        PbButton(label: 'Continue', size: ButtonSize.lg, fullWidth: true, onPressed: _next),
-      ], 16));
+        _field('address', 'Area / street', autofillHints: const [AutofillHints.fullStreetAddress], onSubmit: _next),
+        WhileNotTyping(
+          child: PbButton(
+            label: _locating ? 'Finding you…' : 'Use my current location',
+            icon: LucideIcons.locate_fixed,
+            variant: ButtonVariant.secondary,
+            loading: _locating,
+            fullWidth: true,
+            onPressed: _fillFromLocation,
+          ),
+        ),
+      ];
 
-  Widget _stepTwo() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-        _field(
-          'username',
-          'Username',
-          capitalization: TextCapitalization.none,
-          autofillHints: const [AutofillHints.username],
-          hint: 'You can sign in with this or your email.',
-        ),
-        PbButton(
-          label: _locating ? 'Finding you…' : 'Use my current location',
-          icon: LucideIcons.locate_fixed,
-          variant: ButtonVariant.secondary,
-          loading: _locating,
-          fullWidth: true,
-          onPressed: _fillFromLocation,
-        ),
-        _field('address', 'Area / street', autofillHints: const [AutofillHints.fullStreetAddress]),
+  List<Widget> _city() => [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: _field('city', 'City', autofillHints: const [AutofillHints.addressCity])),
+          Expanded(child: _field('city', 'City', autofillHints: const [AutofillHints.addressCity], next: 'pincode')),
           const SizedBox(width: 12),
-          Expanded(child: _field('pincode', 'Pincode', keyboardType: TextInputType.number, autofillHints: const [AutofillHints.postalCode], maxLength: 6)),
+          Expanded(child: _field('pincode', 'Pincode', keyboardType: TextInputType.number, autofillHints: const [AutofillHints.postalCode], maxLength: 6, next: 'state')),
         ]),
         _field('state', 'State', autofillHints: const [AutofillHints.addressState]),
-        PbButton(label: 'Create account', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: _create),
-      ], 16));
+      ];
 
   @override
   Widget build(BuildContext context) {
     _google = freshGoogleSignup(ref);
     if (_google != null) _wasGoogle = true;
-    final first = _step == 1;
+    final first = _step == 0;
+    final last = _step == _stepFields.length - 1;
     final formError = _errors['form'];
     return PopScope(
       canPop: first,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _back();
+        if (!didPop) _goTo(_step - 1);
       },
       child: AuthScaffold(
         back: true,
-        onBack: first ? null : _back,
-        title: first ? 'Create your account' : 'Almost done',
-        subtitle: first ? 'It takes less than a minute.' : 'Your address helps shops reach you about pickups.',
-        step: 'Step $_step of 2',
-        progress: (_step, 2),
-        footer: const [LegalNote()],
+        onBack: first ? null : () => _goTo(_step - 1),
+        title: const ['Create your account', 'Sign-in details', 'Phone and address', 'Almost done'][_step],
+        subtitle: const ['It takes less than a minute.', 'You can sign in with your username or email.', 'So shops nearby can help you.', 'Which city are you in?'][_step],
+        progress: (_step + 1, _stepFields.length),
+        footer: [if (last) const LegalNote()],
         children: [
           // A refusal (checks or the API) shakes the form, message included.
           Shake(
             trigger: _shake,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-              if (_google != null) GoogleSignupNotice(onCancel: () => ref.read(googleSignupProvider.notifier).cancel()),
-              if (formError != null) KeyedSubtree(key: _bannerKey, child: PbBanner(tone: first ? BannerTone.danger : BannerTone.warning, text: formError)),
-              StepSwitcher(step: _step, child: AutofillGroup(child: first ? _stepOne() : _stepTwo())),
-            ], 16)),
+            child: Builder(
+              builder: (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+                if (_google != null && _step < 2) WhileNotTyping(child: GoogleSignupNotice(onCancel: () => ref.read(googleSignupProvider.notifier).cancel())),
+                if (formError != null) KeyedSubtree(key: _bannerKey, child: PbBanner(tone: BannerTone.danger, text: formError)),
+                StepSwitcher(
+                  key: const ValueKey('steps'),
+                  step: _step,
+                  child: AutofillGroup(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([_about, _details, _reach, _city][_step](), AuthFrame.gapOf(context))),
+                  ),
+                ),
+              ], AuthFrame.gapOf(context))),
+            ),
           ),
+          PbButton(label: last ? 'Create account' : 'Continue', size: ButtonSize.lg, fullWidth: true, loading: _busy, onPressed: last ? _create : _next),
         ],
       ),
     );
