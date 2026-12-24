@@ -23,9 +23,11 @@ List<String> describeItemSettings(Object? rawSettings, Object? pageCount, bool i
   } else {
     final size = asString(settings['page_size']);
     if (size != null) parts.add(size);
-    parts.add(settings['color'] == 'color' ? 'Colour' : 'Black & white');
+    final mixed = isDocument ? describePageOverrides(settings['page_overrides']) : (color: null, sides: null);
+    parts.add(mixed.color ?? (settings['color'] == 'color' ? 'Colour' : 'Black & white'));
     if (isDocument) parts.add(describePageSelection(asString(settings['page_selection']), asInt(pageCount)));
-    if (settings['sides'] == 'double') parts.add('Both sides');
+    final sides = mixed.sides ?? (settings['sides'] == 'double' ? 'Both sides' : null);
+    if (sides != null) parts.add(sides);
     final binding = asString(settings['binding_type']);
     if (binding != null && binding != 'none') parts.add(humanizeKey(binding) ?? '');
     final paper = asString(settings['paper_type']);

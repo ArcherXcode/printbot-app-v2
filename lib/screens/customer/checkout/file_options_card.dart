@@ -5,6 +5,7 @@ import '../../../core/format.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../data/models.dart';
+import '../../../data/page_selection.dart';
 import '../../../features/checkout/catalog.dart';
 import '../../../features/checkout/checkout_state.dart';
 import '../../../features/checkout/rules.dart';
@@ -241,19 +242,27 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
     final bindings = availableBindings(catalog, service, settings.pageSize);
     final pages = widget.file.uploaded?.pageCount ?? 0;
     final cover = catalog.covers.where((c) => c.key == settings.coverColor).firstOrNull;
+    final mixesColour = settings.mixedColor != null, mixesSides = settings.mixedSides != null;
+    // Different options for some pages: only where the server prices them, for files of two pages or more.
+    final canMix = catalog.pageOverrides && showsPageSelection(widget.file.kind, _type) && pages > 1;
+    final canMixColour = mixesColour || (canMix && size?.bwPrice != null && size?.colorPrice != null);
+    final sheetPrice = mixesColour ? null : (settings.color == 'color' ? size?.colorDoublePrice : size?.bwDoublePrice);
     return [
       _Section(
         label: 'Colour',
         child: ChoiceTiles<String>(
           label: 'Colour',
-          value: settings.color == 'color' ? 'color' : 'bw',
-          onChange: (next) => _update((s) => s.copyWith(color: next)),
+          value: mixesColour ? 'mixed' : (settings.color == 'color' ? 'color' : 'bw'),
+          onChange: (next) => _update((s) => s.copyWith(color: next == 'color' ? 'color' : 'bw', mixedColor: next == 'mixed' ? '' : null)),
+          columns: 2,
           choices: [
             Choice(value: 'bw', label: 'Black & white', hint: size?.bwPrice != null ? '${formatMoney(size!.bwPrice)}/page' : 'Not offered', disabled: size == null || size.bwPrice == null),
             Choice(value: 'color', label: 'Colour', hint: size?.colorPrice != null ? '${formatMoney(size!.colorPrice)}/page' : 'Not offered', disabled: size == null || size.colorPrice == null),
+            if (canMixColour) const Choice(value: 'mixed', label: 'Mixed', hint: 'Some in colour'),
           ],
         ),
       ),
+      if (mixesColour) _mixedPicker(settings, MixedOption.color, pages),
       if (sizes.length > 1)
         _Section(
           label: 'Paper size',
@@ -288,14 +297,15 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
       if (showsSides(_type, widget.file.kind))
         _Section(
           label: 'Sides',
-          hint: settings.sides == 'double' ? 'Uses less paper' : null,
+          hint: sheetPrice != null ? 'Both sides: ${formatMoney(sheetPrice)} a sheet (2 pages)' : (settings.sides == 'double' ? 'Uses less paper' : null),
           child: SegmentedControl<String>(
             semanticLabel: 'Sides',
-            value: settings.sides == 'double' ? 'double' : 'single',
-            onChanged: (next) => _update((s) => s.copyWith(sides: next)),
-            segments: const [Segment('single', 'One side'), Segment('double', 'Both sides')],
+            value: mixesSides ? 'mixed' : (settings.sides == 'double' ? 'double' : 'single'),
+            onChanged: (next) => _update((s) => s.copyWith(sides: next == 'double' ? 'double' : 'single', mixedSides: next == 'mixed' ? '' : null)),
+            segments: [const Segment('single', 'One side'), const Segment('double', 'Both sides'), if (canMix || mixesSides) const Segment('mixed', 'Mixed')],
           ),
         ),
+      if (mixesSides) _mixedPicker(settings, MixedOption.sides, pages),
       if (service.allowsBinding && _type != 'HARD_BINDING' && (bindings.isNotEmpty || _type == 'ARCHITECTURAL_DESIGN_PRINT'))
         _Section(
           label: 'Binding',
@@ -362,6 +372,26 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
           ]),
         ),
     ];
+  }
+
+  /// The pages of a "Mixed" choice, under it.
+  Widget _mixedPicker(PrintSettings settings, MixedOption option, int pageCount) {
+    final file = widget.file.copyWith(settings: settings);
+    final printed = printedPages(file), picked = mixedPages(file, option);
+    final rest = printed.length - picked.length;
+    final empty = (option.pagesOf(settings) ?? '').trim().isEmpty;
+    final pages = picked.length == pageCount ? '1-$pageCount' : formatPageSelection(picked, pageCount);
+    return PagePicker(
+      key: ValueKey('mixed-${option.name}'),
+      label: 'Pages ${option.words}',
+      pageCount: pageCount,
+      value: option.pagesOf(settings) ?? '',
+      available: printed.toSet(),
+      // Nothing chosen yet isn't a mistake: it's what to do next.
+      error: empty ? null : mixedProblem(file, option),
+      hint: empty ? mixedProblem(file, option) : '${picked.length == 1 ? 'Page' : 'Pages'} ${prettyPageSelection(pages)} ${option.words}${rest > 0 ? ', the other $rest ${option.otherWords}' : ''}',
+      onChange: (value) => _update((s) => option == MixedOption.color ? s.copyWith(mixedColor: value) : s.copyWith(mixedSides: value)),
+    );
   }
 
   List<Widget> _photoOptions(PrintSettings settings) {

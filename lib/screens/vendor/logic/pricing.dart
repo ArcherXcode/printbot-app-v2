@@ -230,6 +230,13 @@ class GroupCopy {
 /// Plain titles and notes for the API's groups.
 GroupCopy groupCopy(Json group) => switch ('${group['group']}') {
       'paper_size' => const GroupCopy(title: 'Paper sizes', footer: "Price per printed page, per side. Set both to 0 for a size you don't print.", noun: 'paper size', canAdd: false, placeholder: ''),
+      doubleSidedGroup => const GroupCopy(
+          title: 'Both sides',
+          footer: 'Price per sheet printed on both sides (two pages). Leave it at 0 to charge the two pages at their usual price.',
+          noun: 'size',
+          canAdd: false,
+          placeholder: '',
+        ),
       'paper_type' => const GroupCopy(
           title: 'Paper quality',
           footer: 'Extra per printed page, on top of the paper size price. Keep Standard at 0. Other papers show to customers once they have a price.',
@@ -249,6 +256,38 @@ GroupCopy groupCopy(Json group) => switch ('${group['group']}') {
       'photo_finish' => const GroupCopy(title: 'Photo finish', footer: "Extra per photo copy. 0 means it's included.", noun: 'finish', canAdd: true, placeholder: 'e.g. Lustre'),
       _ => GroupCopy(title: '${group['label'] ?? ''}', footer: asString(group['description']), noun: 'item', canAdd: true, placeholder: 'Name'),
     };
+
+/// Sheets printed on both sides: one price per sheet, for the sizes of `paper_size`.
+const doubleSidedGroup = 'double_sided';
+
+/// A two-sided sheet dearer than its two pages is never charged (the server keeps the lower price), so it's a mistake.
+Map<String, String> doubleSidedErrors(List<DraftItem> doubleSided, List<DraftItem> paper) {
+  final errors = <String, String>{};
+  for (final item in doubleSided) {
+    final size = paper.where((entry) => entry.key.toLowerCase() == item.key.toLowerCase()).firstOrNull;
+    for (final field in const [PriceField.bw, PriceField.color]) {
+      final sheet = draftPrice(item.prices[field]) ?? 0;
+      if (sheet <= 0) continue;
+      final page = draftPrice(size?.prices[field]) ?? 0;
+      if (page <= 0) {
+        errors['${item.uid}:${field.api}'] = "Set this size's price per page first.";
+      } else if (sheet > page * 2) {
+        errors['${item.uid}:${field.api}'] = 'Two pages cost ${formatPrice(page * 2)}. Use that or less.';
+      }
+    }
+  }
+  return errors;
+}
+
+/// "2 black & white A4 pages: ₹4 on two sheets, ₹3 on both sides of one." Null until a two-sided price is set.
+String? doubleSidedPreview(List<DraftItem> items, List<DraftItem> paper) {
+  bool priced(DraftItem item) => (draftPrice(item.prices[PriceField.bw]) ?? 0) > 0;
+  final item = items.where((entry) => entry.key == 'A4' && priced(entry)).firstOrNull ?? items.where(priced).firstOrNull;
+  if (item == null) return null;
+  final page = draftPrice(paper.where((entry) => entry.key == item.key).firstOrNull?.prices[PriceField.bw]) ?? 0;
+  if (page <= 0) return null;
+  return '2 black & white ${item.label.isNotEmpty ? item.label : item.key} pages: ${formatPrice(page * 2)} on two sheets, ${formatPrice(draftPrice(item.prices[PriceField.bw])!)} on both sides of one.';
+}
 
 /// "10 black & white A4 pages: ₹20 (₹100 in colour). You receive ₹18.61." — what customers pay and, once the fees have
 /// loaded, what the shop receives for it on its payout cycle.

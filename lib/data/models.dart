@@ -201,10 +201,14 @@ class QuoteLine {
         name = asString(json['original_name']) ?? (json['type'] == 'image' ? 'Photo' : 'Document'),
         pages = asInt(json['pages']) ?? 0,
         copies = asInt(json['copies']) ?? 1,
-        amount = asDouble(json['amount']) ?? 0;
+        amount = asDouble(json['amount']) ?? 0,
+        settings = asJson(json['settings']);
   final String fileId, name;
   final int pages, copies;
   final double amount;
+
+  /// The settings as the server priced them.
+  final Json settings;
 }
 
 class Quote {

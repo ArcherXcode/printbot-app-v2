@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../data/api.dart';
 import '../../data/models.dart';
 import 'checkout_state.dart';
+import 'rules.dart';
 
 /// The server's price for the draft (expoPrintbotApp lib/checkout/useDraftQuote.ts): prices only ever come from the
 /// server. Re-quotes at most every 400 ms while options change; a coupon change re-quotes at once; the last quote stays
@@ -178,11 +179,13 @@ class DraftQuoteController extends Notifier<DraftQuote> {
   DraftQuote _snapshot() {
     final key = _currentKey;
     final failed = key != null && _errorKey == key && _error != null;
+    final current = _shownKey == key ? _shown : null;
+    final dropped = !failed && _debounced != null && current != null && !quoteKeepsMixedPages(_debounced!, current);
     return DraftQuote(
       payload: _payload,
-      quote: _payload == null || failed ? null : _shown,
+      quote: _payload == null || failed || dropped ? null : _shown,
       isUpdating: _payloadKey != _debouncedKey || (key != null && _fetching.contains(key)) || (_shown != null && _shownKey != key),
-      error: failed ? _error : null,
+      error: failed ? _error : (dropped && _payload != null ? mixedPagesNotKept : null),
       couponCode: _coupon,
       pendingCoupon: _pendingCoupon,
     );

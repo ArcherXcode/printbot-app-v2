@@ -23,6 +23,8 @@ class PrintSettings {
     this.photoSize,
     this.photoFinish,
     this.notes,
+    this.mixedColor,
+    this.mixedSides,
   });
 
   /// "A4"…; "bw" | "color"; "all" or "1-3,5"; "single" | "double".
@@ -30,6 +32,11 @@ class PrintSettings {
   final String? bindingType, paperType, coverColor, photoSize, photoFinish, notes;
   final int? copies;
   final bool? goldenBorder;
+
+  /// "Mixed" colour or sides: the pages in colour, and the pages printed on both sides ("2-3", as typed; "" while none
+  /// are chosen). [color] is then "bw" and [sides] "single", for the other pages. Null: every page is the same. The
+  /// payload sends them as `page_overrides` (`payloadSettings`).
+  final String? mixedColor, mixedSides;
 
   /// `null` keeps a field; pass a value (or `null` through [clear]) to change it.
   PrintSettings copyWith({
@@ -45,6 +52,8 @@ class PrintSettings {
     Object? photoSize = _keep,
     Object? photoFinish = _keep,
     Object? notes = _keep,
+    Object? mixedColor = _keep,
+    Object? mixedSides = _keep,
   }) =>
       PrintSettings(
         pageSize: identical(pageSize, _keep) ? this.pageSize : pageSize as String?,
@@ -59,6 +68,8 @@ class PrintSettings {
         photoSize: identical(photoSize, _keep) ? this.photoSize : photoSize as String?,
         photoFinish: identical(photoFinish, _keep) ? this.photoFinish : photoFinish as String?,
         notes: identical(notes, _keep) ? this.notes : notes as String?,
+        mixedColor: identical(mixedColor, _keep) ? this.mixedColor : mixedColor as String?,
+        mixedSides: identical(mixedSides, _keep) ? this.mixedSides : mixedSides as String?,
       );
 
   /// `{ ...this, ...patch }`: the fields [patch] sets win.
@@ -75,8 +86,11 @@ class PrintSettings {
         photoSize: patch.photoSize ?? photoSize,
         photoFinish: patch.photoFinish ?? photoFinish,
         notes: patch.notes ?? notes,
+        mixedColor: patch.mixedColor ?? mixedColor,
+        mixedSides: patch.mixedSides ?? mixedSides,
       );
 
+  /// How the draft is kept on the phone; the API gets `payloadSettings`.
   Json toJson() => {
         'page_size': ?pageSize,
         'color': ?color,
@@ -90,6 +104,8 @@ class PrintSettings {
         'photo_size': ?photoSize,
         'photo_finish': ?photoFinish,
         'notes': ?notes,
+        'mixed_color': ?mixedColor,
+        'mixed_sides': ?mixedSides,
       };
 
   factory PrintSettings.fromJson(Json json) => PrintSettings(
@@ -105,6 +121,8 @@ class PrintSettings {
         photoSize: asString(json['photo_size']),
         photoFinish: asString(json['photo_finish']),
         notes: json['notes'] is String ? json['notes'] as String : null,
+        mixedColor: json['mixed_color'] is String ? json['mixed_color'] as String : null,
+        mixedSides: json['mixed_sides'] is String ? json['mixed_sides'] as String : null,
       );
 
   @override

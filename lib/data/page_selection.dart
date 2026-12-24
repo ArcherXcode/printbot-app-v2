@@ -59,6 +59,21 @@ String formatPageSelection(Iterable<int> pages, int pageCount) {
 String prettyPageSelection(String selection) =>
     selection.split(',').map((part) => part.trim().replaceFirst('-', '–')).where((part) => part.isNotEmpty).join(', ');
 
+/// The pages with another colour or other sides, as the server stores them (at most one `page_overrides` entry for each):
+/// "Colour on 2–3", "Both sides on 7–10"; or, when most pages differ from the file's own setting, "Colour except 4".
+({String? color, String? sides}) describePageOverrides(Object? overrides) {
+  String? color, sides;
+  if (overrides is List) {
+    for (final entry in overrides.whereType<Map<Object?, Object?>>()) {
+      final pages = prettyPageSelection('${entry['pages'] ?? ''}');
+      if (pages.isEmpty) continue;
+      if (entry['color'] != null) color = entry['color'] == 'color' ? 'Colour on $pages' : 'Colour except $pages';
+      if (entry['sides'] != null) sides = entry['sides'] == 'double' ? 'Both sides on $pages' : 'Both sides except $pages';
+    }
+  }
+  return (color: color, sides: sides);
+}
+
 /// "All 12 pages" / "Pages 1–3, 5 · 4 of 12 pages".
 String describePageSelection(String? selection, int? pageCount) {
   if (pageCount == null || pageCount <= 0) {

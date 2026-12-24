@@ -11,9 +11,14 @@ class PaperSizeOption {
       : key = asString(json['key']) ?? '',
         label = asString(json['label']) ?? asString(json['key']) ?? '',
         bwPrice = asDouble(json['bw_price']),
-        colorPrice = asDouble(json['color_price']);
+        colorPrice = asDouble(json['color_price']),
+        bwDoublePrice = asDouble(json['bw_double_price']),
+        colorDoublePrice = asDouble(json['color_double_price']);
   final String key, label;
   final double? bwPrice, colorPrice;
+
+  /// Per sheet printed on both sides; null when the shop charges it as two pages.
+  final double? bwDoublePrice, colorDoublePrice;
 }
 
 class PaperTypeOption {
@@ -91,7 +96,8 @@ class CheckoutCatalog {
         covers = asJsonList(asJson(json['options'])['hard_binding_covers']).map(CoverOption.new).toList(),
         photoSizes = asJsonList(asJson(json['options'])['photo_sizes']).map(PhotoSizeOption.new).toList(),
         photoFinishes = asJsonList(asJson(json['options'])['photo_finishes']).map(PhotoFinishOption.new).toList(),
-        stationeryItems = asJsonList(json['stationery_items']).map(StationeryItem.new).toList();
+        stationeryItems = asJsonList(json['stationery_items']).map(StationeryItem.new).toList(),
+        pageOverrides = asBool(asJson(json['features'])['page_overrides']) == true;
 
   final Json json;
   final String vendorId;
@@ -103,6 +109,9 @@ class CheckoutCatalog {
   final List<PhotoSizeOption> photoSizes;
   final List<PhotoFinishOption> photoFinishes;
   final List<StationeryItem> stationeryItems;
+
+  /// The server can price pages of one file differently (colour or sides for some pages).
+  final bool pageOverrides;
 }
 
 /// The shop's catalog (expoPrintbotApp `useVendorCatalog`). Errors stay errors (no automatic retry): the screens

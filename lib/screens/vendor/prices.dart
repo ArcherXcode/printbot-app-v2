@@ -105,6 +105,10 @@ class _PricesScreenState extends ConsumerState<PricesScreen> {
           return (group: group, payload: result.payload);
         }(),
     ];
+    // Either price can make the pair wrong, so both are checked when one of them changed.
+    if (dirtyGroups.any((group) => group['group'] == doubleSidedGroup || group['group'] == 'paper_size')) {
+      doubleSidedErrors(_itemsFor(doubleSidedGroup), _itemsFor('paper_size')).forEach((key, message) => allErrors.putIfAbsent(key, () => message));
+    }
     setState(() => _errors = allErrors);
     if (allErrors.isNotEmpty) {
       Toasts.error('Check the prices in red', description: 'Fix them, then save again.');
@@ -216,7 +220,9 @@ class _PricesScreenState extends ConsumerState<PricesScreen> {
                 saved: saved[key] ?? const [],
                 errors: _errors,
                 disabled: _saving,
-                preview: asBool(asJson(group['config'])['has_color_split']) == true
+                preview: key == doubleSidedGroup
+                    ? doubleSidedPreview(items, _itemsFor('paper_size'))
+                    : asBool(asJson(group['config'])['has_color_split']) == true
                     ? paperSizePreview(items, rates != null ? (price) => computeEarnings(price, rates).vendorEarning : null)
                     : null,
                 isRemovable: (item) => item.isNew || (builtIns != null && !(builtIns[key]?.contains(item.key) ?? false)),

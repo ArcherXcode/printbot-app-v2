@@ -51,8 +51,8 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
     var changed = 0;
     for (final other in state.files) {
       if (other.key == source.key || other.kind != source.kind) continue;
-      // Pages and notes stay per file.
-      final merged = source.settings.copyWith(pageSelection: other.settings.pageSelection, notes: other.settings.notes);
+      // Pages and notes stay per file; mixed pages this file doesn't have are left out.
+      final merged = fitMixedPages(source.settings, other.uploaded?.pageCount ?? 0).copyWith(pageSelection: other.settings.pageSelection, notes: other.settings.notes);
       _changeSettings(catalog, serviceType, other, sanitizeSettings(catalog, service, other.kind, merged));
       changed++;
     }
@@ -102,7 +102,7 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
     // Uploaded files with a problem of their own (a page range that doesn't exist) say what it is on their card.
     final wrong = files.any((f) => f.status == UploadStatus.uploaded && fileProblem(f) != null);
     final disabledReason = payload == null
-        ? (stationeryOnly ? 'Add at least one item to continue.' : (wrong ? 'Check the pages you typed to continue.' : 'Finish uploading your files to continue.'))
+        ? (stationeryOnly ? 'Add at least one item to continue.' : (wrong ? 'Choose which pages to print to continue.' : 'Finish uploading your files to continue.'))
         : null;
     final itemCount = stationeryOnly ? quote?.stationeryLines.fold<int>(0, (sum, item) => sum + item.quantity) ?? 0 : files.length;
     final gstLine = quote != null ? gstNote(quote) : null;

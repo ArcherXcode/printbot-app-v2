@@ -138,12 +138,17 @@ PrintSettings sanitizeSettings(CheckoutCatalog catalog, CatalogService service, 
   bool colorAllowed(String color) => color == 'bw' ? size?.bwPrice != null : size?.colorPrice != null;
   final color = settings.color != null && colorAllowed(settings.color!) ? settings.color : defaults.color;
 
+  // "Mixed" needs a server that prices it, and both colours at this size.
+  final canMix = catalog.pageOverrides && showsPageSelection(kind, type);
+  final mixedColor = canMix && size?.bwPrice != null && size?.colorPrice != null ? settings.mixedColor : null;
+  final mixedSides = canMix && showsSides(type, kind) ? settings.mixedSides : null;
+
   String? pageSelection, sides, bindingType, paperType, coverColor;
   bool? goldenBorder;
   if (showsPageSelection(kind, type)) {
     pageSelection = settings.pageSelection != null && settings.pageSelection!.trim().isNotEmpty ? settings.pageSelection : 'all';
   }
-  if (showsSides(type, kind)) sides = settings.sides == 'double' ? 'double' : 'single';
+  if (showsSides(type, kind)) sides = settings.sides == 'double' && mixedSides == null ? 'double' : 'single';
   if (service.allowsBinding && type != 'HARD_BINDING') {
     final bindings = availableBindings(catalog, service, size?.key);
     bindingType = bindings.any((b) => b.key == settings.bindingType) ? settings.bindingType : 'none';
@@ -158,7 +163,7 @@ PrintSettings sanitizeSettings(CheckoutCatalog catalog, CatalogService service, 
   }
   return PrintSettings(
     pageSize: size?.key,
-    color: color,
+    color: mixedColor != null ? 'bw' : color,
     copies: copies,
     pageSelection: pageSelection,
     sides: sides,
@@ -167,6 +172,8 @@ PrintSettings sanitizeSettings(CheckoutCatalog catalog, CatalogService service, 
     coverColor: coverColor,
     goldenBorder: goldenBorder,
     notes: notes,
+    mixedColor: mixedColor,
+    mixedSides: mixedSides,
   );
 }
 
@@ -179,9 +186,103 @@ String? fileProblem(DraftFile file) {
   if (file.kind == DraftFileKind.document) {
     final parsed = parsePageSelection(file.settings.pageSelection, file.uploaded!.pageCount);
     if (parsed is PagesError) return parsed.message;
+    return mixedProblem(file, MixedOption.color) ?? mixedProblem(file, MixedOption.sides);
   }
   return null;
 }
+
+/// The two settings that can differ per page.
+enum MixedOption {
+  color('in colour', 'in black & white'),
+  sides('on both sides', 'on one side');
+
+  const MixedOption(this.words, this.otherWords);
+  final String words, otherWords;
+
+  String? pagesOf(PrintSettings settings) => this == color ? settings.mixedColor : settings.mixedSides;
+}
+
+/// The pages of a document that are printed; none while its page selection is unfinished.
+List<int> printedPages(DraftFile file) => switch (parsePageSelection(file.settings.pageSelection, file.uploaded?.pageCount ?? 0)) {
+      PagesOk(:final pages) => pages,
+      PagesError() => const [],
+    };
+
+/// The mixed pages that are really printed: pages left out of the print since are skipped.
+List<int> mixedPages(DraftFile file, MixedOption option) {
+  final value = option.pagesOf(file.settings);
+  if (value == null || value.trim().isEmpty) return const [];
+  final printed = printedPages(file).toSet();
+  return switch (parsePageSelection(value, file.uploaded?.pageCount ?? 0)) {
+    PagesOk(:final pages) => pages.where(printed.contains).toList(),
+    PagesError() => const [],
+  };
+}
+
+/// What to fix in a "Mixed" choice; null when it's fine or not used.
+String? mixedProblem(DraftFile file, MixedOption option) {
+  final value = option.pagesOf(file.settings);
+  if (value == null) return null;
+  if (value.trim().isEmpty) return 'Choose the pages to print ${option.words}';
+  final parsed = parsePageSelection(value, file.uploaded?.pageCount ?? 0);
+  if (parsed is PagesError) return parsed.message;
+  return mixedPages(file, option).isEmpty ? "These pages aren't printed. Choose the pages to print ${option.words}" : null;
+}
+
+/// `page_overrides` for the API: only the pages that differ from the file's own colour and sides.
+List<Json> pageOverrides(DraftFile file) {
+  final count = file.uploaded?.pageCount ?? 0;
+  // "all" is a selection's word; an override names its pages.
+  String text(List<int> pages) => pages.length == count ? '1-$count' : formatPageSelection(pages, count);
+  final color = mixedPages(file, MixedOption.color), sides = mixedPages(file, MixedOption.sides);
+  return [
+    if (color.isNotEmpty) {'pages': text(color), 'color': 'color'},
+    if (sides.isNotEmpty) {'pages': text(sides), 'sides': 'double'},
+  ];
+}
+
+/// A file's settings as the API takes them.
+Json payloadSettings(DraftFile file) {
+  final json = file.settings.toJson()
+    ..remove('mixed_color')
+    ..remove('mixed_sides');
+  final overrides = file.kind == DraftFileKind.document && file.sealed == null ? pageOverrides(file) : const <Json>[];
+  return overrides.isEmpty ? json : {...json, 'page_overrides': overrides};
+}
+
+/// The mixed pages of [settings] for another file: those it has. With none of them, that setting isn't mixed there.
+PrintSettings fitMixedPages(PrintSettings settings, int pageCount) {
+  String? fit(String? value) {
+    if (value == null || pageCount < 2) return null;
+    // Read without a limit: the pages past this file's end are dropped, not an error.
+    final parsed = value.trim().isEmpty ? null : parsePageSelection(value, 1 << 20);
+    if (parsed is! PagesOk) return null;
+    final pages = parsed.pages.where((page) => page <= pageCount).toList();
+    if (pages.isEmpty) return null;
+    return pages.length == pageCount ? '1-$pageCount' : formatPageSelection(pages, pageCount);
+  }
+
+  return settings.copyWith(mixedColor: fit(settings.mixedColor), mixedSides: fit(settings.mixedSides));
+}
+
+/// Whether the quote priced every "Mixed" choice in [payload]. A server that doesn't know them ignores them, and the
+/// order would be printed all in black & white, so nothing may be paid then.
+bool quoteKeepsMixedPages(Json payload, Quote quote) {
+  for (final file in asJsonList(payload['files'])) {
+    final wanted = asJsonList(asJson(file['settings'])['page_overrides']);
+    if (wanted.isEmpty) continue;
+    final priced = quote.lines.where((line) => line.fileId == file['file_id']).firstOrNull?.settings ?? const <String, dynamic>{};
+    final kept = asJsonList(priced['page_overrides']);
+    for (final entry in wanted) {
+      final key = entry['color'] != null ? 'color' : 'sides';
+      // Every printed page is in it: the server makes it the file's own setting.
+      if (!kept.any((k) => k[key] != null) && priced[key] != entry[key]) return false;
+    }
+  }
+  return true;
+}
+
+const mixedPagesNotKept = "This shop can't print pages of one file differently right now. Choose one colour and one kind of sides for each file.";
 
 /// The checkout payload shared by the quote and the payment. Null until it is complete: every file uploaded and valid,
 /// and at least one file (or, for stationery orders, one item).
@@ -198,7 +299,7 @@ Json? buildCheckoutPayload({required String? serviceType, required List<DraftFil
   return {
     'service_type': serviceType,
     'files': [
-      for (final file in files) {'file_id': file.uploaded!.fileId, 'type': file.kind.name, 'settings': file.settings.toJson()},
+      for (final file in files) {'file_id': file.uploaded!.fileId, 'type': file.kind.name, 'settings': payloadSettings(file)},
     ],
     'stationery_items': items,
   };
@@ -226,10 +327,12 @@ List<String> describeSettings(DraftFile file, String? serviceType, CheckoutCatal
     if (size != null) parts.add('${size.photosPerCopy * copies} photos');
   } else {
     if (s.pageSize != null) parts.add(s.pageSize!);
-    parts.add(s.color == 'color' ? 'Colour' : 'Black & white');
+    final mixed = describePageOverrides(file.kind == DraftFileKind.document && file.uploaded != null ? pageOverrides(file) : null);
+    parts.add(mixed.color ?? (s.color == 'color' ? 'Colour' : 'Black & white'));
     if (file.kind == DraftFileKind.document && file.uploaded != null) parts.add(describePageSelection(s.pageSelection, file.uploaded!.pageCount));
     parts.add(copies == 1 ? '1 copy' : '$copies copies');
-    if (s.sides == 'double') parts.add('Both sides');
+    final sides = mixed.sides ?? (s.sides == 'double' ? 'Both sides' : null);
+    if (sides != null) parts.add(sides);
     if (s.bindingType != null && s.bindingType != 'none') {
       parts.add(_optionLabel<BindingOption>(catalog?.bindings, (o) => o.key, (o) => o.label, s.bindingType) ?? s.bindingType!);
     }

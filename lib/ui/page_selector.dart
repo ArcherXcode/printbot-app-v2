@@ -117,7 +117,6 @@ class _PageSelectorState extends State<PageSelector> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pb;
     final selected = _selected;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SegmentedControl<String>(
@@ -156,41 +155,131 @@ class _PageSelectorState extends State<PageSelector> {
                   ),
                   if (widget.showGrid) ...[
                     const SizedBox(height: 12),
-                    Semantics(
-                      label: 'Tap pages to include or skip them',
-                      explicitChildNodes: true,
-                      child: Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (var page = 1; page <= widget.pageCount; page++)
-                          Builder(builder: (context) {
-                            final on = selected.contains(page);
-                            final number = page;
-                            return Semantics(
-                              checked: on,
-                              child: Pressable(
-                                semanticLabel: 'Page $number',
-                                excludeChildSemantics: true,
-                                onPressed: () => _toggle(number),
-                                builder: (context, pressed) => AnimatedContainer(
-                                  duration: Motion.of(context, Motion.press),
-                                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: on ? p.accentSubtle : (pressed ? p.surfaceSunken : p.surface),
-                                    borderRadius: BorderRadius.circular(context.radii.control),
-                                    border: Border.all(color: on ? p.accent : p.borderStrong),
-                                  ),
-                                  child: PbText('$number', variant: on ? TextVariant.subheadStrong : TextVariant.subhead, tone: on ? TextTone.accentText : TextTone.textSecondary, tabular: true, maxScale: 1.4),
-                                ),
-                              ),
-                            );
-                          }),
-                      ]),
-                    ),
+                    PageGrid(label: 'Tap pages to include or skip them', pageCount: widget.pageCount, selected: selected, onToggle: _toggle),
                   ],
                 ]),
               ),
       ),
     ]);
   }
+}
+
+/// The page numbers as tappable squares; pages not in [available] are dimmed and can't be picked.
+class PageGrid extends StatelessWidget {
+  const PageGrid({super.key, required this.label, required this.pageCount, required this.selected, required this.onToggle, this.available});
+  final String label;
+  final int pageCount;
+  final Set<int> selected;
+  final ValueChanged<int> onToggle;
+  final Set<int>? available;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    return Semantics(
+      label: label,
+      explicitChildNodes: true,
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        for (var page = 1; page <= pageCount; page++)
+          Builder(builder: (context) {
+            final number = page;
+            final enabled = available?.contains(number) ?? true;
+            final on = enabled && selected.contains(number);
+            return Semantics(
+              checked: on,
+              child: Pressable(
+                semanticLabel: enabled ? 'Page $number' : 'Page $number, not printed',
+                excludeChildSemantics: true,
+                onPressed: enabled ? () => onToggle(number) : null,
+                builder: (context, pressed) => Opacity(
+                  opacity: enabled ? 1 : 0.4,
+                  child: AnimatedContainer(
+                    duration: Motion.of(context, Motion.press),
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
+                      color: on ? p.accentSubtle : (pressed ? p.surfaceSunken : p.surface),
+                      borderRadius: BorderRadius.circular(context.radii.control),
+                      border: Border.all(color: on ? p.accent : p.borderStrong),
+                    ),
+                    // As wide as the number (an `alignment` would stretch each square across the row).
+                    child: Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: PbText('$number', variant: on ? TextVariant.subheadStrong : TextVariant.subhead, tone: on ? TextTone.accentText : TextTone.textSecondary, tabular: true, maxScale: 1.4),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+      ]),
+    );
+  }
+}
+
+/// Picks some pages of a file ("Pages in colour"): a range field and the page grid, kept in step. Unlike
+/// [PageSelector], picking none is a value too (""), so the caller can say what's missing.
+class PagePicker extends StatefulWidget {
+  const PagePicker({super.key, required this.label, required this.pageCount, required this.value, required this.onChange, this.available, this.error, this.hint});
+  final String label;
+  final int pageCount;
+
+  /// "2-3,5" as typed, or "".
+  final String value;
+  final ValueChanged<String> onChange;
+  final Set<int>? available;
+  final String? error, hint;
+
+  @override
+  State<PagePicker> createState() => _PagePickerState();
+}
+
+class _PagePickerState extends State<PagePicker> {
+  late final _text = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(PagePicker old) {
+    super.didUpdateWidget(old);
+    // Changed elsewhere (another file's settings used for this one), not by typing here.
+    if (widget.value != _text.text) _text.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Set<int> get _picked {
+    if (widget.value.trim().isEmpty) return {};
+    return switch (parsePageSelection(widget.value, widget.pageCount)) {
+      PagesOk(:final pages) => pages.toSet(),
+      PagesError() => {},
+    };
+  }
+
+  void _toggle(int page) {
+    Haptics.select();
+    final next = _picked;
+    if (!next.remove(page)) next.add(page);
+    final text = next.length == widget.pageCount ? '1-${widget.pageCount}' : formatPageSelection(next, widget.pageCount);
+    _text.text = text;
+    widget.onChange(text);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        PbTextField(
+          label: widget.label,
+          controller: _text,
+          placeholder: 'e.g. 2-3, 5',
+          keyboardType: TextInputType.text,
+          onChanged: widget.onChange,
+          error: widget.error,
+          hint: widget.error == null ? widget.hint : null,
+        ),
+        const SizedBox(height: 12),
+        PageGrid(label: 'Tap to choose: ${widget.label}', pageCount: widget.pageCount, selected: _picked, onToggle: _toggle, available: widget.available),
+      ]);
 }
