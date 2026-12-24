@@ -71,6 +71,22 @@ void main() {
       .map((state) => state.position.maxScrollExtent)
       .fold(0, (a, b) => a > b ? a : b);
 
+  testWidgets('the terms and the privacy policy open from the line under a form', (tester) async {
+    screens['/legal/terms'] = (_) => const Text('the terms');
+    screens['/legal/privacy'] = (_) => const Text('the privacy policy');
+    addTearDown(() => screens
+      ..remove('/legal/terms')
+      ..remove('/legal/privacy'));
+    for (final (link, page) in [('Terms\u00A0of\u00A0Service', 'the terms'), ('Privacy\u00A0Policy', 'the privacy policy')]) {
+      await open(tester, '/login', sizes.last);
+      await tester.tapOnText(find.textRange.ofSubstring(link));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(page), findsOneWidget);
+      await finish(tester);
+    }
+  });
+
   for (final size in sizes) {
     final name = '${size.width.round()}×${size.height.round()}';
     // Gboard with its number row and toolbar is about 370 dp on a tall phone; small phones get a shorter one.
@@ -79,6 +95,14 @@ void main() {
       testWidgets('$path fits $name', (tester) async {
         await open(tester, path, size);
         expect(overflow(tester), 0);
+        // What they agree to, at the foot of every one.
+        final action = switch (path) {
+          '/login' || '/two-factor' => 'By signing in',
+          '/signup' || '/signup/user' || '/signup/vendor' => 'By signing up',
+          _ => 'By continuing',
+        };
+        expect(find.text('$action, you agree to our Terms\u00A0of\u00A0Service and Privacy\u00A0Policy.'), findsOneWidget);
+        expect(find.textContaining('©'), findsNothing, reason: 'only in Settings');
         await finish(tester);
       });
     }

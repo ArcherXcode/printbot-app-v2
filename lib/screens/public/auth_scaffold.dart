@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../features/legal/legal_footer.dart';
 import '../../ui/ui.dart';
 import 'auth_art.dart';
 
@@ -53,6 +53,7 @@ class AuthScaffold extends StatelessWidget {
     this.progress,
     this.keepSubtitle = false,
     this.scene = AuthScene.prints,
+    this.agreeing = 'By continuing',
   });
 
   final List<Widget?> children;
@@ -66,6 +67,9 @@ class AuthScaffold extends StatelessWidget {
   final bool keepSubtitle;
   final VoidCallback? onBack;
   final AuthScene scene;
+
+  /// How the line about the terms and the privacy policy starts, at the foot of every screen ([LegalFooter]).
+  final String agreeing;
 
   /// Segmented sign-up progress: (current, total), 1-based.
   final (int, int)? progress;
@@ -146,10 +150,10 @@ class AuthScaffold extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(20, padTop, 20, padBottom),
               child: column(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced(children, gap)),
-                if (footer.isNotEmpty && !typing)
+                if (!typing)
                   Padding(
                     padding: EdgeInsets.only(top: gap),
-                    child: Column(children: spaced(footer.map((w) => Center(child: w)), 4)),
+                    child: Column(children: spaced([...footer, LegalFooter(action: agreeing)].map((w) => Center(child: w)), 4)),
                   ),
               ])),
             ),
@@ -230,46 +234,6 @@ class _Progress extends StatelessWidget {
           ),
         ],
       ]),
-    );
-  }
-}
-
-/// "By continuing, you agree to PrintBot's Terms and Privacy policy." (expoPrintbotApp components/auth/LegalNote.tsx)
-class LegalNote extends StatefulWidget {
-  const LegalNote({super.key});
-
-  @override
-  State<LegalNote> createState() => _LegalNoteState();
-}
-
-class _LegalNoteState extends State<LegalNote> {
-  late final _terms = TapGestureRecognizer()..onTap = () => context.push('/legal/terms');
-  late final _privacy = TapGestureRecognizer()..onTap = () => context.push('/legal/privacy');
-
-  @override
-  void dispose() {
-    _terms.dispose();
-    _privacy.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pb;
-    final link = PbText.styleOf(context, TextVariant.caption, color: p.link);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 320),
-      child: Text.rich(
-        TextSpan(children: [
-          const TextSpan(text: "By continuing, you agree to PrintBot's "),
-          TextSpan(text: 'Terms', style: link, recognizer: _terms),
-          const TextSpan(text: ' and '),
-          TextSpan(text: 'Privacy policy', style: link, recognizer: _privacy),
-          const TextSpan(text: '.'),
-        ]),
-        textAlign: TextAlign.center,
-        style: PbText.styleOf(context, TextVariant.caption, color: p.textTertiary),
-      ),
     );
   }
 }

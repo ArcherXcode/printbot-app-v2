@@ -23,7 +23,6 @@ class WelcomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => AuthScaffold(
         title: 'Print at a shop near you',
         subtitle: 'Send a file, pay in the app, collect it in minutes.',
-        footer: const [LegalNote()],
         children: [
           Column(children: [
             for (var i = 0; i < _steps.length; i++) ...[

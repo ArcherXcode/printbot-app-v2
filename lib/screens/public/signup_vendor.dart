@@ -477,7 +477,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
         title: _step.title,
         subtitle: _step.subtitle,
         progress: (steps.indexOf(_step) + 1, steps.length),
-        footer: [if (last) const LegalNote()],
+        agreeing: 'By signing up',
         children: [
           // A refusal (checks or the API) shakes the form, message included.
           Shake(

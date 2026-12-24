@@ -68,7 +68,12 @@ class HideOnScroll extends StatefulWidget {
 }
 
 class _HideOnScrollState extends State<HideOnScroll> with SingleTickerProviderStateMixin {
-  static const _nearTop = 24.0, _hideAfter = 28.0, _showAfter = 14.0, _worthHiding = 160.0;
+  static const _nearTop = 24.0, _hideAfter = 28.0, _showAfter = 14.0;
+
+  /// The least a page must scroll for its bars to hide: just over the header's own way up, so a page that ends sooner
+  /// never shows a gap where the header was. More than that and a short page (Shops with few shops) scrolls its search
+  /// away under a header that stays.
+  static const _worthHiding = 72.0;
   late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 320), reverseDuration: const Duration(milliseconds: 260));
   late final _hidden = CurvedAnimation(parent: _controller, curve: Curves.easeInOutCubic, reverseCurve: Curves.easeInCubic);
   bool _byFinger = false;

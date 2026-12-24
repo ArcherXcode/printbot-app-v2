@@ -341,7 +341,7 @@ class _SignupUserScreenState extends ConsumerState<SignupUserScreen> {
         title: const ['Create your account', 'Sign-in details', 'Phone and address', 'Almost done'][_step],
         subtitle: const ['It takes less than a minute.', 'You can sign in with your username or email.', 'So shops nearby can help you.', 'Which city are you in?'][_step],
         progress: (_step + 1, _stepFields.length),
-        footer: [if (last) const LegalNote()],
+        agreeing: 'By signing up',
         children: [
           // A refusal (checks or the API) shakes the form, message included.
           Shake(

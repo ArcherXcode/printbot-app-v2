@@ -328,6 +328,8 @@ void accountScreenTests() {
       await tester.tap(find.text('Done'));
       await _settle(tester);
       await tester.scrollUntilVisible(find.text('Sign out'), 200, scrollable: _scrollable());
+      await tester.scrollUntilVisible(find.text('© ${DateTime.now().year} Madhusons Group. All rights reserved.'), 200, scrollable: _scrollable());
+      expect(find.textContaining('you agree'), findsNothing, reason: 'only on the signed-out screens');
       expect(find.text('Payments and refunds'), findsNothing, reason: 'its own tab');
       expect(find.text('Help and support'), findsOneWidget);
       expect(find.text('Change password'), findsNothing, reason: 'inside Account');

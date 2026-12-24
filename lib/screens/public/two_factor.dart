@@ -151,6 +151,7 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
     final recovery = _usingRecovery;
     return AuthScaffold(
       scene: AuthScene.security,
+      agreeing: 'By signing in',
       back: true,
       keepSubtitle: true,
       title: _challenge.method == 'email_verification' ? 'Confirm your email' : (recovery ? 'Use a recovery code' : 'Enter your code'),

@@ -18,10 +18,12 @@ class SignupSelectScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => AuthScaffold(
         back: true,
+        agreeing: 'By signing up',
         title: 'Create your account',
         subtitle: 'How will you use PrintBot?',
         footer: [
-          Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+          // Coming from Google, the notice above has the way back.
+          if (freshGoogleSignup(ref) == null) Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
             const PbText('Already have an account?', variant: TextVariant.callout, tone: TextTone.textSecondary),
             TextLink('Sign in', variant: TextVariant.calloutStrong, onPressed: () => context.go('/login')),
           ]),

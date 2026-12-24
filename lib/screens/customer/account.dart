@@ -16,6 +16,7 @@ import '../../features/auth/google_sign_in.dart' show googleOffered;
 import '../../features/auth/google_widgets.dart';
 import '../../features/auth/methods_api.dart';
 import '../../features/auth/security_unlock.dart';
+import '../../features/legal/legal_footer.dart';
 import '../../features/update/update_widgets.dart';
 import '../../features/discovery/location.dart';
 import '../../features/discovery/places.dart' show Coords;
@@ -313,6 +314,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ListSection(children: [
           ListRow(icon: LucideIcons.log_out, iconTone: TileTone.danger, title: 'Sign out', destructive: true, chevron: false, onPressed: _signOut),
         ]),
+        const CopyrightLine(),
       ],
     );
   }

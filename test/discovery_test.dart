@@ -513,7 +513,7 @@ void main() {
       return (404, _fail(404));
     });
 
-    Future<void> pump(WidgetTester tester, String location, {PlacesService? places, Brightness brightness = Brightness.light, double textScale = 1, PbDesign? design}) async {
+    Future<void> pump(WidgetTester tester, String location, {PlacesService? places, Brightness brightness = Brightness.light, double textScale = 1, PbDesign? design, bool hideHeader = false}) async {
       tester.platformDispatcher.textScaleFactorTestValue = textScale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       SharedPreferences.setMockInitialValues({
@@ -539,7 +539,7 @@ void main() {
           deviceLocationSourceProvider.overrideWithValue(_FakeDevice(checked: DevicePermission.denied)),
           if (places != null) placesServiceProvider.overrideWithValue(places),
         ],
-        child: MaterialApp.router(theme: buildTheme(brightness, design), routerConfig: router, builder: (context, child) => ToastHost(child: child!)),
+        child: MaterialApp.router(theme: buildTheme(brightness, design), routerConfig: router, builder: (context, child) => HideBarsSettings(header: hideHeader, tabBar: false, child: ToastHost(child: child!))),
       ));
       for (var i = 0; i < 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -622,6 +622,35 @@ void main() {
       expect(find.text("Couldn't open this shop."), findsOneWidget);
       expect(api.requests.where((r) => r.path == '/vendors/b').last.queryParameters, containsPair('lat', '12.97'));
       await finish(tester);
+    });
+
+    testWidgets('Shops: the header hides with the search even when the page barely scrolls (few shops)', (tester) async {
+      addTearDown(tester.view.reset);
+      final extents = <double>[];
+      for (final height in [780.0, 1340.0, 1380.0, 1420.0]) {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = Size(400, height)
+          ..padding = const FakeViewPadding(top: 30)
+          ..viewPadding = const FakeViewPadding(top: 30);
+        await pump(tester, '/home', hideHeader: true);
+        double header() => tester.getBottomLeft(find.byType(PageHeader).first).dy;
+        final shown = header();
+        extents.add(tester.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent);
+        Future<void> drag(double by) async {
+          await tester.timedDragFrom(Offset(200, height / 2), Offset(0, by), const Duration(milliseconds: 400));
+          for (var i = 0; i < 8; i++) {
+            await tester.pump(const Duration(milliseconds: 200));
+          }
+        }
+
+        await drag(-300);
+        expect(header(), 30, reason: 'a page that scrolls ${extents.last}: only the blue behind the clock stays');
+        await drag(300);
+        expect(header(), shown);
+        await finish(tester);
+      }
+      expect(extents.last, inInclusiveRange(72, 130), reason: 'the last page is a short one');
     });
 
     testWidgets('Shop page: summary, offers, service tiles with prices; a tile starts the order', (tester) async {

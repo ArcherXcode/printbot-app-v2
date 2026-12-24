@@ -122,6 +122,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// unlock button follows, and the header greets the account; then a passkey or Google, when the server offers them.
   Widget _passwordForm(BuildContext context, {required bool locked, required String name}) => AuthScaffold(
         title: locked ? (name.isNotEmpty ? 'Welcome back, $name' : 'Welcome back') : 'Sign in',
+        agreeing: 'By signing in',
         subtitle: locked ? 'Sign in to continue to PrintBot.' : 'Welcome back to PrintBot.',
         footer: [
           Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
