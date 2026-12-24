@@ -142,7 +142,7 @@ class _AdminAuditScreenState extends ConsumerState<AdminAuditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const hero = BrandHero(icon: LucideIcons.scroll_text, eyebrow: 'Platform', title: 'Audit log', subtitle: 'Every admin action, newest first. Tap one to open what it changed.');
+    const hero = BrandHero(icon: LucideIcons.scroll_text, eyebrow: 'Platform', title: 'Audit log', subtitle: 'Every admin action, newest first.');
     return ListenableBuilder(
       listenable: _query,
       builder: (context, _) {

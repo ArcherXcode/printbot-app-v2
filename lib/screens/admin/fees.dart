@@ -35,7 +35,7 @@ class AdminFeesScreen extends ConsumerWidget {
       icon: LucideIcons.percent,
       eyebrow: 'Platform',
       title: 'Shop fees',
-      subtitle: 'Payment processing and commission on each order, with GST.',
+      subtitle: 'Processing and commission, plus GST.',
       overlap: false,
       children: [
         if (fees != null) BrandChipRow(children: [BrandChip(icon: LucideIcons.pencil, label: 'Edit rates', semanticLabel: 'Edit shop fees', onPressed: edit)]),

@@ -105,19 +105,16 @@ class _OrderHero extends StatelessWidget implements PageHeaderSource {
   PageHeaderParts pageHeader({bool? back, VoidCallback? onBack}) {
     final order_ = order;
     if (order_ == null) return PageHeaderParts(header: PageHeader(title: orderRef(orderId), subtitle: 'Your order', back: back, onBack: onBack));
-    final fileCount = asJsonList(order_['items']).length + asJsonList(order_['stationery_items']).length;
-    final price = formatPrice(order_['total_price']);
     final status = order_['status'];
     final shop = asString(asJson(order_['vendor'])['business_legal_name']) ?? 'Your order';
     return PageHeaderParts(
       header: PageHeader(
         title: orderRef(order_['id']),
         tags: [Pill(label: orderStatusLabel(status), tone: orderStatusTone(status), ring: true)],
-        subtitle: [serviceLabel(order_['service_type']), shop, price, if (fileCount > 0) pluralize(fileCount, 'item')].join(' · '),
+        subtitle: '${serviceLabel(order_['service_type'])} · $shop',
         back: back,
         onBack: onBack,
       ),
-      lead: [if (progressSentence(order_) case final line?) PageIntro(line)],
     );
   }
 
@@ -192,6 +189,7 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
     final offline = offlineNotice(ref, [orderSlot(_id)], note: status == 'READY' ? 'Show this code at the shop. Getting a new one needs the internet.' : null);
 
     final children = <Widget?>[
+      if (progressSentence(order) case final line?) PageIntro(line),
       // Overlaps the hero: the pickup code once it's ready, otherwise where the order is.
       SmoothSwitcher(
         child: status == 'READY'

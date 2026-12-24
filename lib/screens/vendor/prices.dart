@@ -261,7 +261,7 @@ class _PricesScreenState extends ConsumerState<PricesScreen> {
           icon: LucideIcons.tags,
           eyebrow: 'Your shop',
           title: 'Prices and services',
-          subtitle: 'What you offer and what it costs. Prices include GST.',
+          subtitle: 'What you offer. Prices include GST.',
           children: [
             BrandChipRow(children: [
               BrandChip(

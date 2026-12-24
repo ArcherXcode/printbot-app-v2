@@ -33,6 +33,9 @@ Future<void> _openFullPolicy(Uri url) async {
   }
 }
 
+/// The names these pages have in Settings: they fit the header's one line.
+const _headerTitles = {'terms': 'Terms of service', 'privacy': 'Privacy policy', 'refund': 'Refund policy', 'pickup': 'Pickup policy'};
+
 /// A policy screen (expoPrintbotApp app/(legal)/*.tsx + components/legal/PolicyDocument.tsx, v4). A cobalt hero runs
 /// on from the cobalt nav bar with the policy's icon, its title, the date and reading time; then an "Overview" card
 /// overlapping the hero, an "On this page" list that jumps to a section, the numbered section cards and a card linking
@@ -103,14 +106,8 @@ class _PolicyScreenState extends ConsumerState<PolicyScreen> {
       brandHeader: BrandHero(
         icon: icon,
         eyebrow: 'PrintBot policies',
-        title: policy.title,
-        subtitle: 'Updated ${library.value!.lastUpdated}',
-        children: [
-          BrandChipRow(children: [
-            BrandChip(icon: LucideIcons.clock, label: '$minutes min read'),
-            BrandChip(icon: policy.summary ? LucideIcons.sparkles : LucideIcons.book_open_text, label: policy.summary ? 'Key points' : 'Full policy'),
-          ]),
-        ],
+        title: _headerTitles[widget.policyKey] ?? policy.title,
+        subtitle: 'Updated ${library.value!.lastUpdated} · $minutes min read',
       ),
       children: [
         if (policy.intro.isNotEmpty)

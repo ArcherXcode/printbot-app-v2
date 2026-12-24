@@ -87,7 +87,7 @@ class AdminOrderScreen extends ConsumerWidget {
       icon: service.icon,
       eyebrow: order != null ? 'Order · ${serviceLabel(order['service_type'])}' : 'Order',
       title: orderRef(order?['id'] ?? orderId),
-      subtitle: order != null ? ([?asString(vendor?['business_legal_name']), ?customerName].join(' · ').nullIfEmpty) : null,
+      subtitle: order != null ? ([serviceLabel(order['service_type']), ?asString(vendor?['business_legal_name']), ?customerName].join(' · ').nullIfEmpty) : null,
       children: [
         if (order != null)
           BrandChipRow(children: [

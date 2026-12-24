@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
@@ -144,7 +146,8 @@ class _HideOnScrollState extends State<HideOnScroll> with SingleTickerProviderSt
 
 /// A page header over its scrolling [body]. When it may hide, the body runs under it, so nothing moves or jumps as it
 /// goes: the header slides up into the status bar, its title fading into the blue, and a strip of blue stays behind
-/// the clock. Otherwise the body starts under it. Either way the tree is the same, so switching keeps the page as it is.
+/// the clock. Otherwise the body starts at its edge, so nothing the page scrolls to is covered. Either way the tree is
+/// the same, so switching keeps the page as it is.
 class HidingHeader extends StatelessWidget {
   const HidingHeader({super.key, required this.header, required this.body});
   final Widget header;
@@ -210,10 +213,12 @@ class _HeaderLayout extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
     final header = layoutChild(_Slot.header, BoxConstraints(minWidth: size.width, maxWidth: size.width, maxHeight: size.height)).height;
-    final top = over ? 0.0 : header;
+    // Never edge to edge: on a fraction of a pixel a line of the page would show between two blues.
+    final inset = over ? header : math.min(2.0, header);
+    final top = header - inset;
     layoutChild(
       _Slot.body,
-      _UnderHeader(minWidth: size.width, maxWidth: size.width, minHeight: size.height - top, maxHeight: size.height - top, header: over ? header : 0),
+      _UnderHeader(minWidth: size.width, maxWidth: size.width, minHeight: size.height - top, maxHeight: size.height - top, header: inset),
     );
     positionChild(_Slot.body, Offset(0, top));
     positionChild(_Slot.header, Offset(0, -(header - strip).clamp(0.0, header) * hidden.value));

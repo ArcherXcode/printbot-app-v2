@@ -83,14 +83,7 @@ class _SecureDevicesScreenState extends ConsumerState<SecureDevicesScreen> {
       icon: LucideIcons.lock_keyhole,
       eyebrow: 'Legal documents',
       title: 'Secure devices',
-      subtitle: 'The devices that can open your legal documents.',
-      children: [
-        if (data != null)
-          BrandChipRow(children: [
-            BrandChip(icon: thisDevice != null ? LucideIcons.shield_check : LucideIcons.smartphone_nfc, label: thisDevice != null ? 'This phone is set up' : "This phone isn't set up"),
-            BrandChip(label: 'of $_maxDevices devices', value: devices.length, semanticLabel: '${devices.length} of $_maxDevices devices set up'),
-          ]),
-      ],
+      subtitle: data == null ? null : '${thisDevice != null ? 'This phone is set up' : "This phone isn't set up"} · ${devices.length} of $_maxDevices devices',
     );
 
     final Widget list;

@@ -135,7 +135,7 @@ class OffersScreen extends ConsumerWidget {
         icon: LucideIcons.ticket_percent,
         eyebrow: 'Your shop',
         title: 'Offers',
-        subtitle: 'Discounts for your customers. You give them; they come off your price.',
+        subtitle: 'Your discounts. They come off your price.',
         children: [
           BrandChipRow(children: [
             BrandChip(icon: LucideIcons.plus, label: 'New offer', onPressed: () => _edit(context, null)),

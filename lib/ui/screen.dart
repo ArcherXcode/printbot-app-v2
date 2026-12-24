@@ -108,7 +108,7 @@ class _PbScreenState extends State<PbScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(height: headerInset),
+          HeaderRoom(height: headerInset, brand: lead.isNotEmpty),
           ?legacyTop,
           if (lead.isNotEmpty) PageHeaderBand(children: lead),
           Padding(padding: EdgeInsets.only(top: widget.topPadding ?? spacing.screenTop), child: content),
@@ -169,7 +169,6 @@ class PbNavBar extends StatelessWidget implements PreferredSizeWidget {
           actions: actions,
           back: showBack ? null : false,
           onBack: onBack,
-          titleLines: 1,
         ),
       );
 }

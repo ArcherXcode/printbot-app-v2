@@ -8,6 +8,7 @@ import '../core/theme/tokens.dart';
 import '../data/status.dart';
 import 'containers.dart';
 import 'foundation.dart';
+import 'page_header.dart';
 
 /// expoPrintbotApp lib/checkout/services.ts `SERVICE_TILES`.
 class ServiceInfo {
@@ -18,7 +19,6 @@ class ServiceInfo {
 }
 
 const serviceOrder = ['NORMAL_PRINT', 'PASSPORT_PHOTOS', 'LEGAL_DOCUMENTS', 'ARCHITECTURAL_DESIGN_PRINT', 'HARD_BINDING', 'STATIONERY_ITEMS'];
-final homeServices = serviceOrder.where((s) => s != 'LEGAL_DOCUMENTS').toList();
 
 ServiceInfo serviceInfo(Object? serviceType) => switch ('$serviceType') {
       'NORMAL_PRINT' => const ServiceInfo('Documents', 'PDF or Word', LucideIcons.file_text, TileTone.documents),
@@ -297,6 +297,7 @@ class ServiceTile extends StatelessWidget {
     required this.icon,
     required this.tone,
     this.hint,
+    this.spoken,
     this.semanticHint,
     this.onPressed,
     this.selected = false,
@@ -304,6 +305,9 @@ class ServiceTile extends StatelessWidget {
   });
   final String label;
   final String? hint;
+
+  /// What a screen reader says instead of the short [label] and [hint].
+  final String? spoken;
 
   /// What tapping does, for screen readers (accessibilityHint): "Shows shops that offer it".
   final String? semanticHint;
@@ -315,7 +319,7 @@ class ServiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PressableScale(
-      semanticLabel: hint != null ? '$label, $hint' : label,
+      semanticLabel: spoken ?? (hint != null ? '$label, $hint' : label),
       semanticHint: semanticHint,
       selected: selected,
       excludeChildSemantics: true,
@@ -330,15 +334,15 @@ class ServiceTile extends StatelessWidget {
         child: AnimatedContainer(
           duration: Motion.of(context, Motion.press),
           // The 2 dp selection ring replaces the 1 dp hairline: one less dp of padding keeps the content still.
-          padding: EdgeInsets.all(selected ? 11 : 12),
-          constraints: const BoxConstraints(minHeight: 112),
+          padding: EdgeInsets.all(selected ? 9 : 10),
+          constraints: const BoxConstraints(minHeight: 100),
           decoration: serviceTileDecoration(context, selected: selected, tone: tone),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             IconTile(icon, tone: tone, size: 36, iconSize: 18, background: context.pb.surface),
-            const SizedBox(height: 12),
-            // Capped at 1.4× so a one-word name ("Documents", "Stationery") fits a half-width tile instead of breaking.
-            PbText(label, variant: TextVariant.headline, maxLines: 2, maxScale: 1.4),
-            if (hint != null) ...[const SizedBox(height: 2), PbText(hint!, variant: TextVariant.footnote, tone: TextTone.textSecondary, maxLines: 2)],
+            const SizedBox(height: 10),
+            // One line each, so the tiles of a row match; on a narrow phone a long name is drawn a little smaller.
+            FittedBox(fit: BoxFit.scaleDown, child: PbText(label, variant: TextVariant.subheadStrong, weight: FontWeight.w600, maxLines: 1, maxScale: 1.4)),
+            if (hint != null) ...[const SizedBox(height: 2), FittedBox(fit: BoxFit.scaleDown, child: PbText(hint!, variant: TextVariant.caption, weight: FontWeight.w400, tone: TextTone.textSecondary, maxLines: 1, maxScale: 1.6))],
           ]),
         ),
       ),
@@ -346,7 +350,7 @@ class ServiceTile extends StatelessWidget {
   }
 }
 
-/// Two tiles per row with 12 pt gaps (an odd last tile keeps half width).
+/// Three tiles per row (two with large text), all the same width; a short last row keeps it.
 class ServiceTileGrid extends StatelessWidget {
   const ServiceTileGrid({super.key, required this.children, this.inset = true});
   final List<Widget> children;
@@ -354,17 +358,20 @@ class ServiceTileGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final perRow = MediaQuery.textScalerOf(context).scale(10) > 11.5 ? 2 : 3;
+    final gap = perRow == 3 ? 8.0 : 12.0;
     final rows = <Widget>[];
-    for (var i = 0; i < children.length; i += 2) {
+    for (var i = 0; i < children.length; i += perRow) {
       rows.add(IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: children[i]),
-          const SizedBox(width: 12),
-          Expanded(child: i + 1 < children.length ? children[i + 1] : const SizedBox()),
+          for (var n = 0; n < perRow; n++) ...[
+            if (n > 0) SizedBox(width: gap),
+            Expanded(child: i + n < children.length ? children[i + n] : const SizedBox()),
+          ],
         ]),
       ));
     }
-    final grid = Column(children: spaced(rows, context.spacing.stackGap));
+    final grid = Column(children: spaced(rows, gap));
     return inset ? Padding(padding: context.gutter, child: grid) : grid;
   }
 }
@@ -800,7 +807,7 @@ class NavTitle extends StatelessWidget {
       label: [title, subtitle].whereType<String>().join(', '),
       excludeSemantics: true,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        PbText(title, variant: TextVariant.headline, maxLines: 1, maxScale: 1.2),
+        HeaderTitle(title),
         if (subtitle != null) ...[
           const SizedBox(height: 2),
           tint != null
@@ -812,7 +819,7 @@ class NavTitle extends StatelessWidget {
                     Flexible(child: Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: PbText.styleOf(context, TextVariant.captionStrong, color: tint.fg).copyWith(fontSize: 11, height: 15 / 11))),
                   ]),
                 )
-              : PbText(subtitle!, variant: TextVariant.caption, tone: TextTone.textSecondary, maxLines: 1, maxScale: 1.15),
+              : HeaderSubtitle(subtitle!),
         ],
       ]),
     );

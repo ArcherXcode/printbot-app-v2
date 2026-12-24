@@ -107,7 +107,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
       icon: LucideIcons.share_2,
       eyebrow: 'Shared to PrintBot',
       title: single != null ? (single.isImage ? 'Print this photo' : 'Print this document') : (files.isNotEmpty ? 'Print ${files.length} files' : 'Print shared files'),
-      subtitle: files.isNotEmpty ? 'Choose where to print, then the paper and copies.' : null,
+      subtitle: files.isNotEmpty ? 'Choose where to print.' : null,
       children: [if (files.isNotEmpty) BrandChipRow(children: [BrandChip(label: _summary(files))])],
     );
 

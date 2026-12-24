@@ -26,6 +26,9 @@ import 'discovery/home_widgets.dart';
 import 'discovery/location_picker_sheet.dart';
 import 'discovery/shop_row.dart';
 
+/// A service's line on its Home tile, a third of the card wide.
+const _tileHints = {'PASSPORT_PHOTOS': 'Passport size', 'LEGAL_DOCUMENTS': 'Encrypted', 'HARD_BINDING': 'Thesis, reports', 'STATIONERY_ITEMS': 'Pens and files'};
+
 const _sorts = [
   Segment(ShopSort.recommended, 'Suggested'),
   Segment(ShopSort.nearest, 'Nearest'),
@@ -96,7 +99,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     }
     // From "Print shared files": show the shops for that service.
     final service = params['service'];
-    if (service != null && homeServices.contains(service) && _handledService != service) {
+    if (service != null && serviceOrder.contains(service) && _handledService != service) {
       _handledService = service;
       Future.microtask(() {
         if (mounted) ref.read(homeFilterProvider.notifier).setService(service);
@@ -364,10 +367,14 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: ServiceTileGrid(inset: false, children: [
-                for (final service in homeServices)
+                for (final service in serviceOrder)
                   Builder(builder: (context) {
                     final tile = serviceInfo(service);
-                    return ServiceTile(label: tile.label, hint: tile.blurb, icon: tile.icon, tone: tile.tone, selected: wanted == service, onPressed: () => _pickService(service));
+                    return ServiceTile(
+                      label: service == 'LEGAL_DOCUMENTS' ? 'Legal docs' : tile.label,
+                      hint: _tileHints[service] ?? tile.blurb,
+                      spoken: '${tile.label}, ${tile.blurb}',
+                      icon: tile.icon, tone: tile.tone, selected: wanted == service, onPressed: () => _pickService(service));
                   }),
               ]),
             ),
@@ -516,7 +523,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
-                SliverToBoxAdapter(child: SizedBox(height: headerInset)),
+                SliverToBoxAdapter(child: HeaderRoom(height: headerInset, brand: true)),
                 SliverToBoxAdapter(child: header),
                 SliverList.separated(
                   itemCount: visibleShops.length,

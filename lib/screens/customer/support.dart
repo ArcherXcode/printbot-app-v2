@@ -97,7 +97,7 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
         icon: LucideIcons.life_buoy,
         eyebrow: 'PrintBot support',
         title: 'Help and support',
-        subtitle: isShop ? "Your customers' questions, and help from PrintBot." : 'Start a conversation, or check on one.',
+        subtitle: isShop ? "Customers' questions and PrintBot's help." : 'Start a conversation, or check on one.',
         children: [
           if (waiting > 0) BrandChipRow(children: [BrandChip(icon: LucideIcons.message_circle, label: '${pluralize(waiting, 'conversation')} waiting for you')]),
         ],

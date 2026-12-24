@@ -748,7 +748,7 @@ void screenTests() {
 
     testWidgets('ticket: facts, offer, notes, items, earning and the bottom bar', (tester) async {
       await _pump(tester, '/vendor-order/order-0000-aaaaaa');
-      expect(find.text('Print ticket · Documents'), findsOneWidget);
+      expect(find.textContaining('Documents · placed '), findsOneWidget);
       expect(find.text('Asha'), findsOneWidget);
       expect(find.text('Your offer SAVE10: −₹10'), findsOneWidget);
       expect(find.text('Notes from the customer'), findsOneWidget);
@@ -915,7 +915,7 @@ void storeChecks() {
         expect(find.byType(VerticalDivider), findsOneWidget);
         await tester.tap(find.text('Asha').first);
         await _settle(tester);
-        expect(find.text('Print ticket · Documents'), findsOneWidget, reason: 'the ticket opens in the right pane, not as a new screen');
+        expect(find.textContaining('Documents · placed '), findsOneWidget, reason: 'the ticket opens in the right pane, not as a new screen');
         expect(find.byType(VendorBoardScreen), findsOneWidget);
         await _finish(tester);
       });

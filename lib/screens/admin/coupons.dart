@@ -120,7 +120,7 @@ class _AdminCouponsScreenState extends ConsumerState<AdminCouponsScreen> {
       icon: LucideIcons.ticket_percent,
       eyebrow: 'Platform',
       title: 'Coupons',
-      subtitle: "PrintBot's coupons and shops' own offers.",
+      subtitle: "PrintBot's coupons and shops' offers.",
       children: [
         BrandChipRow(children: [BrandChip(icon: LucideIcons.plus, label: 'New PrintBot coupon', onPressed: () => _edit(null))]),
       ],

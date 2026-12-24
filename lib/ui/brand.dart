@@ -301,7 +301,7 @@ class BrandChipRow extends StatelessWidget {
 
 /// A pushed screen's header, described the earlier way (expoPrintbotApp components/ui/BrandHero.tsx: icon tile, a
 /// small line, the title and a few facts). In the voltrack language it is a [PageHeader] with the back arrow: the
-/// title, the small line as its subtitle, the facts as tags; a longer [subtitle] leads the page as an intro line.
+/// title, the [subtitle] under it (or the small line, [eyebrow], when there is none) and the facts as tags.
 class BrandHero extends StatelessWidget implements PageHeaderSource {
   const BrandHero({super.key, required this.title, this.icon, this.leading, this.actions = const [], this.eyebrow, this.subtitle, this.children = const [], this.overlap = true});
   final String title;
@@ -314,10 +314,9 @@ class BrandHero extends StatelessWidget implements PageHeaderSource {
   @override
   PageHeaderParts pageHeader({bool? back, VoidCallback? onBack}) {
     final split = splitHeaderChildren(children);
-    final both = eyebrow != null && subtitle != null;
     return PageHeaderParts(
-      header: PageHeader(title: title, subtitle: eyebrow ?? subtitle, tags: split.tags, actions: actions, back: back, onBack: onBack),
-      lead: [if (both) PageIntro(subtitle!), ...split.lead],
+      header: PageHeader(title: title, subtitle: subtitle ?? eyebrow, tags: split.tags, actions: actions, back: back, onBack: onBack),
+      lead: split.lead,
     );
   }
 

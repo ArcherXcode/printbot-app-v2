@@ -209,11 +209,10 @@ class _TicketHero extends StatelessWidget implements PageHeaderSource {
       header: PageHeader(
         title: orderRef(order?['id'] ?? orderId),
         tags: [if (order != null) Pill(label: orderStatusLabel(order['status'], Audience.vendor), tone: orderStatusTone(order['status']), ring: true)],
-        subtitle: order != null ? 'Print ticket · ${serviceLabel(order['service_type'])}' : 'Print ticket',
+        subtitle: order != null ? [serviceLabel(order['service_type']), if (placed != null) 'placed $placed'].join(' · ') : 'Print ticket',
         back: back,
         onBack: onBack,
       ),
-      lead: [if (placed != null) PageIntro('Placed $placed')],
     );
   }
 

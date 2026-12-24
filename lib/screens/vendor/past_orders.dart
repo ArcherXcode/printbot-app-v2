@@ -171,7 +171,7 @@ class _PastOrdersScreenState extends ConsumerState<PastOrdersScreen> {
         icon: LucideIcons.rotate_ccw_clock,
         eyebrow: 'Your shop',
         title: 'Past orders',
-        subtitle: 'Collected, not collected and cancelled orders.',
+        subtitle: 'Collected, uncollected and cancelled.',
         children: [SearchField(controller: _search, placeholder: 'Customer or order number', onChanged: _onSearch)],
       ),
       children: [

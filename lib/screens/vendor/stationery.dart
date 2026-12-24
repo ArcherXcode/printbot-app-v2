@@ -202,7 +202,7 @@ class _StationeryScreenState extends ConsumerState<StationeryScreen> {
         icon: LucideIcons.pencil,
         eyebrow: 'Your shop',
         title: 'Stationery',
-        subtitle: 'Files, pens and notebooks customers can add to any order.',
+        subtitle: 'Items customers can add to any order.',
         children: [
           BrandChipRow(children: [
             BrandChip(icon: LucideIcons.plus, label: 'Add item', onPressed: () => _edit(null)),

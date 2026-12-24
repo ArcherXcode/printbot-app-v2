@@ -756,10 +756,9 @@ void main() {
       await pumpScreen(tester, const PolicyScreen(policyKey: 'refund'));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await _settle(tester);
-      expect(find.text('Refund & Cancellation Policy'), findsOneWidget);
-      expect(find.text('PrintBot policies'), findsOneWidget);
+      expect(find.text('Refund policy'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^Updated .* min read$')), findsOneWidget);
       expect(find.text('On this page'), findsOneWidget);
-      expect(find.text('Full policy'), findsOneWidget);
       await tester.ensureVisible(find.bySemanticsLabel(RegExp(r'^Section 8: ')));
       await _settle(tester);
       await tester.tap(find.bySemanticsLabel(RegExp(r'^Section 8: ')));
