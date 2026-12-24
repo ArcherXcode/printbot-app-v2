@@ -33,6 +33,28 @@ final userPaymentsProvider = FutureProvider.autoDispose.family<PageOf<Json>, ({S
 
 const _filters = [('all', 'All', null), ('paid', 'Paid', 'paid'), ('refunded', 'Refunded', 'refunded'), ('failed', 'Failed', 'failed')];
 
+/// The Orders page's sorts. The API lists the newest first; the others load the older payments too and sort here.
+const _sorts = [
+  ('newest', 'Newest first', 'Newest'),
+  ('oldest', 'Oldest first', 'Oldest'),
+  ('price_high', 'Amount: high to low', 'Highest'),
+  ('price_low', 'Amount: low to high', 'Lowest'),
+];
+
+/// [items], newest first as the API sends them, in the order of one of [_sorts]; equal amounts stay newest first.
+List<Json> sortPayments(List<Json> items, String sort) {
+  if (sort == 'newest') return items;
+  if (sort == 'oldest') return items.reversed.toList();
+  double amount(Json item) => asDouble(item['amount'] ?? item['total_amount']) ?? 0;
+  final sign = sort == 'price_high' ? -1 : 1;
+  final order = [for (var i = 0; i < items.length; i++) i]
+    ..sort((a, b) {
+      final by = sign * amount(items[a]).compareTo(amount(items[b]));
+      return by != 0 ? by : a - b;
+    });
+  return [for (final i in order) items[i]];
+}
+
 const _emptyTitles = {'all': 'No payments yet.', 'paid': 'No paid payments.', 'refunded': 'No refunds yet.', 'failed': 'No failed payments.'};
 
 String? _str(Object? value) => value is String && value.isNotEmpty ? value : (value is num ? '$value' : null);
@@ -90,6 +112,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
   Timer? _debounce;
   String _search = '';
   String _filter = 'all';
+  String _sort = 'newest';
   int _pages = 1;
 
   @override
@@ -108,6 +131,25 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
   String? get _status => _filters.firstWhere((f) => f.$1 == _filter).$3;
 
+  void _openSort() {
+    showPbSheet<void>(
+      context,
+      title: 'Sort payments',
+      cancelLabel: 'Close',
+      builder: (sheetContext) => ListSection(children: [
+        for (final (value, label, _) in _sorts)
+          ListRow(
+            title: label,
+            selected: _sort == value,
+            onPressed: () {
+              if (_sort != value) setState(() => _sort = value);
+              Navigator.of(sheetContext).pop();
+            },
+          ),
+      ]),
+    );
+  }
+
   Future<void> _refresh() async {
     for (var page = 2; page <= _pages; page++) {
       ref.invalidate(userPaymentsProvider((status: _status, page: page)));
@@ -125,16 +167,18 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
     }
     final loaded = uniquePayments(pages.expand((page) => page.items));
     final searching = _search.isNotEmpty;
-    final items = searching ? loaded.where((item) => paymentMatches(item, _search)).toList() : loaded;
+    final sorted = _sort != 'newest';
+    final items = sortPayments(searching ? loaded.where((item) => paymentMatches(item, _search)).toList() : loaded, _sort);
+    final (_, sortLabel, sortShort) = _sorts.firstWhere((s) => s.$1 == _sort);
     final first = queries.first;
     final fetchingNext = queries.length > 1 && queries.last.value == null && queries.last.isLoading;
     final hasNext = !fetchingNext && hasMorePages(pages, _pageSize, knownTotal: false);
-    // A search goes on through the older payments by itself.
-    final lookingFurther = searching && (fetchingNext || (hasNext && !queries.last.hasError && _pages < _searchPages));
+    // A search or another order goes on through the older payments by itself.
+    final lookingFurther = (searching || sorted) && (fetchingNext || (hasNext && !queries.last.hasError && _pages < _searchPages));
     if (lookingFurther && !fetchingNext) {
       final next = _pages + 1;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _search.isNotEmpty && _pages == next - 1) setState(() => _pages = next);
+        if (mounted && (_search.isNotEmpty || _sort != 'newest') && _pages == next - 1) setState(() => _pages = next);
       });
     }
 
@@ -150,7 +194,8 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
         actionLabel: 'Try again',
         onAction: () => ref.invalidate(userPaymentsProvider((status: _status, page: 1))),
       );
-    } else if (items.isEmpty && lookingFurther) {
+    } else if (lookingFurther && (items.isEmpty || sorted)) {
+      // In another order the first row can still come from an older page.
       content = const SkeletonRows(key: ValueKey('looking'), count: 3, withLeading: true);
     } else if (items.isEmpty && searching) {
       content = EmptyState(
@@ -172,7 +217,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
         message: _filter == 'all' ? 'Payments for your orders show up here.' : null,
       );
     } else {
-      content = ListSection(key: ValueKey('list-$_filter'), footer: refundTiming, children: [
+      content = ListSection(key: ValueKey('list-$_filter-$_sort'), footer: refundTiming, children: [
         for (var i = 0; i < items.length; i++)
           StaggeredIn(
             key: ValueKey(_str(items[i]['id']) ?? _str(items[i]['payment_id']) ?? '$i'),
@@ -194,7 +239,22 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       children: [
         Padding(
           padding: context.gutter,
-          child: SearchField(controller: _searchText, placeholder: 'Search payments', onChanged: _onSearch),
+          // As on Orders: the search and the sort side by side; stacked when large text leaves no room.
+          child: Builder(builder: (context) {
+            final search = SearchField(controller: _searchText, placeholder: 'Search payments', onChanged: _onSearch);
+            final sort = BrandChip(
+              icon: LucideIcons.arrow_down_up,
+              trailingIcon: LucideIcons.chevron_down,
+              label: sortShort,
+              toolbar: true,
+              semanticLabel: 'Sorted ${sortLabel.toLowerCase()}. Change',
+              onPressed: _openSort,
+            );
+            if (MediaQuery.textScalerOf(context).scale(10) > 13) {
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [search, const SizedBox(height: 8), Align(alignment: Alignment.centerLeft, child: sort)]);
+            }
+            return Row(children: [Expanded(child: search), const SizedBox(width: 8), sort]);
+          }),
         ),
         SegmentBar<String>(
           semanticLabel: 'Payment status',

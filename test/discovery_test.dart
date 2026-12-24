@@ -624,33 +624,62 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('Shops: the header hides with the search even when the page barely scrolls (few shops)', (tester) async {
+    testWidgets('Shops: header, search and location are one block: away together, back together, never half way (short pages too)', (tester) async {
       addTearDown(tester.view.reset);
-      final extents = <double>[];
-      for (final height in [780.0, 1340.0, 1380.0, 1420.0]) {
+      for (final height in [780.0, 1340.0, 1420.0, 1700.0]) {
         tester.view
           ..devicePixelRatio = 1
           ..physicalSize = Size(400, height)
           ..padding = const FakeViewPadding(top: 30)
           ..viewPadding = const FakeViewPadding(top: 30);
         await pump(tester, '/home', hideHeader: true);
-        double header() => tester.getBottomLeft(find.byType(PageHeader).first).dy;
-        final shown = header();
-        extents.add(tester.state<ScrollableState>(find.byType(Scrollable).first).position.maxScrollExtent);
+        double title() => tester.getTopLeft(find.text('Shops')).dy;
+        double chip() => tester.getBottomLeft(find.text('Near Indiranagar, Bengaluru')).dy;
+        final position = tester.state<ScrollableState>(find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first).position;
+        final (titleAt, chipAt) = (title(), chip());
         Future<void> drag(double by) async {
-          await tester.timedDragFrom(Offset(200, height / 2), Offset(0, by), const Duration(milliseconds: 400));
+          await tester.timedDragFrom(Offset(200, height / 2), Offset(0, by), const Duration(milliseconds: 500));
           for (var i = 0; i < 8; i++) {
-            await tester.pump(const Duration(milliseconds: 200));
+            await tester.pump(const Duration(milliseconds: 100));
           }
         }
 
+        // Even a small pull takes all of it away, moving with the page: nothing opens between them.
+        await drag(-70);
+        final moved = titleAt - title();
+        expect(chip(), lessThan(30), reason: '$height: behind the blue of the clock');
+        expect(chipAt - chip(), moved, reason: 'one block');
+        expect(position.pixels, closeTo(moved, 0.6));
         await drag(-300);
-        expect(header(), 30, reason: 'a page that scrolls ${extents.last}: only the blue behind the clock stays');
-        await drag(300);
-        expect(header(), shown);
+        expect(chip(), lessThan(30));
+        await drag(90);
+        expect((title(), chip()), (titleAt, chipAt), reason: '$height: all of it back');
+        await drag(-90);
+        expect(chip(), lessThan(30));
+        await drag(2000);
+        expect((position.pixels, title(), chip()), (0, titleAt, chipAt));
         await finish(tester);
       }
-      expect(extents.last, inInclusiveRange(72, 130), reason: 'the last page is a short one');
+    });
+
+    testWidgets('Shops: picking a service goes to its shops, the header out of the way', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(400, 780)
+        ..padding = const FakeViewPadding(top: 30)
+        ..viewPadding = const FakeViewPadding(top: 30);
+      addTearDown(tester.view.reset);
+      await pump(tester, '/home', hideHeader: true);
+      await tester.timedDragFrom(const Offset(200, 600), const Offset(0, -300), const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Legal docs'));
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(tester.getBottomLeft(find.text('Near Indiranagar, Bengaluru')).dy, lessThan(30));
+      expect(tester.getTopLeft(find.text('Shops for legal documents')).dy, inInclusiveRange(30, 300), reason: 'as far up as this short page goes');
+      await finish(tester);
     });
 
     testWidgets('Shop page: summary, offers, service tiles with prices; a tile starts the order', (tester) async {

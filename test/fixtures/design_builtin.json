@@ -37,39 +37,39 @@
       "overlay": "#12182666"
     },
     "dark": {
-      "canvas": "#121620",
-      "surface": "#1A1F2A",
-      "surfaceSunken": "#232937",
-      "skeleton": "#232937",
-      "border": "#2A3140",
-      "borderStrong": "#3A4254",
-      "text": "#EDF0F5",
-      "textSecondary": "#A8B1C2",
-      "textTertiary": "#959EB1",
-      "link": "#A9BFFA",
-      "accent": "#3F67DB",
-      "accentPressed": "#3459C9",
-      "accentSubtle": "#202B46",
-      "accentText": "#A9BFFA",
+      "canvas": "#0A0C16",
+      "surface": "#141725",
+      "surfaceSunken": "#1E2234",
+      "skeleton": "#1E2234",
+      "border": "#262B3F",
+      "borderStrong": "#40475F",
+      "text": "#F1F4F8",
+      "textSecondary": "#B9BFD0",
+      "textTertiary": "#A0A6BA",
+      "link": "#8FB1FF",
+      "accent": "#2F64F2",
+      "accentPressed": "#2453D6",
+      "accentSubtle": "#13296B",
+      "accentText": "#B4CAFF",
       "onAccent": "#FFFFFF",
-      "brandSurface": "#1D2330",
+      "brandSurface": "#1B44B8",
       "onBrand": "#FFFFFF",
-      "onBrandSecondary": "#A8B1C2",
-      "brandOverlay": "#FFFFFF1F",
-      "success": "#16A34A",
-      "successPressed": "#166534",
-      "successSubtle": "#19312E",
-      "successText": "#6FD69A",
-      "warning": "#D97706",
-      "warningSubtle": "#352B25",
-      "warningText": "#F2C36B",
+      "onBrandSecondary": "#DBE6FF",
+      "brandOverlay": "#00000033",
+      "success": "#22B45A",
+      "successPressed": "#15803D",
+      "successSubtle": "#0B3D22",
+      "successText": "#6BEBA0",
+      "warning": "#F59E0B",
+      "warningSubtle": "#4A3108",
+      "warningText": "#FFD071",
       "danger": "#DC2626",
       "dangerPressed": "#991B1B",
-      "dangerSubtle": "#352029",
-      "dangerText": "#F59A92",
-      "neutralSubtle": "#232937",
-      "neutralText": "#A8B1C2",
-      "overlay": "#00000099"
+      "dangerSubtle": "#54171B",
+      "dangerText": "#FFABA5",
+      "neutralSubtle": "#1E2234",
+      "neutralText": "#B9BFD0",
+      "overlay": "#000000B3"
     }
   },
   "service_colors": {
@@ -101,28 +101,28 @@
     },
     "dark": {
       "documents": {
-        "bg": "#2F3648",
-        "fg": "#AFC4FF"
+        "bg": "#16327F",
+        "fg": "#C3D5FF"
       },
       "photos": {
-        "bg": "#393736",
-        "fg": "#F5C77E"
+        "bg": "#5A390A",
+        "fg": "#FFD48F"
       },
       "binding": {
-        "bg": "#2A393C",
-        "fg": "#8FDBAE"
+        "bg": "#0E4A28",
+        "fg": "#96F2B9"
       },
       "largeFormat": {
-        "bg": "#293942",
-        "fg": "#86DCD6"
+        "bg": "#0A4B4A",
+        "fg": "#8AF1EA"
       },
       "stationery": {
-        "bg": "#333446",
-        "fg": "#CDB4F5"
+        "bg": "#40247C",
+        "fg": "#DECBFF"
       },
       "legal": {
-        "bg": "#393340",
-        "fg": "#F6ACCA"
+        "bg": "#611A3D",
+        "fg": "#FFBBD8"
       }
     }
   },

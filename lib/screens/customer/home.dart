@@ -156,7 +156,8 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     if (box == null || !_scroll.hasClients) return;
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport == null) return;
-    final top = HeaderInset.of(_shopsKey.currentContext!);
+    // Joined to its search, the header is away by the time the page gets there.
+    final top = HidingHeader.joined(context) ? MediaQuery.viewPaddingOf(context).top : HeaderInset.of(_shopsKey.currentContext!);
     final target = math.min(math.max(0.0, viewport.getOffsetToReveal(box, 0).offset - 8 - top), _scroll.position.maxScrollExtent);
     if (Motion.reduced(context)) {
       _scroll.jumpTo(target);
@@ -410,24 +411,28 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       back: false,
     );
 
-    final header = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      PageHeaderBand(children: [Padding(
-        padding: context.gutter,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SearchField(controller: _searchText, focusNode: _searchFocus, placeholder: 'Search shops', textCapitalization: TextCapitalization.words, onChanged: _onSearch),
-          const SizedBox(height: 6),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: BrandChip(
-              icon: LucideIcons.map_pin,
-              trailingIcon: LucideIcons.chevron_down,
-              label: locationLabel != null ? 'Near $locationLabel' : (checking ? 'Finding you…' : 'Choose your location'),
-              semanticLabel: locationLabel != null ? 'Near $locationLabel. Change location' : 'Choose your location',
-              onPressed: () => _openLocationSheet(locationLabel),
-            ),
+    // One block with the header while that hides (hiding_bars.dart); otherwise it leads the page.
+    final band =       PageHeaderBand(children: [Padding(
+      padding: context.gutter,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SearchField(controller: _searchText, focusNode: _searchFocus, placeholder: 'Search shops', textCapitalization: TextCapitalization.words, onChanged: _onSearch),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: BrandChip(
+            icon: LucideIcons.map_pin,
+            trailingIcon: LucideIcons.chevron_down,
+            label: locationLabel != null ? 'Near $locationLabel' : (checking ? 'Finding you…' : 'Choose your location'),
+            semanticLabel: locationLabel != null ? 'Near $locationLabel. Change location' : 'Choose your location',
+            onPressed: () => _openLocationSheet(locationLabel),
           ),
-        ]),
-      )]),
+        ),
+      ]),
+    )]);
+    final joined = HidingHeader.joined(context);
+
+    final header = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (!joined) band,
       SizedBox(height: context.spacing.screenTop),
       maxWidth(AnimatedSize(
         duration: Motion.of(context, const Duration(milliseconds: 220)),
@@ -513,6 +518,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         backgroundColor: p.canvas,
         body: HidingHeader(
           header: pageHeader,
+          band: band,
           body: (context, headerInset) => RefreshIndicator(
             onRefresh: _refresh,
             edgeOffset: headerInset,
@@ -548,6 +554,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                   )),
                 ),
                 SliverToBoxAdapter(child: SizedBox(height: TabBarInset.of(context))),
+                HeaderFiller(inset: headerInset),
               ],
             ),
           ),

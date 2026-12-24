@@ -1338,59 +1338,59 @@
       "properties": {
         "canvas": {
           "$ref": "#/$defs/color",
-          "description": "Palette.canvas: Screen background (Scaffold), canvas app bars, snackbar text. Built in: #F4F6FB light, #121620 dark."
+          "description": "Palette.canvas: Screen background (Scaffold), canvas app bars, snackbar text. Built in: #F4F6FB light, #0A0C16 dark."
         },
         "surface": {
           "$ref": "#/$defs/color",
-          "description": "Palette.surface: Cards, list sections, sheets, the tab bar, inputs on the light canvas. Built in: #FFFFFF light, #1A1F2A dark."
+          "description": "Palette.surface: Cards, list sections, sheets, the tab bar, inputs on the light canvas. Built in: #FFFFFF light, #141725 dark."
         },
         "surfaceSunken": {
           "$ref": "#/$defs/color",
-          "description": "Palette.surfaceSunken: Inputs, chips and segmented tracks on cards; disabled inputs. Built in: #EEF1F6 light, #232937 dark."
+          "description": "Palette.surfaceSunken: Inputs, chips and segmented tracks on cards; disabled inputs. Built in: #EEF1F6 light, #1E2234 dark."
         },
         "skeleton": {
           "$ref": "#/$defs/color",
-          "description": "Palette.skeleton: Skeleton rows while lists load. Built in: #EEF1F6 light, #232937 dark."
+          "description": "Palette.skeleton: Skeleton rows while lists load. Built in: #EEF1F6 light, #1E2234 dark."
         },
         "border": {
           "$ref": "#/$defs/color",
-          "description": "Palette.border: Hairlines, row separators, card outlines in dark, the tab bar's top line. Built in: #E4E8EF light, #2A3140 dark."
+          "description": "Palette.border: Hairlines, row separators, card outlines in dark, the tab bar's top line. Built in: #E4E8EF light, #262B3F dark."
         },
         "borderStrong": {
           "$ref": "#/$defs/color",
-          "description": "Palette.borderStrong: Secondary buttons' outline, chips on the dark canvas. Built in: #CDD3DD light, #3A4254 dark."
+          "description": "Palette.borderStrong: Secondary buttons' outline, chips on the dark canvas. Built in: #CDD3DD light, #40475F dark."
         },
         "text": {
           "$ref": "#/$defs/color",
-          "description": "Palette.text: Body text and titles; the snackbar background. Built in: #121826 light, #EDF0F5 dark."
+          "description": "Palette.text: Body text and titles; the snackbar background. Built in: #121826 light, #F1F4F8 dark."
         },
         "textSecondary": {
           "$ref": "#/$defs/color",
-          "description": "Palette.textSecondary: Subtitles, field labels, secondary lines. Built in: #4A5366 light, #A8B1C2 dark."
+          "description": "Palette.textSecondary: Subtitles, field labels, secondary lines. Built in: #4A5366 light, #B9BFD0 dark."
         },
         "textTertiary": {
           "$ref": "#/$defs/color",
-          "description": "Palette.textTertiary: Hints, captions, placeholders, unselected tabs, row chevrons. Built in: #626A7C light, #959EB1 dark."
+          "description": "Palette.textTertiary: Hints, captions, placeholders, unselected tabs, row chevrons. Built in: #626A7C light, #A0A6BA dark."
         },
         "link": {
           "$ref": "#/$defs/color",
-          "description": "Palette.link: Links, plain buttons, the back arrow, the selected tab (default). Built in: #2E5BDA light, #A9BFFA dark."
+          "description": "Palette.link: Links, plain buttons, the back arrow, the selected tab (default). Built in: #2E5BDA light, #8FB1FF dark."
         },
         "accent": {
           "$ref": "#/$defs/color",
-          "description": "Palette.accent: Primary buttons, focus rings, selected chip outlines, switches, progress. Built in: #2E5BDA light, #3F67DB dark."
+          "description": "Palette.accent: Primary buttons, focus rings, selected chip outlines, switches, progress. Built in: #2E5BDA light, #2F64F2 dark."
         },
         "accentPressed": {
           "$ref": "#/$defs/color",
-          "description": "Palette.accentPressed: Primary buttons while pressed. Built in: #1F43AA light, #3459C9 dark."
+          "description": "Palette.accentPressed: Primary buttons while pressed. Built in: #1F43AA light, #2453D6 dark."
         },
         "accentSubtle": {
           "$ref": "#/$defs/color",
-          "description": "Palette.accentSubtle: Tinted buttons, selected chips, brand icon tiles. Built in: #EAF0FE light, #202B46 dark."
+          "description": "Palette.accentSubtle: Tinted buttons, selected chips, brand icon tiles. Built in: #EAF0FE light, #13296B dark."
         },
         "accentText": {
           "$ref": "#/$defs/color",
-          "description": "Palette.accentText: Labels on the accent tint (tinted buttons, selected chips). Built in: #1D3C96 light, #A9BFFA dark."
+          "description": "Palette.accentText: Labels on the accent tint (tinted buttons, selected chips). Built in: #1D3C96 light, #B4CAFF dark."
         },
         "onAccent": {
           "$ref": "#/$defs/color",
@@ -1398,7 +1398,7 @@
         },
         "brandSurface": {
           "$ref": "#/$defs/color",
-          "description": "Palette.brandSurface: Brand headers and hero panels, the status bar behind them. Built in: #2E5BDA light, #1D2330 dark."
+          "description": "Palette.brandSurface: Brand headers and hero panels, the status bar behind them. Built in: #2E5BDA light, #1B44B8 dark."
         },
         "onBrand": {
           "$ref": "#/$defs/color",
@@ -1406,39 +1406,39 @@
         },
         "onBrandSecondary": {
           "$ref": "#/$defs/color",
-          "description": "Palette.onBrandSecondary: Greetings and subtitles on brand headers. Built in: #E3EAFD light, #A8B1C2 dark."
+          "description": "Palette.onBrandSecondary: Greetings and subtitles on brand headers. Built in: #E3EAFD light, #DBE6FF dark."
         },
         "brandOverlay": {
           "$ref": "#/$defs/color_alpha",
-          "description": "Palette.brandOverlay: Chips, panels and tracks drawn on a brand header (painted over it). Built in: #0000001F light, #FFFFFF1F dark."
+          "description": "Palette.brandOverlay: Chips, panels and tracks drawn on a brand header (painted over it). Built in: #0000001F light, #00000033 dark."
         },
         "success": {
           "$ref": "#/$defs/color",
-          "description": "Palette.success: Success icons and dots, the switch on a brand header. Built in: #16A34A light, #16A34A dark."
+          "description": "Palette.success: Success icons and dots, the switch on a brand header. Built in: #16A34A light, #22B45A dark."
         },
         "successPressed": {
           "$ref": "#/$defs/color",
-          "description": "Palette.successPressed: Success buttons while pressed. Built in: #166534 light, #166534 dark."
+          "description": "Palette.successPressed: Success buttons while pressed. Built in: #166534 light, #15803D dark."
         },
         "successSubtle": {
           "$ref": "#/$defs/color",
-          "description": "Palette.successSubtle: Success pills, banners and buttons. Built in: #E7F6EC light, #19312E dark."
+          "description": "Palette.successSubtle: Success pills, banners and buttons. Built in: #E7F6EC light, #0B3D22 dark."
         },
         "successText": {
           "$ref": "#/$defs/color",
-          "description": "Palette.successText: Text on the success tint. Built in: #166534 light, #6FD69A dark."
+          "description": "Palette.successText: Text on the success tint. Built in: #166534 light, #6BEBA0 dark."
         },
         "warning": {
           "$ref": "#/$defs/color",
-          "description": "Palette.warning: Warning icons and dots. Built in: #D97706 light, #D97706 dark."
+          "description": "Palette.warning: Warning icons and dots. Built in: #D97706 light, #F59E0B dark."
         },
         "warningSubtle": {
           "$ref": "#/$defs/color",
-          "description": "Palette.warningSubtle: Warning pills and banners. Built in: #FEF3E2 light, #352B25 dark."
+          "description": "Palette.warningSubtle: Warning pills and banners. Built in: #FEF3E2 light, #4A3108 dark."
         },
         "warningText": {
           "$ref": "#/$defs/color",
-          "description": "Palette.warningText: Text on the warning tint. Built in: #92400E light, #F2C36B dark."
+          "description": "Palette.warningText: Text on the warning tint. Built in: #92400E light, #FFD071 dark."
         },
         "danger": {
           "$ref": "#/$defs/color",
@@ -1450,23 +1450,23 @@
         },
         "dangerSubtle": {
           "$ref": "#/$defs/color",
-          "description": "Palette.dangerSubtle: Danger pills and banners. Built in: #FDECEC light, #352029 dark."
+          "description": "Palette.dangerSubtle: Danger pills and banners. Built in: #FDECEC light, #54171B dark."
         },
         "dangerText": {
           "$ref": "#/$defs/color",
-          "description": "Palette.dangerText: Error messages, text on the danger tint, destructive rows. Built in: #991B1B light, #F59A92 dark."
+          "description": "Palette.dangerText: Error messages, text on the danger tint, destructive rows. Built in: #991B1B light, #FFABA5 dark."
         },
         "neutralSubtle": {
           "$ref": "#/$defs/color",
-          "description": "Palette.neutralSubtle: Neutral pills. Built in: #EEF1F6 light, #232937 dark."
+          "description": "Palette.neutralSubtle: Neutral pills. Built in: #EEF1F6 light, #1E2234 dark."
         },
         "neutralText": {
           "$ref": "#/$defs/color",
-          "description": "Palette.neutralText: Text on the neutral tint. Built in: #4A5366 light, #A8B1C2 dark."
+          "description": "Palette.neutralText: Text on the neutral tint. Built in: #4A5366 light, #B9BFD0 dark."
         },
         "overlay": {
           "$ref": "#/$defs/color_alpha",
-          "description": "Palette.overlay: Behind sheets and dialogs (painted over the screen). Built in: #12182666 light, #00000099 dark."
+          "description": "Palette.overlay: Behind sheets and dialogs (painted over the screen). Built in: #12182666 light, #000000B3 dark."
         }
       }
     },

@@ -53,8 +53,12 @@ class HeaderInset extends InheritedWidget {
 /// [hidden] runs from 0 (shown) to 1 (away). Only a finger hides it: a page that scrolls itself (to its newest
 /// message, to a section) keeps its header.
 class HideOnScroll extends StatefulWidget {
-  const HideOnScroll({super.key, required this.enabled, required this.builder, required this.child, this.showFor});
+  const HideOnScroll({super.key, required this.enabled, required this.builder, required this.child, this.showFor, this.travel});
   final bool enabled;
+
+  /// How far the bar goes to be away. With it the bar moves with the page, dp for dp, and never rests half way; without
+  /// it the bar slides away and back by itself.
+  final double Function()? travel;
 
   /// The bar comes back when this changes (another tab, another page).
   final Object? showFor;
@@ -78,6 +82,7 @@ class _HideOnScrollState extends State<HideOnScroll> with SingleTickerProviderSt
   late final _hidden = CurvedAnimation(parent: _controller, curve: Curves.easeInOutCubic, reverseCurve: Curves.easeInCubic);
   bool _byFinger = false;
   double _travel = 0;
+  bool _down = false;
 
   @override
   void didUpdateWidget(HideOnScroll old) {
@@ -94,7 +99,7 @@ class _HideOnScrollState extends State<HideOnScroll> with SingleTickerProviderSt
 
   void _show() {
     _travel = 0;
-    if (_controller.value == 0 || _controller.status == AnimationStatus.reverse) return;
+    if (_controller.value == 0 || (_controller.isAnimating && _controller.status == AnimationStatus.reverse)) return;
     if (Motion.reduced(context)) {
       _controller.value = 0;
     } else {
@@ -104,7 +109,7 @@ class _HideOnScrollState extends State<HideOnScroll> with SingleTickerProviderSt
 
   void _hide() {
     _travel = 0;
-    if (_controller.value == 1 || _controller.status == AnimationStatus.forward) return;
+    if (_controller.value == 1 || (_controller.isAnimating && _controller.status == AnimationStatus.forward)) return;
     if (Motion.reduced(context)) {
       _controller.value = 1;
     } else {
@@ -112,8 +117,49 @@ class _HideOnScrollState extends State<HideOnScroll> with SingleTickerProviderSt
     }
   }
 
+  /// The bar as part of the page: up with it, back down as soon as it is dragged down. When the scrolling ends on the way
+  /// it is taken to one end: with the page if that is still near its top, over the page otherwise.
+  void _follow(ScrollNotification scroll, double travel) {
+    final metrics = scroll.metrics;
+    final scrolled = metrics.pixels - metrics.minScrollExtent;
+    if (scroll is ScrollStartNotification) {
+      _byFinger = scroll.dragDetails != null;
+    } else if (scroll is ScrollUpdateNotification) {
+      if (scroll.dragDetails != null) _byFinger = true;
+      final delta = scroll.scrollDelta ?? 0;
+      if (scrolled > 0 && metrics.outOfRange) return;
+      if (delta != 0) _down = delta > 0;
+      // A page that scrolls itself (to the shops) doesn't bring the bar back over what it goes to.
+      final away = _controller.value * travel + (_byFinger ? delta : math.max(0, delta));
+      _controller.value = away.clamp(0.0, scrolled.clamp(0.0, travel)) / travel;
+    } else if (scroll is ScrollEndNotification) {
+      final value = _controller.value;
+      if (scrolled >= travel - 0.5) {
+        if (value > 0 && value < 1) _down || !_byFinger ? _hide() : _show();
+      } else if (scrolled > 0.5 && _byFinger) {
+        final target = metrics.minScrollExtent + (_down && metrics.maxScrollExtent - metrics.minScrollExtent >= travel - 0.5 ? travel : 0);
+        final position = Scrollable.maybeOf(scroll.context!)?.position;
+        // After the scrollable has come to rest: it is still ending this scroll.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || position == null || !position.hasPixels || position.isScrollingNotifier.value || position.pixels != metrics.pixels) return;
+          if (Motion.reduced(context)) {
+            position.jumpTo(target);
+          } else {
+            position.animateTo(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+          }
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      }
+    }
+  }
+
   bool _onScroll(ScrollNotification scroll) {
     if (!widget.enabled || scroll.depth != 0 || scroll.metrics.axis != Axis.vertical) return false;
+    final travel = widget.travel?.call();
+    if (travel != null) {
+      if (travel > 0) _follow(scroll, travel);
+      return false;
+    }
     final metrics = scroll.metrics;
     if (scroll is ScrollStartNotification) {
       _byFinger = scroll.dragDetails != null;
@@ -141,7 +187,7 @@ class _HideOnScrollState extends State<HideOnScroll> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) => widget.builder(
         context,
-        _hidden,
+        widget.travel == null ? _hidden : _controller,
         NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
           child: NotificationListener<ScrollMetricsNotification>(onNotification: _onMetrics, child: widget.child),
@@ -153,49 +199,90 @@ class _HideOnScrollState extends State<HideOnScroll> with SingleTickerProviderSt
 /// goes: the header slides up into the status bar, its title fading into the blue, and a strip of blue stays behind
 /// the clock. Otherwise the body starts at its edge, so nothing the page scrolls to is covered. Either way the tree is
 /// the same, so switching keeps the page as it is.
-class HidingHeader extends StatelessWidget {
-  const HidingHeader({super.key, required this.header, required this.body});
+class HidingHeader extends StatefulWidget {
+  const HidingHeader({super.key, required this.header, required this.body, this.band});
   final Widget header;
+
+  /// The rest of the page's blue (its search, its location). While the header hides, the two are one block that goes up
+  /// and comes back with the page, away or shown whole; the page ends with a [HeaderFiller], so it can always go that
+  /// far. Otherwise the header stays and the band leads the scrolling page: [body] puts it there when [joined] is false.
+  final Widget? band;
 
   /// The scrolling page; [inset] is what the header covers of it.
   final Widget Function(BuildContext context, double inset) body;
 
+  /// Whether a [band] is part of the header here.
+  static bool joined(BuildContext context) => HideBarsSettings.headerOf(context);
+
+  @override
+  State<HidingHeader> createState() => _HidingHeaderState();
+}
+
+class _HidingHeaderState extends State<HidingHeader> {
+  /// As laid out last.
+  double _height = 0;
+
   @override
   Widget build(BuildContext context) {
     final hides = HideBarsSettings.headerOf(context);
+    final block = hides && widget.band != null;
     final strip = MediaQuery.viewPaddingOf(context).top;
     final blue = context.pb.brandSurface;
     return HideOnScroll(
       enabled: hides,
+      travel: block ? () => math.max(0, _height - strip) : null,
       child: LayoutBuilder(builder: (context, constraints) {
         final inset = constraints is _UnderHeader ? constraints.header : 0.0;
-        return HeaderInset(height: inset, child: Builder(builder: (context) => body(context, inset)));
+        return HeaderInset(height: inset, child: Builder(builder: (context) => widget.body(context, inset)));
       }),
       builder: (context, hidden, page) => CustomMultiChildLayout(
-        delegate: _HeaderLayout(hidden: hidden, strip: strip, over: hides),
+        delegate: _HeaderLayout(hidden: hidden, strip: strip, over: hides, onHeight: (height) => _height = height),
         children: [
           LayoutId(id: _Slot.body, child: page),
           LayoutId(
             id: _Slot.header,
             child: Stack(children: [
-              header,
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: hidden,
-                    builder: (_, _) => hidden.value == 0 ? const SizedBox.shrink() : ColoredBox(color: blue.withValues(alpha: (hidden.value * 1.5).clamp(0.0, 1.0))),
+              Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [widget.header, if (block) widget.band!]),
+              if (!block)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedBuilder(
+                      animation: hidden,
+                      builder: (_, _) => hidden.value == 0 ? const SizedBox.shrink() : ColoredBox(color: blue.withValues(alpha: (hidden.value * 1.5).clamp(0.0, 1.0))),
+                    ),
                   ),
                 ),
-              ),
             ]),
           ),
+          // The block goes up behind the clock.
+          if (block) LayoutId(id: _Slot.strip, child: IgnorePointer(child: AnimatedBuilder(animation: hidden, builder: (_, _) => hidden.value == 0 ? const SizedBox.shrink() : ColoredBox(color: blue, child: const SizedBox.expand())))),
         ],
       ),
     );
   }
 }
 
-enum _Slot { body, header }
+/// The last sliver of a page whose header has a [HidingHeader.band]: room, when the page is short, to scroll until the
+/// whole block is away.
+class HeaderFiller extends StatelessWidget {
+  const HeaderFiller({super.key, required this.inset});
+
+  /// What the header covers of the page.
+  final double inset;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!HidingHeader.joined(context)) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    final travel = inset - MediaQuery.viewPaddingOf(context).top;
+    return SliverLayoutBuilder(
+      builder: (context, constraints) => SliverToBoxAdapter(
+        child: SizedBox(height: math.max(0, constraints.viewportMainAxisExtent + travel - constraints.precedingScrollExtent)),
+      ),
+    );
+  }
+}
+
+enum _Slot { body, header, strip }
 
 /// The body's constraints, with the header's height over it.
 class _UnderHeader extends BoxConstraints {
@@ -210,14 +297,20 @@ class _UnderHeader extends BoxConstraints {
 }
 
 class _HeaderLayout extends MultiChildLayoutDelegate {
-  _HeaderLayout({required this.hidden, required this.strip, required this.over}) : super(relayout: hidden);
+  _HeaderLayout({required this.hidden, required this.strip, required this.over, required this.onHeight}) : super(relayout: hidden);
   final Animation<double> hidden;
   final double strip;
   final bool over;
+  final ValueChanged<double> onHeight;
 
   @override
   void performLayout(Size size) {
     final header = layoutChild(_Slot.header, BoxConstraints(minWidth: size.width, maxWidth: size.width, maxHeight: size.height)).height;
+    onHeight(header);
+    if (hasChild(_Slot.strip)) {
+      layoutChild(_Slot.strip, BoxConstraints.tight(Size(size.width, strip)));
+      positionChild(_Slot.strip, Offset.zero);
+    }
     // Never edge to edge: on a fraction of a pixel a line of the page would show between two blues.
     final inset = over ? header : math.min(2.0, header);
     final top = header - inset;

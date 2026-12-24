@@ -457,9 +457,9 @@ class PbTabBar extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 480),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: p.surface,
+                color: context.isDark ? p.surfaceSunken : p.surface,
                 borderRadius: radius,
-                border: Border.all(color: p.border),
+                border: Border.all(color: context.isDark ? p.borderStrong : p.border),
                 boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: context.isDark ? 0.4 : 0.10), blurRadius: 20, offset: const Offset(0, 6))],
               ),
               child: SizedBox(
@@ -474,11 +474,11 @@ class PbTabBar extends StatelessWidget {
                       child: FractionallySizedBox(
                         widthFactor: 1 / tabs.length,
                         heightFactor: 1,
-                        child: DecoratedBox(decoration: BoxDecoration(color: p.accentSubtle, borderRadius: radius)),
+                        child: DecoratedBox(decoration: BoxDecoration(color: context.isDark ? p.accent : p.accentSubtle, borderRadius: radius)),
                       ),
                     ),
                     Row(children: [
-                      for (var i = 0; i < tabs.length; i++) Expanded(child: _tab(context, i, nav.selected(p), slide)),
+                      for (var i = 0; i < tabs.length; i++) Expanded(child: _tab(context, i, context.isDark ? p.onAccent : nav.selected(p), slide)),
                     ]),
                   ]),
                 ),

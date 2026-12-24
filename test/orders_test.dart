@@ -618,6 +618,35 @@ void screenTests() {
       await _finish(tester);
     });
 
+    testWidgets('Payments: sorted as Orders are', (tester) async {
+      await _pumpScreen(tester, '/payments');
+      List<String> amounts() {
+        final found = [for (final amount in ['₹120', '₹40', '₹60']) (tester.getTopLeft(find.text(amount)).dy, amount)]..sort((a, b) => a.$1.compareTo(b.$1));
+        return [for (final (_, amount) in found) amount];
+      }
+
+      expect(amounts(), ['₹120', '₹40', '₹60'], reason: 'newest first');
+      var shown = 'Newest';
+      for (final (choice, short, order) in [
+        ('Amount: high to low', 'Highest', ['₹120', '₹60', '₹40']),
+        ('Amount: low to high', 'Lowest', ['₹40', '₹60', '₹120']),
+        ('Oldest first', 'Oldest', ['₹60', '₹40', '₹120']),
+      ]) {
+        await tester.tap(find.text(shown));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await tester.tap(find.text(choice));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text(short), findsOneWidget);
+        expect(amounts(), order, reason: choice);
+        shown = short;
+      }
+      await _finish(tester);
+    });
+
     test('a payment search looks inside the long IDs only for a long piece of one', () {
       final item = <String, dynamic>{'vendor_name': 'Copy Corner', 'amount': 50, 'status': 'paid', 'order_id': '1f108a2b-0000-4000-8000-0000000abcde', 'razorpay_payment_id': 'pay_Nx108Qwerty12'};
       expect(paymentMatches(item, '108'), isFalse);
