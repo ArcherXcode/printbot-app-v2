@@ -618,6 +618,38 @@ void screenTests() {
       await _finish(tester);
     });
 
+    test('a payment search looks inside the long IDs only for a long piece of one', () {
+      final item = <String, dynamic>{'vendor_name': 'Copy Corner', 'amount': 50, 'status': 'paid', 'order_id': '1f108a2b-0000-4000-8000-0000000abcde', 'razorpay_payment_id': 'pay_Nx108Qwerty12'};
+      expect(paymentMatches(item, '108'), isFalse);
+      expect(paymentMatches(item, 'pay_Nx108Qwerty12'), isTrue);
+      expect(paymentMatches(item, '1f108a2b-0000'), isTrue);
+      expect(paymentMatches(item, orderRef(item['order_id'])), isTrue);
+      expect(paymentMatches(item, 'copy 50 paid'), isTrue);
+    });
+
+    testWidgets('Payments: search by shop, amount, order number and status; nothing found; cleared', (tester) async {
+      await _pumpScreen(tester, '/payments');
+      Future<void> search(String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      for (final (text, shown, gone) in [('photo point', '₹60', '₹120'), ('₹40', '₹40', '₹60'), (orderRef(_readyOrder['id']), '₹120', '₹40'), ('sharma pending', '₹40', '₹120')]) {
+        await search(text);
+        // In the list, not what was typed in the search field.
+        expect(find.byWidgetPredicate((w) => w is Text && w.data == shown), findsOneWidget, reason: text);
+        expect(find.byWidgetPredicate((w) => w is Text && w.data == gone), findsNothing, reason: text);
+      }
+      await search('zebra');
+      expect(find.text('No payments match “zebra”.'), findsOneWidget);
+      await search('');
+      expect(find.text('₹120'), findsOneWidget);
+      expect(find.text('₹60'), findsOneWidget);
+      await _finish(tester);
+    });
+
     testWidgets('a payment opens its own page, its order opens in the same tab, and the links go back and forth', (tester) async {
       await _pumpScreen(tester, '/payments');
       await _go(tester, find.text('₹40').first);

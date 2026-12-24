@@ -9,6 +9,7 @@ import '../../core/auth/session.dart';
 import '../../core/format.dart' show pluralize;
 import '../../features/auth/signup_rules.dart';
 import '../../ui/ui.dart';
+import 'auth_art.dart';
 import 'auth_scaffold.dart';
 import 'code_input.dart';
 
@@ -149,6 +150,7 @@ class _TwoFactorScreenState extends ConsumerState<TwoFactorScreen> {
   Widget build(BuildContext context) {
     final recovery = _usingRecovery;
     return AuthScaffold(
+      scene: AuthScene.security,
       back: true,
       keepSubtitle: true,
       title: _challenge.method == 'email_verification' ? 'Confirm your email' : (recovery ? 'Use a recovery code' : 'Enter your code'),

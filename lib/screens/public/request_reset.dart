@@ -6,6 +6,7 @@ import '../../core/api/api_error.dart';
 import '../../features/auth/auth_api.dart';
 import '../../features/auth/signup_rules.dart';
 import '../../ui/ui.dart';
+import 'auth_art.dart';
 import 'auth_scaffold.dart';
 
 /// Forgot password (expoPrintbotApp app/(public)/requestResetPassword.tsx): the account's email, then "Check your
@@ -65,6 +66,7 @@ class _RequestResetScreenState extends ConsumerState<RequestResetScreen> {
   Widget build(BuildContext context) {
     final email = _email.text.trim();
     return AuthScaffold(
+      scene: AuthScene.security,
       back: true,
       keepSubtitle: true,
       title: _sent ? 'Check your email' : 'Reset your password',

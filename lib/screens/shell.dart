@@ -67,9 +67,9 @@ class TabShell extends ConsumerWidget {
         body: HideOnScroll(
           enabled: HideBarsSettings.tabBarOf(context),
           showFor: shell.shellRouteContext.routerState.uri.path,
-          child: MediaQuery.removePadding(
-            context: context,
-            removeBottom: true,
+          // The Scaffold has already made room for the keyboard: a page that made it again would end half way up.
+          child: MediaQuery(
+            data: MediaQuery.of(context).removePadding(removeBottom: true).removeViewInsets(removeBottom: true),
             child: Padding(
               padding: EdgeInsets.only(bottom: under ? 0 : inset),
               child: TabBarInset(height: under ? inset : 0, child: HingeSafe(child: shell)),
@@ -113,7 +113,7 @@ class TabShell extends ConsumerWidget {
         // The side navigation takes the left inset (a landscape camera cut-out); the screens lay out in what is left.
         Expanded(
           child: MediaQuery(
-            data: MediaQuery.of(context).copyWith(
+            data: MediaQuery.of(context).removeViewInsets(removeBottom: true).copyWith(
               size: Size(size.width - sideWidth, size.height),
               padding: MediaQuery.paddingOf(context).copyWith(left: 0),
               viewPadding: MediaQuery.viewPaddingOf(context).copyWith(left: 0),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +15,8 @@ import '../../ui/ui.dart';
 import 'orders/order_format.dart';
 import '../../features/orders/orders_data.dart' show ordersRevisionProvider;
 
-const _pageSize = 50;
+/// A search looks through this many pages at most (the newest 1,000 payments).
+const _pageSize = 50, _searchPages = 20;
 
 /// `GET /users/payments?status=…&page=…&limit=50` (status: paid, refunded = payments with a refund, failed).
 final userPaymentsProvider = FutureProvider.autoDispose.family<PageOf<Json>, ({String? status, int page})>(
@@ -54,7 +57,27 @@ List<Json> uniquePayments(Iterable<Json> rows) {
   return byKey.values.toList();
 }
 
-/// Payments and refunds (the Payments tab): the status filter, then the payments. Tapping one opens its details.
+/// Whether a payment is what [search] asks for: every word of it in the shop's name, the order number, the payment ID,
+/// the amount, the status or the date. The long IDs, which the list doesn't show, count only for a long piece of one:
+/// "108" is an amount, not three digits somewhere inside an ID.
+bool paymentMatches(Json item, String search) {
+  final refund = _str(item['refund_status']);
+  final amount = formatPrice(item['amount'] ?? item['total_amount']);
+  final text = [
+    _str(item['vendor_name']),
+    if (_str(item['order_id']) case final id?) orderRef(id),
+    amount,
+    amount.replaceAll(',', ''),
+    paymentBadge(item['status']).label,
+    if (refund != null) refundBadge(refund).label,
+    formatDateTimeOf(_str(item['created_at'])),
+  ].whereType<String>().join(' ').toLowerCase();
+  final ids = '${item['order_id'] ?? ''} ${item['razorpay_payment_id'] ?? ''}'.toLowerCase();
+  return search.toLowerCase().split(RegExp(r'\s+')).every((word) => text.contains(word) || (word.length >= 8 && ids.contains(word)));
+}
+
+/// Payments and refunds (the Payments tab): the search and the status filter, then the payments. Tapping one opens its
+/// details. The API has no search, so while searching the older pages load too and the matches are picked here.
 class PaymentsScreen extends ConsumerStatefulWidget {
   const PaymentsScreen({super.key});
 
@@ -63,8 +86,25 @@ class PaymentsScreen extends ConsumerStatefulWidget {
 }
 
 class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
+  final _searchText = TextEditingController();
+  Timer? _debounce;
+  String _search = '';
   String _filter = 'all';
   int _pages = 1;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchText.dispose();
+    super.dispose();
+  }
+
+  void _onSearch(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted && text.trim() != _search) setState(() => _search = text.trim());
+    });
+  }
 
   String? get _status => _filters.firstWhere((f) => f.$1 == _filter).$3;
 
@@ -83,10 +123,20 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       if (query.value == null) break;
       pages.add(query.value!);
     }
-    final items = uniquePayments(pages.expand((page) => page.items));
+    final loaded = uniquePayments(pages.expand((page) => page.items));
+    final searching = _search.isNotEmpty;
+    final items = searching ? loaded.where((item) => paymentMatches(item, _search)).toList() : loaded;
     final first = queries.first;
     final fetchingNext = queries.length > 1 && queries.last.value == null && queries.last.isLoading;
     final hasNext = !fetchingNext && hasMorePages(pages, _pageSize, knownTotal: false);
+    // A search goes on through the older payments by itself.
+    final lookingFurther = searching && (fetchingNext || (hasNext && !queries.last.hasError && _pages < _searchPages));
+    if (lookingFurther && !fetchingNext) {
+      final next = _pages + 1;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _search.isNotEmpty && _pages == next - 1) setState(() => _pages = next);
+      });
+    }
 
     final Widget content;
     if (first.isLoading && !first.hasValue) {
@@ -99,6 +149,20 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
         message: 'Check your connection and try again.',
         actionLabel: 'Try again',
         onAction: () => ref.invalidate(userPaymentsProvider((status: _status, page: 1))),
+      );
+    } else if (items.isEmpty && lookingFurther) {
+      content = const SkeletonRows(key: ValueKey('looking'), count: 3, withLeading: true);
+    } else if (items.isEmpty && searching) {
+      content = EmptyState(
+        key: ValueKey('none-$_filter-$_search'),
+        icon: LucideIcons.search_x,
+        title: 'No payments match “$_search”.',
+        message: _filter == 'all' ? 'Try a shop name, an amount or an order number like #6E6488.' : 'Only ${_filters.firstWhere((f) => f.$1 == _filter).$2.toLowerCase()} payments are shown.',
+        actionLabel: _filter == 'all' ? null : 'Search all payments',
+        onAction: _filter == 'all' ? null : () => setState(() {
+          _filter = 'all';
+          _pages = 1;
+        }),
       );
     } else if (items.isEmpty) {
       content = EmptyState(
@@ -128,6 +192,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       onRefresh: _refresh,
       header: const PageHeader(title: 'Payments', back: false, subtitle: 'What you paid, and any refunds.', actions: [NotificationsBell()]),
       children: [
+        Padding(
+          padding: context.gutter,
+          child: SearchField(controller: _searchText, placeholder: 'Search payments', onChanged: _onSearch),
+        ),
         SegmentBar<String>(
           semanticLabel: 'Payment status',
           segments: [for (final (value, label, _) in _filters) Segment(value, label)],
@@ -213,7 +281,7 @@ class _PaymentRow extends StatelessWidget {
     if (onPressed == null) return Semantics(container: true, label: label, excludeSemantics: true, child: content(false));
     return Pressable(
       semanticLabel: label,
-      semanticHint: 'Opens the order',
+      semanticHint: 'Opens the payment',
       excludeChildSemantics: true,
       onPressed: () {
         Haptics.select();

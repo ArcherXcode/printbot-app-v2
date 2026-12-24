@@ -8,6 +8,7 @@ import '../../core/theme/tokens.dart';
 import '../../features/auth/auth_api.dart';
 import '../../features/auth/signup_rules.dart';
 import '../../ui/ui.dart';
+import 'auth_art.dart';
 import 'auth_scaffold.dart';
 import 'code_input.dart';
 
@@ -76,6 +77,7 @@ class _ConfirmResetScreenState extends ConsumerState<ConfirmResetScreen> {
 
   @override
   Widget build(BuildContext context) => AuthScaffold(
+      scene: AuthScene.security,
         back: true,
         title: 'Set a new password',
         subtitle: _knownEmail ? 'Enter the code we emailed you and choose a new password.' : 'Which email did we send the code to?',

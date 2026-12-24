@@ -120,6 +120,12 @@ void main() {
     await pump(tester, keyboard: 300);
     expect(bar(tester), greaterThan(500));
     expect(tester.getBottomLeft(find.byType(PbTabBar)).dy, 800);
+    // The page goes down to the keyboard, not further up (the search fields' blank half screen in 1.0.8).
+    expect(tester.getBottomLeft(find.byType(SingleChildScrollView).first).dy, 500);
+    expect(find.text('First 3').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, keyboard: 300, size: const Size(900, 1200));
+    expect(tester.getBottomLeft(find.byType(SingleChildScrollView).first).dy, 900, reason: 'the same beside the tablet navigation');
   });
 
   test('both are on until switched off, and the choice is kept', () async {

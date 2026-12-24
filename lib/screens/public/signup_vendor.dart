@@ -16,6 +16,7 @@ import '../../features/fees/fees.dart';
 import '../../features/device/app_settings.dart';
 import '../../ui/ui.dart';
 import 'alternative_sign_in.dart';
+import 'auth_art.dart';
 import 'auth_motion.dart';
 import 'auth_scaffold.dart';
 import 'auth_success.dart';
@@ -470,6 +471,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
         if (!didPop) _back();
       },
       child: AuthScaffold(
+      scene: AuthScene.shop,
         back: true,
         onBack: _back,
         title: _step.title,

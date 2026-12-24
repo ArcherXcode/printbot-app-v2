@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../ui/ui.dart';
+import 'auth_art.dart';
 
 /// What the screens inside an [AuthScaffold] need to know to fit in one view: whether the keyboard is open, and whether
 /// the screen is short.
@@ -37,7 +38,7 @@ class WhileNotTyping extends StatelessWidget {
 
 /// The frame of every signed-out screen, always one view without scrolling: the brand colour with the back arrow (or the
 /// wordmark) and the sign-up progress at the top, and a white card at the bottom, within reach of the thumb and only as
-/// tall as its form and footer, the title just above it. With the keyboard open the card sits on the keyboard and the
+/// tall as its form and footer, the title just above it and a picture ([AuthArt]) in the room left over. With the keyboard open the card sits on the keyboard and the
 /// footer goes; when little room is left the title moves up beside the back arrow. Only when even that can't fit (very
 /// large text, a phone on its side) does the card scroll.
 class AuthScaffold extends StatelessWidget {
@@ -51,6 +52,7 @@ class AuthScaffold extends StatelessWidget {
     this.onBack,
     this.progress,
     this.keepSubtitle = false,
+    this.scene = AuthScene.prints,
   });
 
   final List<Widget?> children;
@@ -63,6 +65,7 @@ class AuthScaffold extends StatelessWidget {
   /// room.
   final bool keepSubtitle;
   final VoidCallback? onBack;
+  final AuthScene scene;
 
   /// Segmented sign-up progress: (current, total), 1-based.
   final (int, int)? progress;
@@ -165,15 +168,18 @@ class AuthScaffold extends StatelessWidget {
           body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SurfaceScope(level: SurfaceLevel.brand, child: bar),
             Expanded(
-              child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (inline)
-                  const SizedBox(height: 6)
-                else
-                  SurfaceScope(
-                    level: SurfaceLevel.brand,
-                    child: Padding(padding: EdgeInsets.fromLTRB(20, typing ? 2 : 6, 20, typing ? 10 : (compact ? 16 : 24)), child: column(heading)),
-                  ),
-                Flexible(child: card),
+              child: CustomMultiChildLayout(delegate: _AuthLayout(), children: [
+                LayoutId(id: _Part.art, child: AuthArt(scene: scene)),
+                LayoutId(
+                  id: _Part.heading,
+                  child: inline
+                      ? const SizedBox(height: 6)
+                      : SurfaceScope(
+                          level: SurfaceLevel.brand,
+                          child: Padding(padding: EdgeInsets.fromLTRB(20, typing ? 2 : 6, 20, typing ? 10 : (compact ? 16 : 24)), child: column(heading)),
+                        ),
+                ),
+                LayoutId(id: _Part.card, child: card),
               ]),
             ),
           ]),
@@ -181,6 +187,25 @@ class AuthScaffold extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _Part { art, heading, card }
+
+/// The card at the bottom, as tall as it needs; the title on it; the picture in what is left above.
+class _AuthLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final heading = layoutChild(_Part.heading, BoxConstraints(minWidth: size.width, maxWidth: size.width, maxHeight: size.height)).height;
+    final card = layoutChild(_Part.card, BoxConstraints(minWidth: size.width, maxWidth: size.width, maxHeight: math.max(0, size.height - heading))).height;
+    final left = math.max(0.0, size.height - heading - card);
+    layoutChild(_Part.art, BoxConstraints.tight(Size(size.width, left)));
+    positionChild(_Part.art, Offset.zero);
+    positionChild(_Part.heading, Offset(0, left));
+    positionChild(_Part.card, Offset(0, left + heading));
+  }
+
+  @override
+  bool shouldRelayout(_AuthLayout old) => false;
 }
 
 /// The sign-up steps as short bars, the done ones white.
