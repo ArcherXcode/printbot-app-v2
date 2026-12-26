@@ -352,6 +352,7 @@ List<String> describeSettings(DraftFile file, String? serviceType, CheckoutCatal
 const _knownPhotoAspects = {
   'passport_photo': PhotoShape(35, 45, mm: (35, 45)),
   'stamp_photo': PhotoShape(20, 25, mm: (20, 25)),
+  'visa_photo': PhotoShape(51, 51, mm: (51, 51)),
   'photo_4x6': PhotoShape(4, 6, landscape: true, mm: (101.6, 152.4)),
   'photo_5x7': PhotoShape(5, 7, landscape: true, mm: (127, 177.8)),
   'photo_a4': PhotoShape(210, 297, landscape: true, mm: (210, 297)),

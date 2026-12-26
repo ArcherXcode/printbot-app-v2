@@ -4,6 +4,7 @@ import '../../features/chat/chat_availability.dart' show chatOverviewProvider;
 import '../../features/discovery/discovery_data.dart' show activeOrdersPreviewProvider, homeOrderDetailProvider;
 import '../../features/orders/notifications_bell.dart' show notificationHistoryProvider;
 import '../../features/orders/orders_data.dart' as orders show orderDetailProvider, orderHistoryProvider, sealedFileProvider;
+import '../../features/update/app_update.dart' show appUpdateProvider;
 import '../../screens/admin/data/admin_api.dart' show adminRevisionProvider;
 import '../../screens/customer/account/account_data.dart' show meProvider;
 import '../../screens/customer/support/tickets.dart' show supportTicketProvider, supportTicketsProvider;
@@ -47,6 +48,8 @@ void refreshForPush(ProviderContainer container, String? type, String? orderId) 
   }
   // For admins: the counts and lists that show it (["admin"]).
   if (type == 'payment.flagged' || type == 'refund.failed') container.read(adminRevisionProvider.notifier).bump();
+  // A newer version is out: Settings offers it without waiting for its hourly check.
+  if (isAppUpdate(type)) container.read(appUpdateProvider.notifier).check(force: true).ignore();
   // ["support", "tickets"]
   if (isSupportUpdate(type)) {
     container.invalidate(supportTicketsProvider);

@@ -58,6 +58,22 @@ bool isChatReply(Object? type) => _lower(type) == 'support.chat';
 /// Orders took stock: `inventory.*` (expoPrintbotApp lib/navigation/webDashboard.ts `isStockAlert`).
 bool isStockAlert(Object? type) => _lower(type).startsWith('inventory.');
 
+/// A new version of the app is ready (`app.update`): opens Settings with the update.
+bool isAppUpdate(Object? type) => _lower(type) == 'app.update';
+
+/// Where a notification that isn't about an order or a request leads, by role: the sign-in settings for a security
+/// change, the update, the shop's earnings, the shops waiting for approval. Null when there is nothing to open.
+PushPathTarget? noticeTarget(Object? type, Role? role) {
+  final kind = _lower(type);
+  final settings = switch (role) { Role.vendor => '/shop-settings', Role.admin => '/more/settings', _ => '/settings' };
+  if (opensSecureDevices(kind)) return const PushPathTarget('/secure-devices');
+  if (kind.startsWith('security.')) return PushPathTarget('$settings/account', tab: true);
+  if (isAppUpdate(kind)) return PushPathTarget(settings, tab: true);
+  if (kind == 'payout.sent' && role == Role.vendor) return const PushPathTarget('/earnings', tab: true);
+  if (kind == 'vendor.applied' && role == Role.admin) return const PushPathTarget('/shops', tab: true);
+  return null;
+}
+
 /// Where a tapped notification leads.
 sealed class PushTarget {
   const PushTarget();
@@ -99,10 +115,11 @@ class PushPathTarget extends PushTarget {
 String? pushOrderId(PushPayload payload) => payload.orderId ?? orderIdFromUrl(payload.url);
 
 /// The screen a tap opens (expoPrintbotApp components/notifications/PushNotificationsBridge.tsx `openResponse`), in
-/// the same order: a new secure device → Secure devices; a stock alert → the shop's stationery; a chat reply → the
+/// the same order: a security change, an update, a payout → its page; a stock alert → the shop's stationery; a chat reply → the
 /// chat; a support update → the conversation (or the list); no order → Notifications; otherwise the order.
 PushTarget pushTargetFor(PushPayload payload, Role? role) {
-  if (opensSecureDevices(payload.type)) return const PushPathTarget('/secure-devices');
+  final notice = noticeTarget(payload.type, role);
+  if (notice != null) return notice;
   if (isStockAlert(payload.type)) return const PushPathTarget('/stationery');
   // A reply in the live chat opens the chat (customers and shops; admins don't chat in the app).
   if (isChatReply(payload.type) && role != Role.admin) return const PushPathTarget('/support/chat');

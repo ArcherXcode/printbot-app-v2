@@ -30,6 +30,9 @@ const androidNewOrdersChannelId = 'new-orders';
 /// Replies and updates from PrintBot support: requests and live chat.
 const androidSupportChannelId = 'support';
 
+/// Account security, the shop's approval and payouts, and new versions of the app.
+const androidAccountChannelId = 'account';
+
 /// The channels: the first two as Expo created them. No sound of ours: the phone's own notification sound. Android keeps a channel
 /// as it was first created, so a change only shows after reinstalling the app.
 const pushChannels = [
@@ -53,6 +56,14 @@ const pushChannels = [
     id: androidSupportChannelId,
     name: 'Support messages',
     description: 'Replies in your support requests and live chat.',
+    importance: PushImportance.high,
+    vibrationPattern: [0, 250, 250, 250],
+    lockscreenVisibility: PushVisibility.private,
+  ),
+  PushChannel(
+    id: androidAccountChannelId,
+    name: 'Account and app',
+    description: 'Sign-ins and security changes, payouts and app updates.',
     importance: PushImportance.high,
     vibrationPattern: [0, 250, 250, 250],
     lockscreenVisibility: PushVisibility.private,

@@ -38,7 +38,7 @@ class _AppVersionSectionState extends ConsumerState<AppVersionSection> {
   void _open() {
     final phase = ref.read(appUpdateProvider).phase;
     if (phase == UpdatePhase.current || phase == UpdatePhase.failed || phase == UpdatePhase.idle) unawaited(ref.read(appUpdateProvider.notifier).check(force: true));
-    showPbSheet<void>(context, title: 'App update', cancelLabel: 'Close', builder: (_) => const UpdateBody());
+    showUpdateSheet(context);
   }
 
   @override
@@ -59,6 +59,9 @@ class _AppVersionSectionState extends ConsumerState<AppVersionSection> {
     ]);
   }
 }
+
+/// The update, over whatever is showing (Settings → App version, and a tap on the "Update available" notification).
+Future<void> showUpdateSheet(BuildContext context) => showPbSheet<void>(context, title: 'App update', cancelLabel: 'Close', builder: (_) => const UpdateBody());
 
 String _megabytes(int bytes) => '${(bytes / (1024 * 1024)).round()} MB';
 

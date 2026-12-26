@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 
 import '../api/json.dart';
 import '../auth/session.dart';
+import '../../features/update/update_widgets.dart' show showUpdateSheet;
+import '../navigation.dart' show rootNavigatorKey;
 import '../order_link.dart';
 import 'push.dart';
 import 'push_payload.dart';
@@ -250,6 +252,12 @@ class _PushNotificationsBridgeState extends ConsumerState<PushNotificationsBridg
           if (_disposed || ref.read(sessionProvider).status != SessionStatus.signedIn) return;
           if (tab) {
             widget.router.go(path);
+            if (isAppUpdate(payload.type)) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final root = rootNavigatorKey.currentContext;
+                if (root != null) showUpdateSheet(root);
+              });
+            }
           } else if (widget.router.state.uri.path != path) {
             // Already on that screen (the chat, opened again by its own reply's notification): stay, don't stack it.
             widget.router.push(path);

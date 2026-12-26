@@ -199,8 +199,9 @@ Future<void> _pumpFor(WidgetTester tester, Duration total, {Duration step = cons
 void main() {
   // -------------------------------------------------------------------------------------------------------------
   group('Android channels (push.ts ensureAndroidNotificationChannels)', () {
-    test('orders and new-orders as Expo created them, and support messages', () {
-      expect(pushChannels.map((c) => c.id), ['orders', 'new-orders', 'support']);
+    test('orders and new-orders as Expo created them, support messages, and the account', () {
+      expect(pushChannels.map((c) => c.id), ['orders', 'new-orders', 'support', 'account']);
+      expect(pushChannelFor('account').name, 'Account and app');
       final orders = pushChannels[0];
       expect(orders.name, 'Order updates');
       expect(orders.description, 'Accepted, printing, ready to collect and refunds for your orders.');
@@ -236,7 +237,7 @@ void main() {
       await push.ensureAndroidNotificationChannels();
       await push.ensureAndroidNotificationChannels();
       expect(platform.channelCalls, hasLength(2));
-      expect(platform.channelCalls.last.map((c) => c.id), ['orders', 'new-orders', 'support']);
+      expect(platform.channelCalls.last.map((c) => c.id), ['orders', 'new-orders', 'support', 'account']);
     });
   });
 
@@ -305,6 +306,14 @@ void main() {
       expect(target({'event_type': 'order.new', 'url': '/vendor/orders/o2'}, Role.vendor), const PushOrderTarget('o2'));
       expect(target({'type': 'payment.flagged', 'order_id': 'o3'}, Role.admin), const PushOrderTarget('o3'));
       expect(target({'type': 'order.ready', 'order_id': 'o1'}, null), const PushOrderTarget('o1'));
+      // Account notices, by role.
+      expect(target({'type': 'security.sign_in'}), const PushPathTarget('/settings/account', tab: true));
+      expect(target({'type': 'security.password_changed'}, Role.vendor), const PushPathTarget('/shop-settings/account', tab: true));
+      expect(target({'type': 'security.passkey_added'}, Role.admin), const PushPathTarget('/more/settings/account', tab: true));
+      expect(target({'type': 'app.update'}), const PushPathTarget('/settings', tab: true));
+      expect(target({'type': 'payout.sent'}, Role.vendor), const PushPathTarget('/earnings', tab: true));
+      expect(target({'type': 'vendor.applied'}, Role.admin), const PushPathTarget('/shops', tab: true));
+      expect(target({'type': 'review.new', 'order_id': 'o4'}, Role.vendor), const PushOrderTarget('o4'));
       // Nothing to open: Notifications.
       expect(target({'type': 'vendor.approved'}, Role.vendor), const PushPathTarget('/notifications'));
       expect(target({}), const PushPathTarget('/notifications'));

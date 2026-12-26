@@ -10,11 +10,15 @@ import '../../core/api/json.dart';
 import '../../core/auth/jwt.dart';
 import '../../core/auth/session.dart';
 import '../../core/offline/network_status.dart';
+import '../../core/navigation.dart' show rootNavigatorKey;
+import '../../core/push/push_payload.dart' show isAppUpdate, noticeTarget, opensSecureDevices;
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/offline/offline.dart';
 import '../../features/orders/common.dart';
 import '../../features/orders/notifications_bell.dart';
+import '../../features/update/app_update.dart' show appUpdateProvider;
+import '../../features/update/update_widgets.dart' show showUpdateSheet;
 import '../../ui/ui.dart';
 import 'orders/order_format.dart';
 
@@ -48,6 +52,20 @@ const Map<String, NotificationKind> _kinds = {
   'support.chat': (icon: LucideIcons.messages_square, tone: TileTone.brand, title: 'Reply from PrintBot support'),
   'document.edited': (icon: LucideIcons.file_pen, tone: TileTone.legal, title: 'Legal document edited'),
   'security.device_added': (icon: LucideIcons.shield_check, tone: TileTone.warning, title: 'New device for secure documents'),
+  'security.sign_in': (icon: LucideIcons.log_in, tone: TileTone.warning, title: 'New sign-in'),
+  'security.password_changed': (icon: LucideIcons.key_round, tone: TileTone.warning, title: 'Password changed'),
+  'security.two_factor_on': (icon: LucideIcons.shield_check, tone: TileTone.success, title: 'Two-step verification on'),
+  'security.two_factor_off': (icon: LucideIcons.shield_exclamation_point, tone: TileTone.warning, title: 'Two-step verification off'),
+  'security.passkey_added': (icon: LucideIcons.key_round, tone: TileTone.warning, title: 'Passkey added'),
+  'security.passkey_removed': (icon: LucideIcons.key_round, tone: TileTone.warning, title: 'Passkey removed'),
+  'security.google_linked': (icon: LucideIcons.key_round, tone: TileTone.warning, title: 'Google sign-in added'),
+  'security.google_unlinked': (icon: LucideIcons.key_round, tone: TileTone.warning, title: 'Google sign-in removed'),
+  'security.recovery_codes_created': (icon: LucideIcons.key_round, tone: TileTone.warning, title: 'New recovery codes'),
+  'security.recovery_code_used': (icon: LucideIcons.key_round, tone: TileTone.warning, title: 'Recovery code used'),
+  'payout.sent': (icon: LucideIcons.landmark, tone: TileTone.success, title: 'Payout sent'),
+  'review.new': (icon: LucideIcons.star, tone: TileTone.brand, title: 'New review'),
+  'vendor.applied': (icon: LucideIcons.store, tone: TileTone.brand, title: 'New shop to approve'),
+  'app.update': (icon: LucideIcons.download, tone: TileTone.brand, title: 'Update available'),
 };
 
 NotificationKind notificationKind(Object? type) {
@@ -65,7 +83,6 @@ NotificationKind notificationKind(Object? type) {
 }
 
 /// lib/navigation/tabLinks.ts and webDashboard.ts: where a notification without an order leads.
-bool opensSecureDevices(Object? type) => '${type ?? ''}'.toLowerCase() == 'security.device_added';
 bool isStockAlert(Object? type) => '${type ?? ''}'.toLowerCase().startsWith('inventory.');
 bool isSupportUpdate(Object? type) => '${type ?? ''}'.toLowerCase().startsWith('support.');
 
@@ -166,8 +183,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     if (item['read_at'] == null && id != null) _markRead(id);
     final type = item['type'];
     final role = ref.read(sessionProvider).role;
-    if (opensSecureDevices(type)) {
-      context.push('/secure-devices');
+    final notice = noticeTarget(type, role);
+    if (notice != null) {
+      if (isAppUpdate(type)) ref.read(appUpdateProvider.notifier).check(force: true).ignore();
+      notice.tab ? context.go(notice.path) : context.push(notice.path);
+      if (isAppUpdate(type)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final root = rootNavigatorKey.currentContext;
+          if (root != null) showUpdateSheet(root);
+        });
+      }
       return;
     }
     if (isStockAlert(type)) {
@@ -248,7 +273,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     PbText(hasUnread ? '$unreadCount unread' : "You're all caught up", variant: TextVariant.headline, tabular: true),
-                    PbText(hasUnread ? 'Tap one to open its order.' : 'New updates show up here.', variant: TextVariant.footnote, tone: TextTone.textSecondary),
+                    PbText(hasUnread ? 'Tap one to open it.' : 'New updates show up here.', variant: TextVariant.footnote, tone: TextTone.textSecondary),
                   ],
                 ),
               ),
@@ -337,7 +362,11 @@ class _NotificationRow extends StatelessWidget {
                     ? 'Opens Help and support'
                     : orderId != null
                         ? 'Opens the order'
-                        : null;
+                        : isAppUpdate(type)
+                            ? 'Opens the update'
+                            : '$type'.startsWith('security.')
+                                ? 'Opens your sign-in settings'
+                                : null;
     return Pressable(
       semanticLabel: '${unread ? 'Unread. ' : ''}${title != null ? '$title. ' : ''}$message. $time',
       semanticHint: hint,

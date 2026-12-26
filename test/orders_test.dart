@@ -12,6 +12,7 @@ import 'package:printbot/core/api/json.dart';
 import 'package:printbot/core/auth/jwt.dart';
 import 'package:printbot/core/auth/session.dart';
 import 'package:printbot/core/preferences.dart';
+import 'package:printbot/core/push/push_payload.dart' show opensSecureDevices;
 import 'package:printbot/core/theme/app_theme.dart';
 import 'package:printbot/data/badges.dart';
 import 'package:printbot/data/status.dart';
@@ -193,6 +194,8 @@ void main() {
       expect(notificationKind('ORDER.something').icon, LucideIcons.package);
       expect(notificationKind('refund.weird').tone, TileTone.warning);
       expect(notificationKind('x').icon, LucideIcons.bell);
+      expect(notificationKind('app.update').title, 'Update available');
+      expect(notificationKind('security.sign_in').title, 'New sign-in');
       expect(opensSecureDevices('security.device_added'), isTrue);
       expect(isStockAlert('inventory.low_stock'), isTrue);
       expect(isSupportUpdate('support.status'), isTrue);
