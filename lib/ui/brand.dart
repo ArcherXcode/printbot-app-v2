@@ -227,11 +227,9 @@ class _Gutter extends StatelessWidget {
 /// text on the header's blue (selected: white with blue text), in a 48 dp tap area; one that
 /// only states something is a tag ([asTag]) — beside the title when it is in a header's children.
 class BrandChip extends StatelessWidget {
-  const BrandChip({super.key, required this.label, this.value, this.icon, this.trailingIcon, this.onPressed, this.selected, this.semanticLabel, this.semanticHint, this.tone, this.toolbar = false});
+  const BrandChip({super.key, required this.label, this.value, this.icon, this.trailingIcon, this.onPressed, this.selected, this.semanticLabel, this.semanticHint, this.tone});
   final String label;
 
-  /// Beside a search field: as tall as it, with the same outline.
-  final bool toolbar;
   final Object? value;
   final IconData? icon, trailingIcon;
   final VoidCallback? onPressed;
@@ -256,13 +254,12 @@ class BrandChip extends StatelessWidget {
     final fg = onBrand ? (isSelected ? p.brandSurface : p.onBrand) : (isSelected ? p.onAccent : p.text);
     final muted = onBrand ? (isSelected ? p.brandSurface : p.onBrandSecondary) : (isSelected ? p.onAccent : p.textSecondary);
     final fill = onBrand ? (isSelected ? p.onBrand : p.brandOverlay) : (isSelected ? p.accent : p.surface);
-    final outline = onBrand ? Colors.transparent : (isSelected ? p.accent : (toolbar ? p.border : p.borderStrong));
-    final height = toolbar ? Layout.toolbarHeight : 36.0;
+    final outline = onBrand ? Colors.transparent : (isSelected ? p.accent : p.borderStrong);
     final spoken = semanticLabel ?? (value != null ? '$value $label' : label);
     Widget chip(bool pressed) => AnimatedContainer(
           duration: Motion.of(context, Motion.press),
-          constraints: BoxConstraints(minHeight: height),
-          padding: EdgeInsets.symmetric(horizontal: toolbar ? 16 : 12),
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: !pressed || isSelected ? fill : (onBrand ? Color.alphaBlend(p.brandOverlay, p.brandOverlay) : p.surfaceSunken),
             borderRadius: BorderRadius.circular(999),
@@ -285,7 +282,45 @@ class BrandChip extends StatelessWidget {
         onPressed!();
       },
       // The pill is drawn 36 dp tall; the tap area around it is 48 dp (Android's minimum, store checks).
-      builder: (context, pressed) => Padding(padding: EdgeInsets.symmetric(vertical: toolbar ? 0 : (touchTarget - 36) / 2), child: chip(pressed)),
+      builder: (context, pressed) => Padding(padding: const EdgeInsets.symmetric(vertical: (touchTarget - 36) / 2), child: chip(pressed)),
+    );
+  }
+}
+
+/// The sort or filter button beside a search field: a round icon button as tall as the field, with its outline. Filled
+/// when it's [active] (another order than the usual one, filters on). [label] is what a screen reader says.
+class ToolbarButton extends StatelessWidget {
+  const ToolbarButton({super.key, required this.icon, required this.label, required this.onPressed, this.active = false});
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pb;
+    final onBrand = SurfaceScope.of(context) == SurfaceLevel.brand;
+    final fill = onBrand ? (active ? p.onBrand : p.brandOverlay) : (active ? p.accent : p.surface);
+    final fg = onBrand ? (active ? p.brandSurface : p.onBrand) : (active ? p.onAccent : p.textSecondary);
+    return Pressable(
+      semanticLabel: label,
+      excludeChildSemantics: true,
+      onPressed: () {
+        Haptics.select();
+        onPressed();
+      },
+      builder: (context, pressed) => AnimatedContainer(
+        duration: Motion.of(context, Motion.press),
+        width: Layout.toolbarHeight,
+        height: Layout.toolbarHeight,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: !pressed || active ? fill : (onBrand ? Color.alphaBlend(p.brandOverlay, p.brandOverlay) : p.surfaceSunken),
+          shape: BoxShape.circle,
+          border: Border.all(color: onBrand ? Colors.transparent : (active ? p.accent : p.border)),
+        ),
+        child: Icon(icon, size: 20, color: fg),
+      ),
     );
   }
 }

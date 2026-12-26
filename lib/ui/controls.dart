@@ -640,7 +640,7 @@ class SegmentedControl<T> extends StatelessWidget {
   }
 }
 
-/// A list screen's tabs (All · In progress · Past, New · Accepted · Printing · Ready): the segmented control on the
+/// A list screen's tabs (All · In progress · Cancelled · Past, New · Accepted · Printing · Ready): the segmented control on the
 /// canvas in the gutter, with no card around it.
 class SegmentBar<T> extends StatelessWidget {
   const SegmentBar({super.key, required this.segments, required this.value, required this.onChanged, this.semanticLabel});

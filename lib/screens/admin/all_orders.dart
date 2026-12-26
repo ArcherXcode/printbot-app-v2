@@ -205,12 +205,10 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Admi
             Row(children: [
               Expanded(child: SearchField(controller: _search, placeholder: 'Ref, name or phone', onChanged: _onSearch)),
               const SizedBox(width: 8),
-              BrandChip(
-                toolbar: true,
+              ToolbarButton(
                 icon: LucideIcons.sliders_horizontal,
-                label: active.isNotEmpty ? 'Filters · ${active.length}' : 'Filters',
-                selected: active.isNotEmpty,
-                semanticLabel: active.isNotEmpty ? 'Filters, ${active.length} on' : 'Filters',
+                active: active.isNotEmpty,
+                label: active.isNotEmpty ? 'Filters, ${active.length} on' : 'Filters',
                 onPressed: _openFilters,
               ),
             ]),

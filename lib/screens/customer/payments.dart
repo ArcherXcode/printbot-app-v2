@@ -35,10 +35,10 @@ const _filters = [('all', 'All', null), ('paid', 'Paid', 'paid'), ('refunded', '
 
 /// The Orders page's sorts. The API lists the newest first; the others load the older payments too and sort here.
 const _sorts = [
-  ('newest', 'Newest first', 'Newest'),
-  ('oldest', 'Oldest first', 'Oldest'),
-  ('price_high', 'Amount: high to low', 'Highest'),
-  ('price_low', 'Amount: low to high', 'Lowest'),
+  ('newest', 'Newest first'),
+  ('oldest', 'Oldest first'),
+  ('price_high', 'Amount: high to low'),
+  ('price_low', 'Amount: low to high'),
 ];
 
 /// [items], newest first as the API sends them, in the order of one of [_sorts]; equal amounts stay newest first.
@@ -137,7 +137,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       title: 'Sort payments',
       cancelLabel: 'Close',
       builder: (sheetContext) => ListSection(children: [
-        for (final (value, label, _) in _sorts)
+        for (final (value, label) in _sorts)
           ListRow(
             title: label,
             selected: _sort == value,
@@ -169,7 +169,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
     final searching = _search.isNotEmpty;
     final sorted = _sort != 'newest';
     final items = sortPayments(searching ? loaded.where((item) => paymentMatches(item, _search)).toList() : loaded, _sort);
-    final (_, sortLabel, sortShort) = _sorts.firstWhere((s) => s.$1 == _sort);
+    final (_, sortLabel) = _sorts.firstWhere((s) => s.$1 == _sort);
     final first = queries.first;
     final fetchingNext = queries.length > 1 && queries.last.value == null && queries.last.isLoading;
     final hasNext = !fetchingNext && hasMorePages(pages, _pageSize, knownTotal: false);
@@ -239,20 +239,15 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
       children: [
         Padding(
           padding: context.gutter,
-          // As on Orders: the search and the sort side by side; stacked when large text leaves no room.
+          // As on Orders: the search and the sort button side by side.
           child: Builder(builder: (context) {
             final search = SearchField(controller: _searchText, placeholder: 'Search payments', onChanged: _onSearch);
-            final sort = BrandChip(
+            final sort = ToolbarButton(
               icon: LucideIcons.arrow_down_up,
-              trailingIcon: LucideIcons.chevron_down,
-              label: sortShort,
-              toolbar: true,
-              semanticLabel: 'Sorted ${sortLabel.toLowerCase()}. Change',
+              active: _sort != 'newest',
+              label: 'Sorted ${sortLabel.toLowerCase()}. Change',
               onPressed: _openSort,
             );
-            if (MediaQuery.textScalerOf(context).scale(10) > 13) {
-              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [search, const SizedBox(height: 8), Align(alignment: Alignment.centerLeft, child: sort)]);
-            }
             return Row(children: [Expanded(child: search), const SizedBox(width: 8), sort]);
           }),
         ),

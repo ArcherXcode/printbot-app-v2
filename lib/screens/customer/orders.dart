@@ -17,18 +17,18 @@ import 'order_detail.dart';
 import 'orders/order_format.dart';
 
 const _sorts = [
-  ('newest', 'Newest first', 'Newest'),
-  ('oldest', 'Oldest first', 'Oldest'),
-  ('price_high', 'Price: high to low', 'Highest'),
-  ('price_low', 'Price: low to high', 'Lowest'),
+  ('newest', 'Newest first'),
+  ('oldest', 'Oldest first'),
+  ('price_high', 'Price: high to low'),
+  ('price_low', 'Price: low to high'),
 ];
 
 const _pageSize = 20;
 
 /// Customer Orders (expoPrintbotApp app/(private)/(tabs)/(orders)/orders.tsx, §6 v4), laid out like Shops: a brand
-/// header (what's ready or in progress, search, sort) → a card overlapping it to show all, in-progress or past
-/// orders → order rows as cards, "In progress" then "Past" (paged as you scroll). Search and sort run on the server,
-/// so they cover every past page.
+/// header (what's ready or in progress, search, sort) → a card overlapping it to show all, in-progress,
+/// cancelled (rejected ones too) or past orders → order rows as cards (paged as you scroll); "All" is "In progress" then
+/// "Earlier". Search and sort run on the server, so they cover every page.
 class OrdersScreen extends ConsumerStatefulWidget {
   const OrdersScreen({super.key});
 
@@ -43,8 +43,8 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
   String _search = '';
   String _sort = 'newest';
   String _show = 'all';
-  int _pastPages = 1;
-  bool _hasMorePast = false, _fetchingMore = false;
+  int _pages = 1;
+  bool _hasMore = false, _fetchingMore = false;
 
   /// The order open beside the list on wide windows and foldables (ListDetail); phones push the order instead.
   String? _open;
@@ -81,19 +81,22 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       if (mounted && next != _search) {
         setState(() {
           _search = next;
-          _pastPages = 1;
+          _pages = 1;
         });
       }
     });
   }
 
-  /// RN's `onEndReached` (threshold 0.4 of the screen): the next page of past orders.
+  /// RN's `onEndReached` (threshold 0.4 of the screen): the next page of the list shown.
   void _onScroll() {
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
     if (position.extentAfter > position.viewportDimension * 0.4) return;
-    if (_show != 'active' && _hasMorePast && !_fetchingMore) setState(() => _pastPages++);
+    if (_show != 'active' && _hasMore && !_fetchingMore) setState(() => _pages++);
   }
+
+  /// The finished orders under the chosen tab.
+  String get _listStatus => switch (_show) { 'cancelled' => cancelledStatusList, 'past' => pastStatusList, _ => finishedStatusList };
 
   HistoryQuery _query(String status, int page, {bool filtered = true}) => (
         status: status,
@@ -105,12 +108,12 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       );
 
   Future<void> _refresh() async {
-    for (var page = 2; page <= _pastPages; page++) {
-      ref.invalidate(orderHistoryProvider(_query(pastStatusList, page)));
+    for (var page = 2; page <= _pages; page++) {
+      ref.invalidate(orderHistoryProvider(_query(_listStatus, page)));
     }
     await Future.wait([
       ref.refresh(orderHistoryProvider(_query(activeStatusList, 1)).future),
-      ref.refresh(orderHistoryProvider(_query(pastStatusList, 1)).future),
+      for (final status in {_listStatus, cancelledStatusList, pastStatusList}) ref.refresh(orderHistoryProvider(_query(status, 1)).future),
       ref.refresh(orderHistoryProvider(_query(activeStatusList, 1, filtered: false)).future),
     ].map((future) => future.catchError((_) => PageOf<Json>(items: const [], page: 1, limit: _pageSize, total: 0))));
   }
@@ -121,7 +124,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       title: 'Sort orders',
       cancelLabel: 'Close',
       builder: (sheetContext) => ListSection(children: [
-        for (final (value, label, _) in _sorts)
+        for (final (value, label) in _sorts)
           ListRow(
             title: label,
             selected: _sort == value,
@@ -129,7 +132,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
               if (_sort != value) {
                 setState(() {
                   _sort = value;
-                  _pastPages = 1;
+                  _pages = 1;
                 });
               }
               Navigator.of(sheetContext).pop();
@@ -142,26 +145,29 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
   @override
   Widget build(BuildContext context) {
     final activeQuery = ref.watch(orderHistoryProvider(_query(activeStatusList, 1)));
-    final pastQueries = [for (var page = 1; page <= _pastPages; page++) ref.watch(orderHistoryProvider(_query(pastStatusList, page)))];
+    final listQueries = [for (var page = 1; page <= _pages; page++) ref.watch(orderHistoryProvider(_query(_listStatus, page)))];
+    // The tabs' counts; their first page is then ready when one is chosen.
+    final cancelledTotal = ref.watch(orderHistoryProvider(_query(cancelledStatusList, 1))).value?.total;
+    final pastTotal = ref.watch(orderHistoryProvider(_query(pastStatusList, 1))).value?.total;
     // The headline counts every order in progress, whatever is being searched for.
     final summaryQuery = ref.watch(orderHistoryProvider(_query(activeStatusList, 1, filtered: false)));
 
     final activeItems = activeQuery.value?.items ?? const <Json>[];
     final active = sortActiveOrders(activeItems, _sort);
-    final pastPages = <PageOf<Json>>[];
-    for (final query in pastQueries) {
+    final listPages = <PageOf<Json>>[];
+    for (final query in listQueries) {
       final value = query.value;
       if (value == null) break;
-      pastPages.add(value);
+      listPages.add(value);
     }
-    final past = [for (final page in pastPages) ...page.items];
-    _hasMorePast = hasMorePages(pastPages, _pageSize);
-    _fetchingMore = pastQueries.length > 1 && pastQueries.last.value == null && pastQueries.last.isLoading;
+    final finished = [for (final page in listPages) ...page.items];
+    _hasMore = hasMorePages(listPages, _pageSize);
+    _fetchingMore = listQueries.length > 1 && listQueries.last.value == null && listQueries.last.isLoading;
 
-    final loading = (activeQuery.isLoading && !activeQuery.hasValue) || (pastQueries.first.isLoading && !pastQueries.first.hasValue);
-    final failed = (activeQuery.hasError || pastQueries.first.hasError) && active.isEmpty && past.isEmpty;
+    final showsActive = _show == 'all' || _show == 'active', showsFinished = _show != 'active';
+    final loading = (showsActive && activeQuery.isLoading && !activeQuery.hasValue) || (showsFinished && listQueries.first.isLoading && !listQueries.first.hasValue);
+    final failed = (showsActive && activeQuery.hasError && active.isEmpty) || (showsFinished && listQueries.first.hasError && finished.isEmpty);
     final activeTotal = activeQuery.value != null ? math.max(activeQuery.value!.total, active.length) : null;
-    final pastTotal = pastPages.isNotEmpty ? math.max(pastPages.first.total, past.length) : null;
 
     final summary = summaryQuery.value;
     final head = ordersHeadline(
@@ -169,14 +175,16 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
       inProgress: summary != null ? math.max(summary.total, summary.items.length) : 0,
       ready: summary?.items.where(isReadyOrder).length ?? 0,
     );
-    final (_, sortLabel, sortShort) = _sorts.firstWhere((s) => s.$1 == _sort, orElse: () => _sorts.first);
+    final (_, sortLabel) = _sorts.firstWhere((s) => s.$1 == _sort, orElse: () => _sorts.first);
     final offline = offlineNotice(ref, [
-      for (final query in [_query(activeStatusList, 1), _query(pastStatusList, 1)]) ?orderHistorySlot(query),
+      if (showsActive) ?orderHistorySlot(_query(activeStatusList, 1)),
+      if (showsFinished) ?orderHistorySlot(_query(_listStatus, 1)),
     ]);
 
     final sections = <({String title, List<Json> items})>[
-      if (!loading && _show != 'past' && active.isNotEmpty) (title: 'In progress', items: active),
-      if (!loading && _show != 'active' && past.isNotEmpty) (title: 'Past', items: past),
+      if (!loading && showsActive && active.isNotEmpty) (title: 'In progress', items: active),
+      if (!loading && showsFinished && finished.isNotEmpty)
+        (title: switch (_show) { 'cancelled' => 'Cancelled', 'past' => 'Past', _ => 'Earlier' }, items: finished),
     ];
 
     Widget content;
@@ -185,7 +193,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
     } else if (sections.isEmpty) {
       content = Padding(key: ValueKey('empty-$_show-$_search'), padding: const EdgeInsets.only(top: 4), child: _empty(failed, () {
         ref.invalidate(orderHistoryProvider(_query(activeStatusList, 1)));
-        ref.invalidate(orderHistoryProvider(_query(pastStatusList, 1)));
+        ref.invalidate(orderHistoryProvider(_query(_listStatus, 1)));
       }));
     } else {
       var index = 0;
@@ -237,22 +245,17 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            // The toolbar: the search and the sort menu side by side; stacked when large text leaves no room.
+            // The toolbar: the search and the sort button side by side.
             Padding(
               padding: context.gutter,
               child: Builder(builder: (context) {
                 final search = SearchField(controller: _searchText, placeholder: 'Search orders', onChanged: _onSearch);
-                final sort = BrandChip(
+                final sort = ToolbarButton(
                   icon: LucideIcons.arrow_down_up,
-                  trailingIcon: LucideIcons.chevron_down,
-                  label: sortShort,
-                  toolbar: true,
-                  semanticLabel: 'Sorted ${sortLabel.toLowerCase()}. Change',
+                  active: _sort != 'newest',
+                  label: 'Sorted ${sortLabel.toLowerCase()}. Change',
                   onPressed: _openSort,
                 );
-                if (MediaQuery.textScalerOf(context).scale(10) > 13) {
-                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [search, const SizedBox(height: 8), Align(alignment: Alignment.centerLeft, child: sort)]);
-                }
                 return Row(children: [Expanded(child: search), const SizedBox(width: 8), sort]);
               }),
             ),
@@ -262,10 +265,14 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
               segments: [
                 const Segment('all', 'All'),
                 Segment('active', 'In progress', count: activeTotal),
+                Segment('cancelled', 'Cancelled', count: cancelledTotal),
                 Segment('past', 'Past', count: pastTotal),
               ],
               value: _show,
-              onChanged: (value) => setState(() => _show = value),
+              onChanged: (value) => setState(() {
+                _show = value;
+                _pages = 1;
+              }),
             ),
             if (offline != null) ...[SizedBox(height: context.spacing.stackGap), offline],
             if (loading) ...[SizedBox(height: context.spacing.stackGap), const SkeletonRows(count: 5)],
@@ -298,7 +305,12 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> with ReloadOnResume
           actionLabel: 'Find a shop',
           onAction: () => context.go('/home'),
         ),
-      'past' => const EmptyState(icon: LucideIcons.package_search, title: 'No past orders yet.', message: 'Collected and cancelled orders show up here.'),
+      'cancelled' => const EmptyState(
+          icon: LucideIcons.circle_check,
+          title: 'No cancelled orders.',
+          message: 'Orders a shop rejects or that are cancelled show up here, with their refund.',
+        ),
+      'past' => const EmptyState(icon: LucideIcons.package_search, title: 'No past orders yet.', message: 'Orders you collected, and ones left at the shop, show up here.'),
       _ => EmptyState(icon: LucideIcons.package_search, title: 'No orders yet.', message: 'Orders you place show up here.', actionLabel: 'Find a shop', onAction: () => context.go('/home')),
     };
   }

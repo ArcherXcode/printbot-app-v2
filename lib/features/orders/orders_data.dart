@@ -20,8 +20,14 @@ typedef HistoryQuery = ({String? status, String? q, String? sort, int page, int 
 
 const activeStatusList = 'PAID,ACCEPTED,PRINTING,READY';
 
-/// Collected, not collected (closed after the pickup window) and cancelled orders.
-const pastStatusList = 'COMPLETED,UNCOLLECTED,REFUND_PENDING,REFUNDED,EXPIRED';
+/// Rejected by the shop, cancelled by PrintBot or past the shop's deadline: all of them are refunded.
+const cancelledStatusList = 'REFUND_PENDING,REFUNDED,EXPIRED';
+
+/// Collected, and not collected (closed after the pickup window).
+const pastStatusList = 'COMPLETED,UNCOLLECTED';
+
+/// Everything that is over, for "All": one list, so it pages newest first.
+const finishedStatusList = '$pastStatusList,$cancelledStatusList';
 
 /// Bumped when something outside the orders screens changes the customer's orders or payments: checkout placing an
 /// order (both) or refunding a payment (payments). The order lists (Orders, Home's preview) and the payments list watch

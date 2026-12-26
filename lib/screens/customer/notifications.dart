@@ -122,8 +122,10 @@ void openSupportTicket(BuildContext context, Role? role, String? ticketId) {
 }
 
 /// Notifications (expoPrintbotApp app/(private)/(notifications)/notifications.tsx, every role): a cobalt hero → a
-/// card overlapping it with the unread count and "Mark all read" → newest first, grouped by day in cards; unread rows
-/// are bold with a brand dot; tapping one opens its order for your role. Checks again every 30 s while open.
+/// card overlapping it with the unread count, "Mark all read" and "Clear all" → newest first, grouped by day in cards; unread rows
+/// are bold with a brand dot; tapping one opens its order for your role; its ⋯ menu marks
+/// it read or clears it, and so does swiping it left. Cleared ones stay on the server's records but aren't sent to the
+/// apps any more. Checks again every 30 s while open.
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -133,7 +135,10 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with ReloadOnResume {
   int _pages = 1;
-  bool _markingAll = false;
+  bool _markingAll = false, _clearingAll = false;
+
+  /// Cleared here; hidden at once, before the list loads again.
+  final _cleared = <String>{};
   PageOf<Json>? _previous;
   Timer? _poll;
 
@@ -176,6 +181,52 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     } finally {
       if (mounted) setState(() => _markingAll = false);
     }
+  }
+
+  Future<void> _clear(String id) async {
+    if (refuseOffline(ref.read(networkStatusProvider), 'Clearing notifications')) return;
+    try {
+      await ref.read(apiClientProvider).delete('/notifications/${Uri.encodeComponent(id)}');
+    } catch (error) {
+      toastApiError(error);
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _cleared.add(id));
+    ref.invalidate(notificationHistoryProvider);
+  }
+
+  Future<void> _clearAll(List<Json> shown) async {
+    if (refuseOffline(ref.read(networkStatusProvider), 'Clearing notifications')) return;
+    final ok = await confirmAction(
+      context,
+      title: 'Clear all notifications?',
+      message: "Your list is emptied here and on your other devices. Your orders aren't affected.",
+      confirmLabel: 'Clear all',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _clearingAll = true);
+    try {
+      await ref.read(apiClientProvider).delete('/notifications');
+      if (!mounted) return;
+      _cleared.addAll([for (final item in shown) ?asString(item['id'])]);
+      _pages = 1;
+      ref.invalidate(notificationHistoryProvider);
+    } catch (error) {
+      toastApiError(error);
+    } finally {
+      if (mounted) setState(() => _clearingAll = false);
+    }
+  }
+
+  void _menu(Json item, String title) {
+    final id = asString(item['id']);
+    if (id == null) return;
+    showActionSheet(context, title: title, options: [
+      if (item['read_at'] == null) SheetOption('Mark as read', () => _markRead(id)),
+      SheetOption('Clear', () => _clear(id), destructive: true),
+    ]);
   }
 
   void _open(Json item) {
@@ -229,12 +280,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
     final query = ref.watch(notificationHistoryProvider(_limit));
     if (query.value != null) _previous = query.value;
     final data = query.value ?? _previous;
-    final items = data?.items ?? const <Json>[];
+    final loaded = data?.items ?? const <Json>[];
+    final items = _cleared.isEmpty ? loaded : [for (final item in loaded) if (!_cleared.contains(item['id'])) item];
     final groups = groupNotificationsByDay(items);
     final total = data?.total ?? 0;
     final unreadCount = items.where((item) => item['read_at'] == null).length;
     final hasUnread = unreadCount > 0;
-    final hasMore = items.length < total && items.length < 100;
+    final hasMore = loaded.length < total && loaded.length < 100;
     final loading = data == null && query.isLoading;
 
     final Widget header;
@@ -258,7 +310,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
         padded: false,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
             AnimatedSwitcher(
               duration: Motion.of(context, Motion.press),
               child: IconTile(hasUnread ? LucideIcons.bell : LucideIcons.check_check, key: ValueKey(hasUnread), tone: hasUnread ? TileTone.brand : TileTone.success, size: 40),
@@ -278,10 +331,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                 ),
               ),
             ),
-            if (hasUnread) ...[
-              const SizedBox(width: 12),
-              PbButton(label: 'Mark all read', variant: ButtonVariant.tinted, size: ButtonSize.sm, loading: _markingAll, onPressed: _markAllRead),
-            ],
+            ]),
+            const SizedBox(height: 14),
+            Row(children: [
+              if (hasUnread) ...[
+                Expanded(child: PbButton(label: 'Mark all read', icon: LucideIcons.check_check, variant: ButtonVariant.tinted, size: ButtonSize.sm, fullWidth: true, loading: _markingAll, onPressed: _markAllRead)),
+                const SizedBox(width: 12),
+              ],
+              Expanded(child: PbButton(label: 'Clear all', icon: LucideIcons.trash, variant: ButtonVariant.secondary, size: ButtonSize.sm, fullWidth: true, loading: _clearingAll, onPressed: () => _clearAll(items))),
+            ]),
           ]),
         ),
       );
@@ -308,6 +366,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> with 
                       item: groups[g].items[i],
                       separator: i < groups[g].items.length - 1,
                       onPressed: () => _open(groups[g].items[i]),
+                      onMenu: (title) => _menu(groups[g].items[i], title),
+                      onRead: () => _markRead('${groups[g].items[i]['id']}'),
+                      onClear: () => _clear('${groups[g].items[i]['id']}'),
                     ),
                 ]),
               ),
@@ -335,10 +396,12 @@ const _gap = 12.0;
 
 /// One notification inside a day card: kind tile · title (bold when unread) · message · ref and time · unread dot.
 class _NotificationRow extends StatelessWidget {
-  const _NotificationRow({super.key, required this.item, required this.onPressed, required this.separator});
+  const _NotificationRow({super.key, required this.item, required this.onPressed, required this.separator, required this.onMenu, required this.onRead, required this.onClear});
   final Json item;
   final VoidCallback onPressed;
   final bool separator;
+  final ValueChanged<String> onMenu;
+  final VoidCallback onRead, onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -367,7 +430,7 @@ class _NotificationRow extends StatelessWidget {
                             : '$type'.startsWith('security.')
                                 ? 'Opens your sign-in settings'
                                 : null;
-    return Pressable(
+    final row = Pressable(
       semanticLabel: '${unread ? 'Unread. ' : ''}${title != null ? '$title. ' : ''}$message. $time',
       semanticHint: hint,
       excludeChildSemantics: true,
@@ -377,11 +440,10 @@ class _NotificationRow extends StatelessWidget {
       },
       builder: (context, pressed) => ColoredBox(
         color: pressed ? p.surfaceSunken : p.surface,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ConstrainedBox(
+        child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 64),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(context.design.listRow.paddingX, 14, 12, 14),
+              padding: EdgeInsets.fromLTRB(context.design.listRow.paddingX, 14, 0, 14),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 IconTile(kind.icon, tone: kind.tone, size: _tile),
                 const SizedBox(width: _gap),
@@ -414,6 +476,23 @@ class _NotificationRow extends StatelessWidget {
               ]),
             ),
           ),
+      ),
+    );
+    return SwipeActions(
+      actions: [
+        if (unread) SwipeAction(label: 'Read', tone: SwipeTone.accent, onPressed: onRead),
+        SwipeAction(label: 'Clear', tone: SwipeTone.danger, onPressed: onClear),
+      ],
+      child: ColoredBox(
+        color: p.surface,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: row),
+            Padding(
+              padding: const EdgeInsets.only(top: 2, right: 2),
+              child: PbIconButton(icon: LucideIcons.ellipsis, label: 'More for ${title ?? message}', size: 20, onPressed: () => onMenu(title ?? message)),
+            ),
+          ]),
           if (separator) Container(height: 0.6, margin: EdgeInsets.only(left: context.design.listRow.paddingX + _tile + _gap), color: p.border),
         ]),
       ),

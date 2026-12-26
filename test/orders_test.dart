@@ -392,8 +392,12 @@ Map<String, Object> _routes(RequestOptions options) {
               {'id': _readyOrder['id'], 'status': 'READY', 'total_price': 120, 'service_type': 'PASSPORT_PHOTOS', 'vendor_name': 'Photo Point', 'item_count': 1, 'created_at': _ago(const Duration(hours: 2))},
             ]
           : [
+              if (status.contains('REFUNDED'))
+                {'id': _cancelledOrder['id'], 'status': 'REFUND_PENDING', 'total_price': 45, 'service_type': 'NORMAL_PRINT', 'vendor_name': 'Quick Copy', 'item_count': 1, 'created_at': _ago(const Duration(days: 1))},
+              if (status.contains('COMPLETED')) ...[
               {'id': _collectedOrder['id'], 'status': 'COMPLETED', 'total_price': 150, 'service_type': 'HARD_BINDING', 'vendor_name': 'Bind It', 'item_count': 1, 'created_at': _ago(const Duration(days: 3))},
               {'id': 'o-unc-000003', 'status': 'UNCOLLECTED', 'total_price': 10, 'service_type': 'NORMAL_PRINT', 'vendor_name': 'Sharma Xerox', 'item_count': 1, 'created_at': _ago(const Duration(days: 9))},
+              ],
             ],
       'page': 1,
       'limit': 20,
@@ -413,6 +417,10 @@ Map<String, Object> _routes(RequestOptions options) {
       'limit': 30,
       'total': 2,
     },
+    'PATCH /notifications/n1/read': {'id': 'n1'},
+    'PATCH /notifications/read-all': {'read_all': true},
+    'DELETE /notifications/n1': {'deleted': true},
+    'DELETE /notifications': {'deleted_all': true},
     'GET /support/tickets': {
       'items': [
         {'id': 't1', 'user_id': 'u1', 'status': 'waiting_user', 'category': 'refund', 'subject': "Refund hasn't arrived", 'last_message': 'Could you share the UTR?', 'order_id': _cancelledOrder['id'], 'created_at': _ago(const Duration(days: 1))},
@@ -504,13 +512,15 @@ void screenTests() {
       // page_header_test.dart.)
       expect(find.text('1 order ready to collect'), findsOneWidget);
       expect(find.text('In progress'), findsWidgets);
-      expect(find.text('Past'), findsWidgets);
+      expect(find.text('Earlier'), findsOneWidget);
       expect(find.text('Photo Point'), findsOneWidget);
       expect(find.text('Pickup code ready'), findsOneWidget);
       expect(find.text('Pickup window closed'), findsOneWidget);
       // Ready orders come first under "In progress".
       expect(tester.getTopLeft(find.text('Photo Point')).dy, lessThan(tester.getTopLeft(find.text('Sharma Xerox').first).dy));
-      await tester.tap(find.text('Newest'));
+      // The sort is an icon beside the search; it says the order to screen readers.
+      expect(find.text('Newest'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Sorted newest first. Change'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Sort orders'), findsOneWidget);
       expect(find.text('Price: high to low'), findsOneWidget);
@@ -546,6 +556,65 @@ void screenTests() {
       await _pumpScreen(tester, '/orders/${_cancelledOrder['id']}', brightness: Brightness.dark);
       expect(find.text('Refund in progress'), findsWidgets);
       expect(find.textContaining("The shop couldn't print it: Printer broken"), findsOneWidget);
+      await _finish(tester);
+    });
+
+    testWidgets('Orders: Cancelled has the rejected and cancelled ones, Past the collected and not collected ones', (tester) async {
+      final http = await _pumpScreen(tester, '/orders');
+      Future<void> choose(String tab) async {
+        await tester.tap(find.textContaining(tab).first);
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      expect(find.text('Photo Point'), findsOneWidget);
+      expect(find.text('Quick Copy'), findsOneWidget, reason: 'All has everything');
+      await choose('Cancelled 2');
+      expect(find.text('Quick Copy'), findsOneWidget);
+      expect(find.text('Bind It'), findsNothing);
+      expect(find.text('Photo Point'), findsNothing);
+      await choose('Past 2');
+      expect(find.text('Bind It'), findsOneWidget);
+      expect(find.text('Quick Copy'), findsNothing);
+      await choose('In progress 2');
+      expect(find.text('Photo Point'), findsOneWidget);
+      expect(find.text('Bind It'), findsNothing);
+      final asked = {for (final r in http.requests) if (r.path == '/orders/history') r.queryParameters['status']};
+      expect(asked, {'PAID,ACCEPTED,PRINTING,READY', 'REFUND_PENDING,REFUNDED,EXPIRED', 'COMPLETED,UNCOLLECTED', 'COMPLETED,UNCOLLECTED,REFUND_PENDING,REFUNDED,EXPIRED'});
+      await _finish(tester);
+    });
+
+    testWidgets('Notifications: mark one read, clear one, clear all', (tester) async {
+      final http = await _pumpScreen(tester, '/notifications');
+      Future<void> wait() async {
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      bool sent(String method, String path) => http.requests.any((r) => r.method == method && r.path == path);
+      await tester.tap(find.bySemanticsLabel('More for Ready for pickup'));
+      await wait();
+      await tester.tap(find.text('Mark as read'));
+      await wait();
+      expect(sent('PATCH', '/notifications/n1/read'), isTrue);
+      await tester.tap(find.bySemanticsLabel('More for Ready for pickup'));
+      await wait();
+      await tester.tap(find.text('Clear').last);
+      await wait();
+      expect(sent('DELETE', '/notifications/n1'), isTrue);
+      expect(find.text('Ready for pickup'), findsNothing, reason: 'gone at once');
+      expect(find.text('Refund sent'), findsOneWidget);
+
+      await tester.tap(find.text('Clear all'));
+      await wait();
+      expect(find.text('Clear all notifications?'), findsOneWidget);
+      expect(sent('DELETE', '/notifications'), isFalse, reason: 'asks first');
+      await tester.tap(find.text('Clear all').last);
+      await wait();
+      expect(sent('DELETE', '/notifications'), isTrue);
+      expect(find.text('No notifications yet.'), findsOneWidget);
       await _finish(tester);
     });
 
@@ -629,13 +698,13 @@ void screenTests() {
       }
 
       expect(amounts(), ['₹120', '₹40', '₹60'], reason: 'newest first');
-      var shown = 'Newest';
-      for (final (choice, short, order) in [
-        ('Amount: high to low', 'Highest', ['₹120', '₹60', '₹40']),
-        ('Amount: low to high', 'Lowest', ['₹40', '₹60', '₹120']),
-        ('Oldest first', 'Oldest', ['₹60', '₹40', '₹120']),
+      var shown = 'newest first';
+      for (final (choice, order) in [
+        ('Amount: high to low', ['₹120', '₹60', '₹40']),
+        ('Amount: low to high', ['₹40', '₹60', '₹120']),
+        ('Oldest first', ['₹60', '₹40', '₹120']),
       ]) {
-        await tester.tap(find.text(shown));
+        await tester.tap(find.bySemanticsLabel('Sorted $shown. Change'));
         for (var i = 0; i < 6; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
@@ -643,9 +712,8 @@ void screenTests() {
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
-        expect(find.text(short), findsOneWidget);
         expect(amounts(), order, reason: choice);
-        shown = short;
+        shown = choice.toLowerCase();
       }
       await _finish(tester);
     });

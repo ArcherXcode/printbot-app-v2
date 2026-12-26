@@ -625,7 +625,7 @@ void main() {
       });
       await chat.app.pump(tester);
       expect(find.text('Reply from PrintBot support'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('Reply from PrintBot support')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^(?!More for).*Reply from PrintBot support')), findsOneWidget);
       await tap(tester, find.text('Reply from PrintBot support'));
       expect(find.text('the chat'), findsOneWidget);
       await finish(tester);
