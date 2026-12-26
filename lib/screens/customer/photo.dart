@@ -56,7 +56,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
     });
   }
 
-  Future<void> _save(DraftFile file, PhotoRender saved, bool unchanged, (int, int)? aspect, bool cropToSize) async {
+  Future<void> _save(DraftFile file, PhotoRender saved, bool unchanged, PhotoShape? aspect, bool cropToSize) async {
     if (unchanged && file.status != UploadStatus.failed) {
       Navigator.of(context).maybePop();
       return;
@@ -73,7 +73,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
       if (!mounted) return;
       // Upload the edited picture in place of the previous one.
       controller.stopPhotoCrop(file.key);
-      final photo = PhotoRender(rotation: _rotation, flipHorizontal: _flip, crop: _cropWanted, aspect: cropToSize ? aspectKeyOf(aspect) : null);
+      final photo = PhotoRender(rotation: _rotation, flipHorizontal: _flip, crop: _cropWanted, aspect: cropToSize ? aspect?.key : null);
       controller.updateFile(
         file.key,
         (f) => result == null
@@ -108,9 +108,9 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
     }
 
     final size = catalog?.photoSizes.where((s) => s.key == file.settings.photoSize).firstOrNull;
-    final aspect = isPhotoService(serviceType) ? photoAspect(file.settings.photoSize, size?.label) : null;
+    final aspect = isPhotoService(serviceType) ? (catalog == null ? photoAspect(file.settings.photoSize) : aspectOfSize(catalog, file.settings.photoSize)) : null;
     final cropToSize = _cropWanted && aspect != null;
-    final aspectKey = aspectKeyOf(aspect);
+    final aspectKey = aspect?.key;
     final saved = file.photo ?? unedited.copyWith(aspect: null);
     final source = file.originalPath ?? file.localPath;
     _measure(source);
@@ -119,6 +119,9 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
     final isUnedited = _rotation == 0 && !_flip && _cropWanted;
     final sizeLabel = size?.label ?? 'photo size';
     final ready = _sourceSize != null;
+    final (turnedWidth, turnedHeight) = ready ? rotatedSize(_sourceSize!.$1, _sourceSize!.$2, _rotation) : (0, 0);
+    final ratio = aspect?.ratioFor(turnedWidth, turnedHeight);
+    final ratioLabel = ratio == null ? '' : '${ratio.$1}:${ratio.$2}';
 
     return PbScreen(
       titleWidget: NavTitle(title: 'Edit photo', subtitle: aspect != null ? sizeLabel : file.name),
@@ -202,7 +205,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
                   alignment: Alignment.topLeft,
                   child: Wrap(spacing: 6, runSpacing: 6, children: [
                     if (aspect != null)
-                      _MetaPill(label: cropToSize ? 'Cropped to ${aspect.$1}:${aspect.$2}' : 'Full photo', service: true),
+                      _MetaPill(label: cropToSize ? 'Cropped to $ratioLabel' : 'Full photo', service: true),
                     if (_rotation != 0) _MetaPill(label: 'Rotated $_rotation°'),
                     if (_flip) const _MetaPill(label: 'Flipped'),
                   ]),
@@ -212,6 +215,8 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
           ),
         ),
         if (_error != null) PbBanner(inset: true, tone: BannerTone.danger, text: _error!),
+        if (aspect?.looksSoft(turnedWidth, turnedHeight) ?? false)
+          const PbBanner(inset: true, tone: BannerTone.warning, text: softPhotoText),
         Padding(
           padding: context.gutter,
           child: Container(
@@ -242,7 +247,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
         ),
         if (aspect != null)
           ListSection(
-            footer: 'Centres the photo at ${aspect.$1}:${aspect.$2} so it prints at the right size.',
+            footer: 'Centres the photo at $ratioLabel so it prints at the right size.',
             children: [
               ListRow(
                 icon: LucideIcons.crop,
@@ -264,13 +269,13 @@ class _Preview extends StatelessWidget {
   final (int, int) size;
   final int rotation;
   final bool flip;
-  final (int, int)? aspect;
+  final PhotoShape? aspect;
 
   @override
   Widget build(BuildContext context) {
     final (width, height) = size;
     final (outWidth, outHeight) = rotatedSize(width, height, rotation);
-    final crop = aspect != null ? centerCropRect(outWidth, outHeight, aspect!) : null;
+    final crop = aspect != null ? centerCropRect(outWidth, outHeight, aspect!.ratioFor(outWidth, outHeight)) : null;
     final ratio = crop != null ? crop.width / crop.height : outWidth / outHeight;
     final pixels = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round();
     return Semantics(

@@ -55,9 +55,21 @@ class PhotoSizeOption {
       : key = asString(json['key']) ?? '',
         label = asString(json['label']) ?? asString(json['key']) ?? '',
         photosPerCopy = asInt(json['photos_per_copy']) ?? 1,
-        pricePerCopy = asDouble(json['price_per_copy']) ?? 0;
+        pricePerCopy = asDouble(json['price_per_copy']) ?? 0,
+        sizeMm = _sizeMm(json['size_mm']),
+        landscape = asBool(json['landscape']);
   final String key, label;
   final int photosPerCopy;
+
+  /// One photo's size in mm, upright, and whether it lies down for a landscape picture; null from older servers.
+  final (double, double)? sizeMm;
+  final bool? landscape;
+
+  static (double, double)? _sizeMm(Object? json) {
+    final map = asJson(json);
+    final width = asDouble(map['width']) ?? 0, height = asDouble(map['height']) ?? 0;
+    return width > 0 && height > 0 ? (width, height) : null;
+  }
   final double pricePerCopy;
 }
 

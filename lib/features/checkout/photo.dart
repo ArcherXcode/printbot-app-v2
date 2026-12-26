@@ -7,6 +7,10 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import 'photo_shape.dart';
+
+export 'photo_shape.dart';
+
 /// Photo edits (expoPrintbotApp lib/checkout/imageProcessing.ts) with the pure-Dart `image` package, off the UI thread:
 /// decode once with the orientation fixed, downscale to the long-edge cap, rotate, flip, crop, and always re-encode as
 /// JPEG (so any format the phone gives becomes one the server takes). Location and other EXIF data are dropped.
@@ -18,8 +22,8 @@ class PhotoEdits {
   final int rotation;
   final bool flipHorizontal;
 
-  /// Centre-crop to this width:height ratio (portrait), e.g. (35, 45) for passport photos.
-  final (int, int)? aspect;
+  /// Centre-crop to this print shape; it lies down for a landscape picture when the size does.
+  final PhotoShape? aspect;
 }
 
 class ProcessedPhoto {
@@ -28,29 +32,9 @@ class ProcessedPhoto {
   final int width, height;
 }
 
-/// Where the crop screen put the frame: a rectangle in the picture's pixels after turning it [rotation] degrees.
-class CropResult {
-  const CropResult({required this.rotation, required this.left, required this.top, required this.width, required this.height});
-  final int rotation, left, top, width, height;
-}
-
 /// Long edge cap: plenty for 300 dpi A4 prints while keeping uploads reasonable.
 const maxPhotoLongEdge = 4096;
 const _jpegQuality = 92;
-
-/// The centred crop of a [width]×[height] picture to [aspect], or null when it already has that shape. Floored so the
-/// rectangle stays inside the picture.
-({int x, int y, int width, int height})? centerCropRect(int width, int height, (int, int) aspect) {
-  final target = aspect.$1 / aspect.$2;
-  final current = width / height;
-  if (!target.isFinite || target <= 0 || (current - target).abs() < 0.005) return null;
-  if (current > target) {
-    final cropWidth = (height * target).floor();
-    return (x: ((width - cropWidth) / 2).floor(), y: 0, width: cropWidth, height: height);
-  }
-  final cropHeight = (width / target).floor();
-  return (x: 0, y: ((height - cropHeight) / 2).floor(), width: width, height: cropHeight);
-}
 
 /// The image type of a picture file, from its name.
 String imageMimeOf(String path, [String? reported]) {
@@ -60,15 +44,6 @@ String imageMimeOf(String path, [String? reported]) {
     'webp' => 'image/webp',
     _ => 'image/jpeg',
   };
-}
-
-/// Normalises a rotation to 0, 90, 180 or 270.
-int normalizeRotation(int degrees) => ((degrees % 360) + 360) % 360;
-
-/// The picture's size after rotating it.
-(int, int) rotatedSize(int width, int height, int rotation) {
-  final r = normalizeRotation(rotation);
-  return r == 90 || r == 270 ? (height, width) : (width, height);
 }
 
 /// The size of a picture file as decoded (the files made here carry no orientation tag).
@@ -92,8 +67,7 @@ Future<ProcessedPhoto> renderPhoto(String sourcePath, PhotoEdits edits, {String?
     target: await _target(folder),
     rotation: normalizeRotation(edits.rotation),
     flip: edits.flipHorizontal,
-    aspectWidth: edits.aspect?.$1,
-    aspectHeight: edits.aspect?.$2,
+    aspect: edits.aspect,
   );
   final result = await compute(_render, job);
   return ProcessedPhoto(path: result.path, width: result.width, height: result.height);
@@ -130,13 +104,13 @@ _Result _write(img.Image image, String target) {
   return (path: target, width: image.width, height: image.height);
 }
 
-_Result _render(({String source, String target, int rotation, bool flip, int? aspectWidth, int? aspectHeight}) job) {
+_Result _render(({String source, String target, int rotation, bool flip, PhotoShape? aspect}) job) {
   // Downscale first so rotating a 48 MP photo doesn't work on a full-size buffer.
   var image = _capped(_decode(job.source));
   if (job.rotation != 0) image = img.copyRotate(image, angle: job.rotation);
   if (job.flip) image = img.flipHorizontal(image);
-  if (job.aspectWidth != null && job.aspectHeight != null) {
-    final rect = centerCropRect(image.width, image.height, (job.aspectWidth!, job.aspectHeight!));
+  if (job.aspect case final shape?) {
+    final rect = centerCropRect(image.width, image.height, shape.ratioFor(image.width, image.height));
     if (rect != null) image = img.copyCrop(image, x: rect.x, y: rect.y, width: rect.width, height: rect.height);
   }
   return _write(image, job.target);

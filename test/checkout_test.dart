@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -209,13 +210,41 @@ void main() {
     });
 
     test('photo crop ratios from keys and labels', () {
-      expect(photoAspect('passport_photo'), (35, 45));
-      expect(photoAspect('custom', 'Visa (51 x 51 mm)'), (51, 51));
-      expect(photoAspect('custom', 'Wallet (6.4×9 cm)'), (64, 90));
+      expect(photoAspect('passport_photo')?.key, '35:45');
+      expect(photoAspect('custom', 'Visa (51 x 51 mm)')?.key, '51:51');
+      expect(photoAspect('custom', 'Wallet (6.4×9 cm)')?.key, '64:90');
       expect(photoAspect('custom', 'Postcard'), isNull);
-      expect(aspectKeyOf(aspectOfSize(c, 'stamp_photo')), '20:25');
+      expect(aspectOfSize(c, 'stamp_photo')?.key, '20:25');
       expect(formatBytes(1536), '2 KB');
       expect(formatBytes(5 * 1024 * 1024), '5.0 MB');
+    });
+
+    test('prints lie down for a landscape picture, passport and stamp photos never', () {
+      expect(photoAspect('photo_4x6')!.ratioFor(3000, 2000), (6, 4));
+      expect(photoAspect('photo_4x6')!.ratioFor(2000, 3000), (4, 6));
+      expect(photoAspect('photo_a4')!.ratioFor(3000, 2000), (297, 210));
+      expect(photoAspect('passport_photo')!.ratioFor(3000, 2000), (35, 45));
+      expect(photoAspect('stamp_photo')!.ratioFor(3000, 2000), (20, 25));
+      // The server's answer goes first, also for a size this app doesn't know.
+      CheckoutCatalog sizes(Json more) => CheckoutCatalog({'options': {'photo_sizes': [{'key': 'visa', 'label': 'Visa', ...more}]}});
+      final visa = aspectOfSize(sizes({'size_mm': {'width': 50.8, 'height': 60}, 'landscape': false}), 'visa')!;
+      expect((visa.key, visa.ratioFor(900, 100)), ('508:600', (508, 600)));
+      expect(aspectOfSize(sizes(const {}), 'visa'), isNull);
+    });
+
+    test('small photos are pointed out below 150 DPI, as the server counts it', () {
+      final passport = photoAspect('passport_photo')!, print = photoAspect('photo_4x6')!;
+      expect(passport.dpiFor(350, 450), closeTo(254, 0.1));
+      expect(passport.looksSoft(150, 200), isTrue);
+      expect(passport.looksSoft(210, 270), isFalse);
+      // The same picture is as sharp lying down as standing up.
+      expect(print.dpiFor(1200, 800), closeTo(200, 0.1));
+      expect(print.dpiFor(800, 1200), closeTo(200, 0.1));
+      expect(print.looksSoft(800, 500), isTrue);
+      expect(print.looksSoft(null, null), isFalse);
+      final small = uploadedFile('p', kind: DraftFileKind.image).copyWith(width: 150, height: 193, settings: const PrintSettings(photoSize: 'passport_photo'));
+      expect(photoLooksSoft(c, 'PASSPORT_PHOTOS', small), isTrue);
+      expect(photoLooksSoft(c, 'NORMAL_PRINT', small), isFalse);
     });
 
     test('shop hours and turnaround', () {
@@ -237,6 +266,63 @@ void main() {
       expect(centerCropRect(350, 450, (35, 45)), isNull);
       expect(rotatedSize(4000, 3000, 270), (3000, 4000));
       expect(normalizeRotation(-90), 270);
+    });
+
+    test('a frame moves to another print size around the same spot of the whole picture', () {
+      // The left third of a landscape picture framed for a passport, zoomed in twice.
+      const frame = CropResult(rotation: 0, left: 200, top: 500, width: 778, height: 1000);
+      final wide = refitFrame(frame, (3000, 2000), photoAspect('photo_4x6')!);
+      expect([wide.width, wide.height], [closeTo(1500, 3), closeTo(1000, 3)]);
+      expect([wide.left, wide.top], [0, closeTo(500, 3)], reason: 'moved in from the edge');
+      final back = refitFrame(frame, (3000, 2000), photoAspect('passport_photo')!);
+      expect([back.left, back.top, back.width, back.height], [closeTo(200, 2), closeTo(500, 2), closeTo(778, 2), closeTo(1000, 2)]);
+      // Turned on the crop screen: the picture stands up, and so does the print.
+      final turned = refitFrame(const CropResult(rotation: 90, left: 0, top: 0, width: 2000, height: 2571), (3000, 2000), photoAspect('photo_4x6')!);
+      expect((turned.rotation, turned.left, turned.top, turned.width, turned.height), (90, 0, 0, 2000, 3000));
+      // Kept with the draft.
+      final file = DraftFile.fromJson(jsonDecode(jsonEncode(const DraftFile(key: 'k', kind: DraftFileKind.image, name: 'a.jpg', mimeType: 'image/jpeg', localPath: '/c', originalPath: '/b', wholePath: '/a', frame: frame, settings: PrintSettings()).copyWith(progress: 1).toJson())) as Map<String, dynamic>);
+      expect((file.wholePath, file.originalPath, file.frame?.left, file.frame?.height), ('/a', '/b', 200, 1000));
+    });
+
+    testWidgets('another photo size cuts a framed photo from the whole picture again', (tester) async {
+      final folder = Directory.systemTemp.createTempSync('printbot-reframe-test');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      FlutterSecureStorage.setMockInitialValues({});
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async => folder.path);
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+      await tester.runAsync(() async {
+        // 600×400: red, with a blue block on the right that the passport frame leaves out.
+        final picture = img.Image(width: 600, height: 400);
+        img.fill(picture, color: img.ColorRgb8(255, 0, 0));
+        img.fillRect(picture, x1: 400, y1: 0, x2: 599, y2: 399, color: img.ColorRgb8(0, 0, 255));
+        final whole = '${folder.path}/whole.jpg';
+        File(whole).writeAsBytesSync(img.encodeJpg(picture, quality: 100));
+        const frame = CropResult(rotation: 0, left: 0, top: 0, width: 311, height: 400);
+        final cut = await cropPhoto(whole, frame, folder: folder.path);
+        final file = DraftFile(
+          key: 'p', kind: DraftFileKind.image, name: 'p.jpg', mimeType: 'image/jpeg', status: UploadStatus.uploaded, //
+          localPath: cut.path, originalPath: cut.path, wholePath: whole, frame: frame, width: cut.width, height: cut.height,
+          photo: const PhotoRender(aspect: '35:45'), settings: const PrintSettings(photoSize: 'photo_4x6', copies: 1),
+        );
+        final c = await container(saved: {CheckoutController.storageKey: jsonEncode(CheckoutState(draftId: '1', vendor: const DraftVendor(id: 'v1', name: 'S'), serviceType: 'PASSPORT_PHOTOS', files: [file]).toJson())});
+        final checkout = c.read(checkoutProvider.notifier);
+        DraftFile now() => c.read(checkoutProvider).file('p')!;
+        img.Image printed() => img.decodeJpg(File(now().localPath).readAsBytesSync())!;
+
+        // 4×6 lies down like the picture: the whole of it, blue block and all, not a slice of the passport cut.
+        expect(await checkout.cropToPhotoSize('p', photoAspect('photo_4x6')), isTrue);
+        checkout.cancelAllUploads();
+        expect((now().width, now().height, now().photo?.aspect), (600, 400, '4:6'));
+        expect(printed().getPixel(590, 200).b, greaterThan(200));
+        // And back: the passport frame the customer chose.
+        expect(await checkout.cropToPhotoSize('p', photoAspect('passport_photo')), isTrue);
+        checkout.cancelAllUploads();
+        expect([now().width, now().height], [closeTo(311, 2), 400]);
+        expect(printed().getPixel(300, 200).r, greaterThan(200));
+        expect(now().frame?.width, 311);
+        expect(await checkout.cropToPhotoSize('p', photoAspect('passport_photo')), isFalse, reason: 'already right');
+      });
     });
 
     test('edits are made upright, turned clockwise, flipped, cropped and saved as JPEG', () async {
@@ -265,7 +351,7 @@ void main() {
       final t = img.decodeJpg(File(turned.path).readAsBytesSync())!;
       expect((t.width, t.height), (40, 20));
       expect(reddish(t.getPixel(35, 10)) && bluish(t.getPixel(5, 10)), isTrue);
-      final edited = await renderPhoto(upright.path, const PhotoEdits(rotation: 90, flipHorizontal: true, aspect: (1, 1)), folder: folder.path);
+      final edited = await renderPhoto(upright.path, const PhotoEdits(rotation: 90, flipHorizontal: true, aspect: PhotoShape(1, 1)), folder: folder.path);
       final e = img.decodeJpg(File(edited.path).readAsBytesSync())!;
       expect((e.width, e.height), (20, 20));
       expect(edited.path.endsWith('.jpg'), isTrue);
@@ -679,7 +765,7 @@ void main() {
         theme: buildTheme(Brightness.light),
         home: Builder(builder: (context) => Center(
               child: TextButton(
-                onPressed: () async => result = await CropScreen.open(context, path: '/tmp/missing.jpg', size: (400, 300), aspect: (35, 45), label: 'Passport photo'),
+                onPressed: () async => result = await CropScreen.open(context, path: '/tmp/missing.jpg', size: (400, 300), aspect: const PhotoShape(35, 45), label: 'Passport photo'),
                 child: const Text('open'),
               ),
             )),
@@ -694,6 +780,29 @@ void main() {
       expect((result!.rotation, result!.top, result!.height), (0, 0, 300));
       expect(result!.width, closeTo(233, 1));
       expect(result!.left, closeTo(83, 1));
+    });
+
+    testWidgets('Crop: a 4×6 frame lies down for a landscape photo and stands up once it is turned', (tester) async {
+      CropResult? result;
+      await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Builder(builder: (context) => TextButton(
+              onPressed: () async => result = await CropScreen.open(context, path: '/tmp/missing.jpg', size: (400, 300), aspect: photoAspect('photo_4x6')!, label: '4×6'),
+              child: const Text('open'),
+            )),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('4×6 · 6:4'), findsOneWidget);
+      await tester.tap(find.text('Rotate right'));
+      await tester.pumpAndSettle();
+      expect(find.text('4×6 · 4:6'), findsOneWidget);
+      await tester.tap(find.text('Rotate left'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect((result!.rotation, result!.left, result!.width), (0, 0, 400));
+      expect(result!.height, closeTo(267, 1));
     });
   });
 }

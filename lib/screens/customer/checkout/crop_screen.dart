@@ -20,14 +20,14 @@ class CropScreen extends StatefulWidget {
   final String path;
   final (int, int) size;
 
-  /// width:height to keep, e.g. (35, 45).
-  final (int, int) aspect;
+  /// The print's shape; for sizes that can lie down the frame follows the picture as it's turned.
+  final PhotoShape aspect;
 
   /// The print size's name, e.g. "Passport photo (35×45 mm)".
   final String? label;
 
   /// Opens the crop screen over everything (rising like a sheet); the frame chosen, or null when cancelled.
-  static Future<CropResult?> open(BuildContext context, {required String path, required (int, int) size, required (int, int) aspect, String? label}) =>
+  static Future<CropResult?> open(BuildContext context, {required String path, required (int, int) size, required PhotoShape aspect, String? label}) =>
       Navigator.of(context, rootNavigator: true).push<CropResult>(
         MaterialPageRoute(fullscreenDialog: true, builder: (_) => CropScreen(path: path, size: size, aspect: aspect, label: label)),
       );
@@ -79,6 +79,8 @@ class _CropScreenState extends State<CropScreen> with SingleTickerProviderStateM
     return Size(w.toDouble(), h.toDouble());
   }
 
+  (int, int) get _ratio => widget.aspect.ratioFor(_image.width.toInt(), _image.height.toInt());
+
   double get _minScale => math.max(_frame.width / _image.width, _frame.height / _image.height);
   double get _maxScale => _minScale * 6;
 
@@ -105,7 +107,7 @@ class _CropScreenState extends State<CropScreen> with SingleTickerProviderStateM
   /// Fits the frame to the space and the photo to the frame (first layout, after turning it).
   void _layout(Size area) {
     final available = Size(math.max(1, area.width - 48), math.max(1, area.height - 48));
-    final ratio = widget.aspect.$1 / widget.aspect.$2;
+    final ratio = _ratio.$1 / _ratio.$2;
     final width = math.min(available.width, available.height * ratio);
     final height = width / ratio;
     _frame = Rect.fromCenter(center: area.center(Offset.zero), width: width, height: height);
@@ -189,7 +191,7 @@ class _CropScreenState extends State<CropScreen> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final top = MediaQuery.viewPaddingOf(context).top;
     final bottom = MediaQuery.viewPaddingOf(context).bottom;
-    final ratio = '${widget.aspect.$1}:${widget.aspect.$2}';
+    final ratio = '${_ratio.$1}:${_ratio.$2}';
     return AnnotatedRegion(
       value: brandStatusBar(context, darkBottom: true),
       child: Scaffold(

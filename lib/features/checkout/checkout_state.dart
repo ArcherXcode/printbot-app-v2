@@ -267,11 +267,11 @@ class CheckoutController extends Notifier<CheckoutState> {
   /// The photo size changed: crops the photo again when the new size has another ratio, keeping its rotation and flip,
   /// and uploads it in place of the old one. Until then the file counts as uploading, so it can't be ordered with the
   /// old crop. False when the crop is already right.
-  Future<bool> cropToPhotoSize(String key, (int, int)? aspect) async {
+  Future<bool> cropToPhotoSize(String key, PhotoShape? aspect) async {
     final file = state.file(key);
     if (file == null || file.kind != DraftFileKind.image) return false;
     final edits = file.photo ?? unedited.copyWith(aspect: null);
-    final wanted = edits.crop ? aspectKeyOf(aspect) : null;
+    final wanted = edits.crop ? aspect?.key : null;
     final making = _making[key];
     if (wanted == (making != null ? making.aspect : edits.aspect)) return false;
 
@@ -282,9 +282,14 @@ class CheckoutController extends Notifier<CheckoutState> {
     // The old crop is dropped right away: a retry after an interruption must not upload it for the new size.
     updateFile(key, (f) => f.copyWith(status: UploadStatus.uploading, progress: 0, error: null, uploaded: null, localPath: source, photo: edits.copyWith(aspect: null)));
     try {
-      final rendered = await renderPhoto(source, PhotoEdits(rotation: edits.rotation, flipHorizontal: edits.flipHorizontal, aspect: edits.crop ? aspect : null));
+      // Framed by hand: the new shape is cut from the whole picture, around the same spot, not from the old cut.
+      final whole = file.wholePath, frame = file.frame;
+      final base = whole != null && frame != null && edits.crop && aspect != null
+          ? (await cropPhoto(whole, refitFrame(frame, await photoSize(whole), aspect))).path
+          : source;
+      final rendered = await renderPhoto(base, PhotoEdits(rotation: edits.rotation, flipHorizontal: edits.flipHorizontal, aspect: edits.crop ? aspect : null));
       if (!identical(_making[key], crop)) return true;
-      updateFile(key, (f) => f.copyWith(localPath: rendered.path, width: rendered.width, height: rendered.height, mimeType: 'image/jpeg', photo: edits.copyWith(aspect: wanted)));
+      updateFile(key, (f) => f.copyWith(localPath: rendered.path, originalPath: base, width: rendered.width, height: rendered.height, mimeType: 'image/jpeg', photo: edits.copyWith(aspect: wanted)));
       unawaited(startUpload(key));
     } catch (_) {
       if (!identical(_making[key], crop)) return true;

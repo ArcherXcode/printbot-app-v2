@@ -5,7 +5,6 @@ import 'package:uuid/uuid.dart';
 
 import 'draft.dart';
 import 'photo.dart';
-import 'rules.dart';
 import '../../core/share/shared_files.dart';
 
 /// expoPrintbotApp lib/checkout/pickers.ts: documents from the system picker, photos from the photo picker or the
@@ -55,6 +54,8 @@ DraftFile _draft({
   required PrintSettings settings,
   int? size,
   String? originalPath,
+  String? wholePath,
+  CropResult? frame,
   int? width,
   int? height,
   PhotoRender? photo,
@@ -66,6 +67,8 @@ DraftFile _draft({
       mimeType: mimeType,
       localPath: path,
       originalPath: originalPath,
+      wholePath: wholePath,
+      frame: frame,
       size: size,
       width: width,
       height: height,
@@ -96,12 +99,12 @@ Future<PickResult> pickDocuments(PrintSettings settings) async {
 
 /// Asks the customer where to crop: the picture (already upright), its size and the ratio to keep. Null when they
 /// cancel.
-typedef CropAsk = Future<CropResult?> Function(String path, (int, int) size, (int, int) aspect);
+typedef CropAsk = Future<CropResult?> Function(String path, (int, int) size, PhotoShape aspect);
 
 /// A photo as a draft, made the way the Expo app makes it: an upright JPEG (centre-cropped to [aspect] for photo prints
-/// unless [crop] already framed it), named `name.jpg`. Edits later start from the whole upright photo (or, after the
-/// crop screen, the framed one, as after Android's crop screen in the Expo app).
-Future<DraftFile> _photoDraft(String path, String name, PrintSettings settings, (int, int)? aspect, {CropResult? crop}) async {
+/// unless [crop] already framed it), named `name.jpg`. Edits later start from the whole upright photo, or after the
+/// crop screen from the framed part; the whole one is kept then too, for a change of photo size.
+Future<DraftFile> _photoDraft(String path, String name, PrintSettings settings, PhotoShape? aspect, {CropResult? crop}) async {
   final ProcessedPhoto upright, processed;
   if (crop != null) {
     processed = upright = await cropPhoto(path, crop);
@@ -115,10 +118,12 @@ Future<DraftFile> _photoDraft(String path, String name, PrintSettings settings, 
     mimeType: 'image/jpeg',
     path: processed.path,
     originalPath: upright.path,
+    wholePath: crop == null ? null : path,
+    frame: crop,
     width: processed.width,
     height: processed.height,
     settings: settings,
-    photo: unedited.copyWith(aspect: aspectKeyOf(aspect)),
+    photo: unedited.copyWith(aspect: aspect?.key),
   );
 }
 
@@ -126,7 +131,7 @@ Future<DraftFile> _photoDraft(String path, String name, PrintSettings settings, 
 /// prints) one photo is picked and [crop] asks where to frame it, locked to that ratio — the Flutter version of the
 /// Android crop screen the Expo app opens; without [crop] it is centre-cropped. The photo editor then lets the customer
 /// rotate, flip and re-crop.
-Future<PickResult> pickPhotos(String source, PrintSettings settings, (int, int)? aspect, {CropAsk? crop}) async {
+Future<PickResult> pickPhotos(String source, PrintSettings settings, PhotoShape? aspect, {CropAsk? crop}) async {
   final picker = ImagePicker();
   final cropping = aspect != null && crop != null;
   final List<XFile> assets;
@@ -163,7 +168,7 @@ Future<PickResult> pickPhotos(String source, PrintSettings settings, (int, int)?
 
 /// Files shared from another app as order files. [settingsFor] returns null for a kind the service doesn't take;
 /// photos are prepared like picked ones (centre-cropped to [aspect] for photo prints).
-Future<PickResult> sharedToDrafts(List<SharedFile> shared, PrintSettings? Function(DraftFileKind kind) settingsFor, (int, int)? aspect) async {
+Future<PickResult> sharedToDrafts(List<SharedFile> shared, PrintSettings? Function(DraftFileKind kind) settingsFor, PhotoShape? aspect) async {
   final files = <DraftFile>[];
   final skipped = <String>[];
   for (final file in shared) {

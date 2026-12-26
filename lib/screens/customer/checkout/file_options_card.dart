@@ -138,6 +138,15 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
                       Expanded(child: PbText(problem, variant: TextVariant.footnote, tone: TextTone.dangerText)),
                     ]),
                   ),
+                if (photoLooksSoft(widget.catalog, _type, shown))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Padding(padding: const EdgeInsets.only(top: 2), child: Icon(LucideIcons.triangle_exclamation_point, size: 14, color: p.warningText)),
+                      const SizedBox(width: 6),
+                      Expanded(child: PbText(softPhotoText, variant: TextVariant.footnote, color: p.warningText)),
+                    ]),
+                  ),
                 if (expanded) FadeSlideIn(offset: 6, child: _body(context, settings, isPhotos, copies)),
               ]),
             ),

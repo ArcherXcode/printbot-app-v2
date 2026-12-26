@@ -4,6 +4,7 @@ import '../../core/api/json.dart';
 import '../../data/models.dart';
 import 'catalog.dart';
 import 'draft.dart';
+import 'photo_shape.dart';
 import '../../data/page_selection.dart';
 
 /// expoPrintbotApp lib/checkout/rules.ts (and the bits of services.ts / vendorFormat.ts the checkout uses).
@@ -324,7 +325,7 @@ List<String> describeSettings(DraftFile file, String? serviceType, CheckoutCatal
     final finish = _optionLabel<PhotoFinishOption>(catalog?.photoFinishes, (o) => o.key, (o) => o.label, s.photoFinish);
     if (finish != null) parts.add(finish);
     parts.add(copies == 1 ? '1 copy' : '$copies copies');
-    if (size != null) parts.add('${size.photosPerCopy * copies} photos');
+    if (size != null) parts.add('${size.photosPerCopy * copies} ${size.photosPerCopy * copies == 1 ? 'photo' : 'photos'}');
   } else {
     if (s.pageSize != null) parts.add(s.pageSize!);
     final mixed = describePageOverrides(file.kind == DraftFileKind.document && file.uploaded != null ? pageOverrides(file) : null);
@@ -349,32 +350,44 @@ List<String> describeSettings(DraftFile file, String? serviceType, CheckoutCatal
 }
 
 const _knownPhotoAspects = {
-  'passport_photo': (35, 45),
-  'stamp_photo': (20, 25),
-  'photo_4x6': (4, 6),
-  'photo_5x7': (5, 7),
-  'photo_a4': (210, 297),
+  'passport_photo': PhotoShape(35, 45, mm: (35, 45)),
+  'stamp_photo': PhotoShape(20, 25, mm: (20, 25)),
+  'photo_4x6': PhotoShape(4, 6, landscape: true, mm: (101.6, 152.4)),
+  'photo_5x7': PhotoShape(5, 7, landscape: true, mm: (127, 177.8)),
+  'photo_a4': PhotoShape(210, 297, landscape: true, mm: (210, 297)),
 };
 
-/// Crop aspect (width:height, portrait) for a photo size, from its key or a "(35×45 mm)" label.
-(int, int)? photoAspect(String? photoSizeKey, [String? label]) {
+/// The shape of a photo size, from its key or a "(35×45 mm)" label.
+PhotoShape? photoAspect(String? photoSizeKey, [String? label]) {
   if (photoSizeKey != null && _knownPhotoAspects[photoSizeKey] != null) return _knownPhotoAspects[photoSizeKey];
   final match = label == null ? null : RegExp(r'(\d+(?:\.\d+)?)\s*[×x]\s*(\d+(?:\.\d+)?)', caseSensitive: false).firstMatch(label);
   if (match == null) return null;
   final a = double.parse(match.group(1)!);
   final b = double.parse(match.group(2)!);
   if (a <= 0 || b <= 0) return null;
-  // Prints are portrait; decimals are scaled to whole numbers.
+  // Given upright; decimals are scaled to whole numbers.
   final scale = a == a.roundToDouble() && b == b.roundToDouble() ? 1 : 10;
-  return ((math.min(a, b) * scale).round(), (math.max(a, b) * scale).round());
+  return PhotoShape((math.min(a, b) * scale).round(), (math.max(a, b) * scale).round(), landscape: true);
 }
 
-/// "35:45", to compare and store a crop ratio.
-String? aspectKeyOf((int, int)? aspect) => aspect == null ? null : '${aspect.$1}:${aspect.$2}';
+/// The shape of one of the shop's photo sizes; null when it has none. The shop's own answer about the size in mm and
+/// whether it lies down goes first (servers before 26 Dec 2026 don't send them).
+PhotoShape? aspectOfSize(CheckoutCatalog catalog, String? sizeKey) {
+  final size = catalog.photoSizes.where((s) => s.key == sizeKey).firstOrNull;
+  final known = photoAspect(sizeKey, size?.label);
+  final mm = size?.sizeMm;
+  if (mm == null) return known;
+  final landscape = size?.landscape ?? known?.landscape ?? false;
+  return known != null
+      ? PhotoShape(known.width, known.height, landscape: landscape, mm: mm)
+      : PhotoShape((mm.$1 * 10).round(), (mm.$2 * 10).round(), landscape: landscape, mm: mm);
+}
 
-/// The crop ratio of one of the shop's photo sizes; null when it has none.
-(int, int)? aspectOfSize(CheckoutCatalog catalog, String? sizeKey) =>
-    photoAspect(sizeKey, catalog.photoSizes.where((s) => s.key == sizeKey).firstOrNull?.label);
+const softPhotoText = 'This photo is small for this size and may look blurry.';
+
+/// Whether [file] prints below 150 DPI at its photo size, so it may look blurry. The file is measured as it's sent.
+bool photoLooksSoft(CheckoutCatalog catalog, String? serviceType, DraftFile file) =>
+    file.isImage && isPhotoService(serviceType) && (aspectOfSize(catalog, file.settings.photoSize)?.looksSoft(file.width, file.height) ?? false);
 
 String formatBytes(int? bytes) {
   if (bytes == null || bytes <= 0) return '';

@@ -1,5 +1,6 @@
 import '../../core/api/json.dart';
 import '../../data/models.dart' show UploadedInfo;
+import 'photo_shape.dart';
 
 export '../../data/models.dart' show UploadedInfo;
 
@@ -218,6 +219,8 @@ class DraftFile {
     required this.settings,
     this.size,
     this.originalPath,
+    this.wholePath,
+    this.frame,
     this.width,
     this.height,
     this.status = UploadStatus.uploading,
@@ -232,6 +235,11 @@ class DraftFile {
   final DraftFileKind kind;
   final int? size, width, height;
   final String? originalPath, error;
+
+  /// Framed on the crop screen: the whole picture, and the frame put there. [originalPath] is then what the frame cut
+  /// out; another photo size cuts it from the whole picture again.
+  final String? wholePath;
+  final CropResult? frame;
   final UploadStatus status;
   final double progress;
   final UploadedInfo? uploaded;
@@ -247,6 +255,7 @@ class DraftFile {
     String? name,
     String? mimeType,
     String? localPath,
+    String? originalPath,
     Object? size = _keep,
     Object? width = _keep,
     Object? height = _keep,
@@ -264,7 +273,9 @@ class DraftFile {
         name: name ?? this.name,
         mimeType: mimeType ?? this.mimeType,
         localPath: localPath ?? this.localPath,
-        originalPath: originalPath,
+        originalPath: originalPath ?? this.originalPath,
+        wholePath: wholePath,
+        frame: frame,
         size: identical(size, _keep) ? this.size : size as int?,
         width: identical(width, _keep) ? this.width : width as int?,
         height: identical(height, _keep) ? this.height : height as int?,
@@ -285,6 +296,8 @@ class DraftFile {
         'size': size,
         'localUri': localPath,
         'originalUri': originalPath,
+        'wholeUri': wholePath,
+        'frame': frame?.toJson(),
         'width': width,
         'height': height,
         'status': status.name,
@@ -304,6 +317,8 @@ class DraftFile {
         size: asInt(json['size']),
         localPath: asString(json['localUri']) ?? '',
         originalPath: asString(json['originalUri']),
+        wholePath: asString(json['wholeUri']),
+        frame: json['frame'] is Map ? CropResult.fromJson(json['frame']) : null,
         width: asInt(json['width']),
         height: asInt(json['height']),
         status: UploadStatus.from(json['status']),
