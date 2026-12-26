@@ -13,6 +13,7 @@ import '../../features/checkout/photo.dart';
 import '../../features/checkout/rules.dart';
 import '../../ui/ui.dart';
 import 'checkout/common.dart';
+import 'checkout/crop_screen.dart';
 
 /// Photo editor (expoPrintbotApp app/(private)/(checkout)/photo.tsx), opened with `?key=<file key>`: crop to the chosen
 /// size's ratio, rotate, flip. Opens on the edits the uploaded photo was made with, and always works from the picked
@@ -32,6 +33,9 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
   String? _error;
   (int, int)? _sourceSize;
   String? _sizedSource;
+
+  /// Framed again on the crop screen, not saved yet: the cut, the whole picture and the frame put on it.
+  ({String path, String whole, CropResult frame})? _framed;
 
   @override
   void didChangeDependencies() {
@@ -56,19 +60,64 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
     });
   }
 
+  /// The crop screen on the whole picture, starting where the frame was: drag and zoom to choose what prints.
+  Future<void> _adjust(DraftFile file, PhotoShape aspect, String label) async {
+    final whole = _framed?.whole ?? file.wholePath ?? file.originalPath ?? file.localPath;
+    final frame = _framed?.frame ?? file.frame;
+    try {
+      final size = await photoSize(whole);
+      if (!mounted) return;
+      final result = await CropScreen.open(
+        context,
+        path: whole,
+        size: size,
+        aspect: aspect,
+        label: label,
+        start: frame != null && _rotation == 0 ? refitFrame(frame, size, aspect) : null,
+        rotation: (frame?.rotation ?? 0) + _rotation,
+      );
+      if (result == null || !mounted) return;
+      setState(() {
+        _rendering = true;
+        _error = null;
+      });
+      final cut = await cropPhoto(whole, result);
+      if (!mounted) return;
+      setState(() {
+        _rendering = false;
+        _framed = (path: cut.path, whole: whole, frame: result);
+        _sizedSource = cut.path;
+        _sourceSize = (cut.width, cut.height);
+        // The cut is already turned.
+        _rotation = 0;
+        _cropWanted = true;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _rendering = false;
+          _error = "Couldn't edit this photo. Try picking it again.";
+        });
+      }
+    }
+  }
+
   Future<void> _save(DraftFile file, PhotoRender saved, bool unchanged, PhotoShape? aspect, bool cropToSize) async {
     if (unchanged && file.status != UploadStatus.failed) {
       Navigator.of(context).maybePop();
       return;
     }
     final controller = ref.read(checkoutProvider.notifier);
-    final source = file.originalPath ?? file.localPath;
+    final framed = _framed;
+    final source = framed?.path ?? file.originalPath ?? file.localPath;
     setState(() {
       _rendering = true;
       _error = null;
     });
     try {
-      final plain = _rotation == 0 && !_flip && !cropToSize;
+      final (width, height) = _sourceSize!;
+      // Nothing to turn or cut (the frame gave it its shape): the picture is used as it is.
+      final plain = _rotation == 0 && !_flip && (!cropToSize || centerCropRect(width, height, aspect!.ratioFor(width, height)) == null);
       final result = plain ? null : await renderPhoto(source, PhotoEdits(rotation: _rotation, flipHorizontal: _flip, aspect: cropToSize ? aspect : null));
       if (!mounted) return;
       // Upload the edited picture in place of the previous one.
@@ -77,8 +126,8 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
       controller.updateFile(
         file.key,
         (f) => result == null
-            ? f.copyWith(localPath: source, mimeType: 'image/jpeg', width: _sourceSize?.$1, height: _sourceSize?.$2, photo: photo)
-            : f.copyWith(localPath: result.path, mimeType: 'image/jpeg', width: result.width, height: result.height, photo: photo),
+            ? f.copyWith(originalPath: source, wholePath: framed?.whole, frame: framed?.frame, localPath: source, mimeType: 'image/jpeg', width: _sourceSize?.$1, height: _sourceSize?.$2, photo: photo)
+            : f.copyWith(originalPath: source, wholePath: framed?.whole, frame: framed?.frame, localPath: result.path, mimeType: 'image/jpeg', width: result.width, height: result.height, photo: photo),
       );
       unawaited(controller.startUpload(file.key));
       Haptics.success();
@@ -112,11 +161,11 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
     final cropToSize = _cropWanted && aspect != null;
     final aspectKey = aspect?.key;
     final saved = file.photo ?? unedited.copyWith(aspect: null);
-    final source = file.originalPath ?? file.localPath;
+    final source = _framed?.path ?? file.originalPath ?? file.localPath;
     _measure(source);
 
-    final unchanged = _rotation == saved.rotation && _flip == saved.flipHorizontal && (cropToSize ? aspectKey : null) == saved.aspect;
-    final isUnedited = _rotation == 0 && !_flip && _cropWanted;
+    final unchanged = _framed == null && _rotation == saved.rotation && _flip == saved.flipHorizontal && (cropToSize ? aspectKey : null) == saved.aspect;
+    final isUnedited = _framed == null && _rotation == 0 && !_flip && _cropWanted;
     final sizeLabel = size?.label ?? 'photo size';
     final ready = _sourceSize != null;
     final (turnedWidth, turnedHeight) = ready ? rotatedSize(_sourceSize!.$1, _sourceSize!.$2, _rotation) : (0, 0);
@@ -217,6 +266,25 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
         if (_error != null) PbBanner(inset: true, tone: BannerTone.danger, text: _error!),
         if (aspect?.looksSoft(turnedWidth, turnedHeight) ?? false)
           const PbBanner(inset: true, tone: BannerTone.warning, text: softPhotoText),
+        if (aspect != null)
+          ListSection(
+            footer: 'Prints at $ratioLabel. Adjust the photo to choose the part that prints.',
+            children: [
+              ListRow(
+                icon: LucideIcons.move,
+                iconTone: TileTone.photos,
+                title: 'Adjust photo',
+                subtitle: 'Move and zoom inside the frame',
+                onPressed: !ready || _rendering ? null : () => _adjust(file, aspect, sizeLabel),
+              ),
+              ListRow(
+                icon: LucideIcons.crop,
+                iconTone: TileTone.photos,
+                title: 'Crop to $sizeLabel',
+                trailing: PbSwitch(semanticLabel: 'Crop to $sizeLabel', value: cropToSize, onChanged: (value) => setState(() => _cropWanted = value)),
+              ),
+            ],
+          ),
         Padding(
           padding: context.gutter,
           child: Container(
@@ -236,6 +304,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
                   onPressed: isUnedited
                       ? null
                       : () => setState(() {
+                            _framed = null;
                             _rotation = 0;
                             _flip = false;
                             _cropWanted = true;
@@ -245,18 +314,6 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
             ]),
           ),
         ),
-        if (aspect != null)
-          ListSection(
-            footer: 'Centres the photo at $ratioLabel so it prints at the right size.',
-            children: [
-              ListRow(
-                icon: LucideIcons.crop,
-                iconTone: TileTone.photos,
-                title: 'Crop to $sizeLabel',
-                trailing: PbSwitch(semanticLabel: 'Crop to $sizeLabel', value: cropToSize, onChanged: (value) => setState(() => _cropWanted = value)),
-              ),
-            ],
-          ),
       ],
     );
   }

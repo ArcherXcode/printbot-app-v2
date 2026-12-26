@@ -38,6 +38,26 @@ class TabBarInset extends InheritedWidget {
   bool updateShouldNotify(TabBarInset old) => old.height != height;
 }
 
+/// A page opened from a tab's own page (an order, a payment, Account). Phones show no tab bar on it (lib/screens/shell.dart),
+/// so it keeps no room for one and gets back the room at the phone's bottom edge.
+class TabSubPage extends StatelessWidget {
+  const TabSubPage({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final window = MediaQueryData.fromView(View.of(context));
+    final compact = windowSizeOf(context) == WindowSize.compact;
+    return MediaQuery(
+      data: compact
+          ? media.copyWith(padding: media.padding.copyWith(bottom: window.padding.bottom), viewPadding: media.viewPadding.copyWith(bottom: window.viewPadding.bottom))
+          : media,
+      child: TabBarInset(height: 0, child: child),
+    );
+  }
+}
+
 /// How much of the top of a scrolling page its header covers: 0 when the page starts under the header.
 class HeaderInset extends InheritedWidget {
   const HeaderInset({super.key, required this.height, required super.child});

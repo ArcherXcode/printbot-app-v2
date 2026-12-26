@@ -61,6 +61,7 @@ import '../screens/vendor/past_orders.dart';
 import '../screens/vendor/prices.dart';
 import '../screens/vendor/stationery.dart';
 import '../screens/vendor/vendor_order.dart';
+import '../ui/hiding_bars.dart' show TabSubPage;
 import 'auth/jwt.dart';
 import 'auth/session.dart';
 import 'navigation.dart';
@@ -90,10 +91,10 @@ String homeFor(Role? role) => switch (role) {
 
 /// Screens only one role has (RN `Stack.Protected` / `Tabs.Protected`): anyone else is sent to their home.
 /// The order and payment pages, in each customer tab that opens them: they link to each other without leaving the tab.
-GoRoute _order(String path) => GoRoute(path: path, builder: (_, s) => OrderDetailScreen(orderId: s.pathParameters['id']!, fromPayment: s.uri.queryParameters['from'] == 'payment'));
-GoRoute _payment(String path) => GoRoute(
-      path: path,
-      builder: (_, s) => PaymentDetailScreen(id: s.pathParameters['id']!, initial: s.extra is Json ? s.extra! as Json : null, fromOrder: s.uri.queryParameters['from'] == 'order'),
+GoRoute _order(String path) => _subPage(path, (s) => OrderDetailScreen(orderId: s.pathParameters['id']!, fromPayment: s.uri.queryParameters['from'] == 'payment'));
+GoRoute _payment(String path) => _subPage(
+      path,
+      (s) => PaymentDetailScreen(id: s.pathParameters['id']!, initial: s.extra is Json ? s.extra! as Json : null, fromOrder: s.uri.queryParameters['from'] == 'order'),
     );
 
 bool _allowed(String path, Role? role) {
@@ -107,12 +108,17 @@ bool _allowed(String path, Role? role) {
   return true;
 }
 
-/// Settings, with Account inside it.
-GoRoute _settings(String path) => GoRoute(
-      path: path,
-      builder: (_, _) => const SettingsScreen(),
-      routes: [GoRoute(path: 'account', builder: (_, _) => const AccountScreen())],
-    );
+/// A page opened from a tab's own page, in that tab: phones hide the tab bar on it.
+GoRoute _subPage(String path, Widget Function(GoRouterState state) build, {List<RouteBase> routes = const []}) =>
+    GoRoute(path: path, builder: (_, s) => TabSubPage(child: build(s)), routes: routes);
+
+/// Settings, with Account inside it. It is a tab of its own, but for admins a page of More.
+GoRoute _settings(String path) {
+  final account = _subPage('account', (_) => const AccountScreen());
+  return path.startsWith('/')
+      ? GoRoute(path: path, builder: (_, _) => const SettingsScreen(), routes: [account])
+      : _subPage(path, (_) => const SettingsScreen(), routes: [account]);
+}
 
 GoRoute _route(String path, Widget Function(GoRouterState state) build, {bool modal = false}) => GoRoute(
       path: path,
@@ -180,7 +186,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       _route('/reset-password', (s) => ConfirmResetScreen(email: s.extra as String?)),
       _route('/legal/:key', (s) => PolicyScreen(policyKey: s.pathParameters['key']!)),
 
-      // ---- Customer tabs: Shop, Orders, Payments, Settings (an order opens inside its tab, with the tab bar) ----
+      // ---- Customer tabs: Shop, Orders, Payments, Settings (an order opens inside its tab, without the tab bar) ----
       StatefulShellRoute.indexedStack(
         // Follows an unfinished payment wherever the customer is (Expo's private layout mounts the same watcher).
         builder: (_, _, shell) => PendingPaymentWatcher(child: TabShell(shell: shell, tabs: customerTabs)),
@@ -222,12 +228,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [GoRoute(path: '/money', builder: (_, _) => const AdminMoneyScreen())]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/more', builder: (_, _) => const AdminMoreScreen(), routes: [
-              GoRoute(path: 'audit', builder: (_, _) => const AdminAuditScreen()),
-              GoRoute(path: 'coupons', builder: (_, _) => const AdminCouponsScreen()),
-              GoRoute(path: 'customers', builder: (_, _) => const AdminCustomersScreen()),
-              GoRoute(path: 'fees', builder: (_, _) => const AdminFeesScreen()),
-              GoRoute(path: 'system', builder: (_, _) => const AdminSystemScreen()),
-              GoRoute(path: 'tickets', builder: (_, _) => const AdminTicketsScreen()),
+              _subPage('audit', (_) => const AdminAuditScreen()),
+              _subPage('coupons', (_) => const AdminCouponsScreen()),
+              _subPage('customers', (_) => const AdminCustomersScreen()),
+              _subPage('fees', (_) => const AdminFeesScreen()),
+              _subPage('system', (_) => const AdminSystemScreen()),
+              _subPage('tickets', (_) => const AdminTicketsScreen()),
               _settings('settings'),
             ]),
           ]),

@@ -27,7 +27,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final router = GoRouter(initialLocation: '/a', routes: [
       StatefulShellRoute.indexedStack(builder: (_, _, shell) => TabShell(shell: shell, tabs: customerTabs.take(2).toList()), branches: [
-        StatefulShellBranch(routes: [GoRoute(path: '/a', builder: (_, _) => page('First', rows))]),
+        StatefulShellBranch(routes: [GoRoute(path: '/a', builder: (_, _) => page('First', rows), routes: [GoRoute(path: 'x', builder: (_, _) => TabSubPage(child: page('Inside', rows)))])]),
         StatefulShellBranch(routes: [GoRoute(path: '/b', builder: (_, _) => page('Second', rows))]),
       ]),
     ]);
@@ -94,6 +94,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Second 0'), findsOneWidget);
     expect(bar(tester), barAt);
+  });
+
+  for (final how in ['push', 'go']) {
+    testWidgets('a page opened from a tab has no tab bar, and Back brings it back ($how)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, tabBar: false);
+      final barAt = bar(tester);
+      await drag(tester, -5000);
+      final last = tester.getBottomLeft(find.text('First 39')).dy;
+      expect(find.semantics.byLabel(RegExp('tab 1 of 2')), findsOne);
+      final router = GoRouter.of(tester.element(find.byType(PbScreen).first));
+      how == 'push' ? router.push('/a/x').ignore() : router.go('/a/x');
+      await tester.pumpAndSettle();
+      expect(find.text('Inside 0'), findsOneWidget);
+      expect(bar(tester), greaterThanOrEqualTo(800));
+      expect(find.semantics.byLabel(RegExp('tab 1 of 2')), findsNothing);
+      // Its last row goes down to the phone's edge, not to where the bar was.
+      await tester.drag(find.text('Inside 3'), const Offset(0, -5000));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(find.text('Inside 39')).dy, inInclusiveRange(barAt, 780));
+      await tester.drag(find.text('Inside 38'), const Offset(0, 100));
+      await tester.pumpAndSettle();
+      expect(bar(tester), greaterThanOrEqualTo(800), reason: 'scrolling back up does not bring it');
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(bar(tester), barAt);
+      expect(tester.getBottomLeft(find.text('First 39')).dy, last, reason: 'the page is where it was left');
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('a page inside a tab keeps the side navigation of a tablet', (tester) async {
+    await pump(tester, size: const Size(1000, 800));
+    GoRouter.of(tester.element(find.byType(PbScreen).first)).go('/a/x');
+    await tester.pumpAndSettle();
+    expect(find.text('Inside 0'), findsOneWidget);
+    expect(find.byType(PbTabBar), findsNothing);
+    expect(find.byType(PbSidebar).evaluate().length + find.byType(PbNavRail).evaluate().length, 1);
   });
 
   testWidgets('the last row clears the tab bar', (tester) async {

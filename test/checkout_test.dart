@@ -804,5 +804,96 @@ void main() {
       expect((result!.rotation, result!.left, result!.width), (0, 0, 400));
       expect(result!.height, closeTo(267, 1));
     });
+
+    testWidgets('Crop: opens where the frame was put before, or turned', (tester) async {
+      const before = CropResult(rotation: 90, left: 40, top: 100, width: 140, height: 180);
+      CropResult? result;
+      Future<void> open({CropResult? start, int rotation = 0}) async {
+        await tester.pumpWidget(MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Builder(builder: (context) => TextButton(
+                onPressed: () async => result = await CropScreen.open(context, path: '/tmp/missing.jpg', size: (400, 300), aspect: const PhotoShape(35, 45), start: start, rotation: rotation),
+                child: const Text('open'),
+              )),
+        ));
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+      }
+
+      await open(start: before);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(result!.rotation, 90);
+      expect([result!.left, result!.top, result!.width, result!.height], [closeTo(40, 1), closeTo(100, 1), closeTo(140, 1), closeTo(180, 1)]);
+      await open(rotation: 450);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect((result!.rotation, result!.left, result!.width), (90, 0, 300));
+    });
+
+    testWidgets('Edit photo: Adjust photo moves the frame of a photo that was cropped around its middle', (tester) async {
+      final folder = Directory.systemTemp.createTempSync('printbot-adjust-test');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async => folder.path);
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+      // 600×400 as shared from another app: blue on the left (what should print), red elsewhere.
+      final picture = img.Image(width: 600, height: 400);
+      img.fill(picture, color: img.ColorRgb8(255, 0, 0));
+      img.fillRect(picture, x1: 0, y1: 0, x2: 149, y2: 399, color: img.ColorRgb8(0, 0, 255));
+      final whole = '${folder.path}/whole.jpg';
+      File(whole).writeAsBytesSync(img.encodeJpg(picture, quality: 100));
+      final photo = uploadedFile('p', kind: DraftFileKind.image).copyWith(localPath: whole, originalPath: whole, photo: const PhotoRender(aspect: '35:45'), settings: const PrintSettings(photoSize: 'passport_photo', copies: 1));
+      final draft = CheckoutState(draftId: '1', vendor: const DraftVendor(id: 'v1', name: 'Sharma Xerox'), serviceType: 'PASSPORT_PHOTOS', files: [photo]);
+      SharedPreferences.setMockInitialValues({CheckoutController.storageKey: jsonEncode(draft.toJson())});
+      FlutterSecureStorage.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final router = GoRouter(initialLocation: '/checkout/photo?key=p', routes: [GoRoute(path: '/checkout/photo', builder: (_, _) => const PhotoScreen())]);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          preferencesProvider.overrideWithValue(prefs),
+          checkoutCatalogProvider.overrideWith((ref, id) async => catalog()),
+        ],
+        child: MaterialApp.router(theme: buildTheme(Brightness.light), routerConfig: router),
+      ));
+      // Real time for the picture work, then frames for the screens.
+      Future<void> until(Finder finder) async {
+        for (var i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(finder, findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      await until(find.text('Done'));
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.ensureVisible(find.text('Adjust photo'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Adjust photo'));
+      await until(find.text('Crop photo'));
+      await tester.drag(find.bySemanticsLabel(RegExp('^Photo in the crop frame')), const Offset(900, 0));
+      await tester.pump();
+      await tester.tap(find.text('Done').last);
+      await until(find.text('Save photo'));
+      final container = ProviderScope.containerOf(tester.element(find.byType(PhotoScreen)));
+      await tester.tap(find.text('Save photo'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump(const Duration(milliseconds: 300));
+      container.read(checkoutProvider.notifier).cancelAllUploads();
+      final file = container.read(checkoutProvider).file('p')!;
+      expect((file.wholePath, file.frame?.left, file.photo?.aspect), (whole, 0, '35:45'));
+      expect([file.width, file.height], [closeTo(311, 1), 400]);
+      final printed = img.decodeJpg(File(file.localPath).readAsBytesSync())!;
+      expect(printed.getPixel(20, 200).b, greaterThan(200));
+      expect(printed.getPixel(300, 200).r, greaterThan(200));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
   });
 }

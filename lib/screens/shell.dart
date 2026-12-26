@@ -60,18 +60,21 @@ class TabShell extends ConsumerWidget {
       // The keyboard covers the bar, as it does the pages.
       final keyboard = MediaQuery.viewInsetsOf(context).bottom;
       final bar = PbTabBar.heightOf(context);
+      final path = shell.shellRouteContext.routerState.uri;
+      // Only the tabs' own pages (/orders) have the bar, not the ones opened from them (/orders/:id): those have Back.
+      final subPage = path.pathSegments.length > 1;
       final inset = math.max(0.0, bar - keyboard);
       // Pages run on under the floating bar (their last row clears it: TabBarInset). A screen reader gets them above it.
       final under = !MediaQuery.accessibleNavigationOf(context);
       return Scaffold(
         body: HideOnScroll(
           enabled: HideBarsSettings.tabBarOf(context),
-          showFor: shell.shellRouteContext.routerState.uri.path,
+          showFor: path.path,
           // The Scaffold has already made room for the keyboard: a page that made it again would end half way up.
           child: MediaQuery(
             data: MediaQuery.of(context).removePadding(removeBottom: true).removeViewInsets(removeBottom: true),
             child: Padding(
-              padding: EdgeInsets.only(bottom: under ? 0 : inset),
+              padding: EdgeInsets.only(bottom: under || subPage ? 0 : inset),
               child: TabBarInset(height: under ? inset : 0, child: HingeSafe(child: shell)),
             ),
           ),
@@ -81,17 +84,29 @@ class TabShell extends ConsumerWidget {
               left: 0,
               right: 0,
               bottom: -keyboard,
-              child: AnimatedBuilder(
-                animation: hidden,
-                builder: (_, child) => IgnorePointer(
-                  ignoring: hidden.value > 0.5,
-                  child: Transform.translate(
-                    // Its shadow goes too.
-                    offset: Offset(0, (bar + 16) * hidden.value),
-                    child: child,
-                  ),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: subPage ? 1 : 0),
+                duration: Motion.of(context, const Duration(milliseconds: 220)),
+                curve: Curves.easeOutCubic,
+                builder: (_, away, child) => AnimatedBuilder(
+                  animation: hidden,
+                  builder: (_, child) {
+                    final gone = math.max(away, hidden.value);
+                    return IgnorePointer(
+                      ignoring: subPage || gone > 0.5,
+                      child: Transform.translate(
+                        // Its shadow goes too.
+                        offset: Offset(0, (bar + 16) * gone),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: child,
                 ),
-                child: PbTabBar(tabs: tabs, index: shell.currentIndex, onSelect: _select),
+                child: ExcludeFocus(
+                  excluding: subPage,
+                  child: ExcludeSemantics(excluding: subPage, child: PbTabBar(tabs: tabs, index: shell.currentIndex, onSelect: _select)),
+                ),
               ),
             ),
           ]),

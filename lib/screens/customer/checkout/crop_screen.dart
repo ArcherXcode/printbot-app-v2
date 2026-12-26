@@ -14,7 +14,7 @@ import '../../../ui/ui.dart';
 /// turn it in 90° steps, then Done or Cancel. The photo always covers the frame. The cut itself is made afterwards with
 /// the `image` package (features/checkout/photo.dart `cropPhoto`).
 class CropScreen extends StatefulWidget {
-  const CropScreen({super.key, required this.path, required this.size, required this.aspect, this.label});
+  const CropScreen({super.key, required this.path, required this.size, required this.aspect, this.label, this.start, this.rotation = 0});
 
   /// An upright picture (no orientation tag) and its size in pixels.
   final String path;
@@ -26,10 +26,14 @@ class CropScreen extends StatefulWidget {
   /// The print size's name, e.g. "Passport photo (35×45 mm)".
   final String? label;
 
+  /// Where the frame was put before (in this shape); without one the photo starts centred, turned by [rotation].
+  final CropResult? start;
+  final int rotation;
+
   /// Opens the crop screen over everything (rising like a sheet); the frame chosen, or null when cancelled.
-  static Future<CropResult?> open(BuildContext context, {required String path, required (int, int) size, required PhotoShape aspect, String? label}) =>
+  static Future<CropResult?> open(BuildContext context, {required String path, required (int, int) size, required PhotoShape aspect, String? label, CropResult? start, int rotation = 0}) =>
       Navigator.of(context, rootNavigator: true).push<CropResult>(
-        MaterialPageRoute(fullscreenDialog: true, builder: (_) => CropScreen(path: path, size: size, aspect: aspect, label: label)),
+        MaterialPageRoute(fullscreenDialog: true, builder: (_) => CropScreen(path: path, size: size, aspect: aspect, label: label, start: start, rotation: rotation)),
       );
 
   @override
@@ -40,7 +44,7 @@ class CropScreen extends StatefulWidget {
 const _d = Palette.dark;
 
 class _CropScreenState extends State<CropScreen> with SingleTickerProviderStateMixin {
-  int _turns = 0;
+  late int _turns = normalizeRotation(widget.start?.rotation ?? widget.rotation) ~/ 90;
   double _scale = 1;
 
   /// The photo's centre, from the frame's centre, in screen points.
@@ -48,6 +52,7 @@ class _CropScreenState extends State<CropScreen> with SingleTickerProviderStateM
   Rect _frame = Rect.zero;
   String? _fittedFor;
   bool _interacting = false;
+  late CropResult? _start = widget.start;
 
   double _startScale = 1;
   Offset _startCenter = Offset.zero, _startFocal = Offset.zero;
@@ -117,6 +122,12 @@ class _CropScreenState extends State<CropScreen> with SingleTickerProviderStateM
     _settle.stop();
     _scale = _minScale;
     _center = Offset.zero;
+    if (_start case final start?) {
+      _start = null;
+      final image = _image;
+      _scale = (_frame.width / start.width).clamp(_minScale, _maxScale);
+      _center = _clamp(Offset(image.width / 2 - start.left - start.width / 2, image.height / 2 - start.top - start.height / 2) * _scale, _scale);
+    }
   }
 
   void _onScaleStart(ScaleStartDetails details) {
@@ -293,8 +304,12 @@ class _HeaderButton extends StatelessWidget {
           child: Container(
             constraints: const BoxConstraints(minHeight: 44),
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            alignment: Alignment.center,
-            child: PbText(label, variant: strong ? TextVariant.headline : TextVariant.body, color: strong ? _d.link : const Color(0xFFFFFFFF), maxScale: 1.4),
+            // As wide as its text, so Cancel and Done stay at the screen's edges.
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: PbText(label, variant: strong ? TextVariant.headline : TextVariant.body, color: strong ? _d.link : const Color(0xFFFFFFFF), maxScale: 1.4),
+            ),
           ),
         ),
       );
