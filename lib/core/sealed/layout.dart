@@ -1,4 +1,4 @@
-// Lays out a written legal document for printing and renders it as a PDF (nestPrintbotBackend/client-libs/sealed/
+// Lays out a written legal document for printing and renders it as a PDF (reactPrintbotDashboard/src/lib/sealed/
 // layout.ts). The layout is deterministic (built-in Times fonts, fixed sizes), so the customer's device, the shop's
 // device and the price all agree on the page count. Measuring uses pdf-lib's own Times metrics, kerning included
 // (times_metrics.dart), and the same floating-point steps in the same order as the TypeScript, so line breaks and

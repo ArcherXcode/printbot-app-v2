@@ -1,5 +1,5 @@
 // The Dart port of the sealed-document library (lib/core/sealed) against the TypeScript one
-// (nestPrintbotBackend/client-libs/sealed): its vectors in test/fixtures/sealed_vectors.json must match exactly, the
+// (reactPrintbotDashboard/src/lib/sealed): its vectors in test/fixtures/sealed_vectors.json must match exactly, the
 // documents it sealed must open here, and what this port seals is written to test/fixtures/dart_sealed.json for
 // tool/sealed_interop.ts (`bun --no-env-file tool/sealed_interop.ts`) to open with the TypeScript.
 import 'dart:convert';
@@ -389,7 +389,7 @@ void main() {
       }
 
       final output = {
-        'source': 'flutterPrintbotApp test/sealed_test.dart (Dart port of client-libs/sealed)',
+        'source': 'flutterPrintbotApp test/sealed_test.dart (Dart port of reactPrintbotDashboard/src/lib/sealed)',
         'file_id': fileId,
         'author_sign_public_key': _signPublic(vectors, 'author'),
         'reader': second.toJson(),

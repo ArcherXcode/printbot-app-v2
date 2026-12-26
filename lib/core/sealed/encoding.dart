@@ -1,4 +1,4 @@
-// Byte helpers shared by the sealed-document code (nestPrintbotBackend/client-libs/sealed/encoding.ts). Written out by
+// Byte helpers shared by the sealed-document code (reactPrintbotDashboard/src/lib/sealed/encoding.ts). Written out by
 // hand, like the TypeScript, so the bytes match it exactly: base64url without padding (standard base64 accepted when
 // decoding), and UTF-8 that keeps a lone surrogate as its own three bytes (dart:convert would replace it).
 import 'dart:typed_data';

@@ -1,7 +1,7 @@
 // Interop check: opens documents the Dart port sealed (test/fixtures/dart_sealed.json, written by
-// test/sealed_test.dart) with the TypeScript library the web app and backend use. Prints OK or throws.
+// test/sealed_test.dart) with the TypeScript library the web app uses. Prints OK or throws.
 // Run from a folder without a .env: bun --no-env-file /path/to/flutterPrintbotApp/tool/sealed_interop.ts
-import * as S from '../../nestPrintbotBackend/client-libs/sealed/index.ts';
+import * as S from '../../reactPrintbotDashboard/src/lib/sealed/index.ts';
 
 const dir = new URL('../test/fixtures/', import.meta.url);
 const input = JSON.parse(await Bun.file(new URL('dart_sealed.json', dir)).text());

@@ -28,7 +28,7 @@ anyone porting a screen are in `PORTING_RULES.md`.
 | Share to PrintBot | `lib/core/share/shared_files.dart` | `receive_sharing_intent`. PDFs, Word and photos shared from other apps open "Print shared files" for a signed-in customer, with the same checks and messages as Expo (type, 50 MB, 10 files) |
 | Sign-out | `lib/features/session_cleanup.dart` | As Expo's `session-cleanup.ts`: the checkout draft, legal-document names and opened shared files go, and every cached query is dropped, so the next account starts clean |
 | Routes | `lib/core/router.dart` | go_router; one `StatefulShellRoute` per role (customer: Shops/Orders/Account; shop: Board/Earnings/Account; admin: Overview/Shops/Orders/Money/More); every role only reaches its own screens |
-| Legal documents (end-to-end encrypted) | `lib/core/sealed/`, `lib/screens/secure/` | Dart port of `nestPrintbotBackend/client-libs/sealed`, checked byte for byte against vectors made by the TypeScript code (`test/fixtures/sealed_vectors.json`) and the other way round (`tool/sealed_interop.ts`) |
+| Legal documents (end-to-end encrypted) | `lib/core/sealed/`, `lib/screens/secure/` | Dart port of `reactPrintbotDashboard/src/lib/sealed`, checked byte for byte against vectors made by the TypeScript code (`test/fixtures/sealed_vectors.json`) and the other way round (`tool/sealed_interop.ts`) |
 
 ## Screen map
 

@@ -1,4 +1,4 @@
-// What goes inside a sealed document, before encryption (nestPrintbotBackend/client-libs/sealed/payload.ts):
+// What goes inside a sealed document, before encryption (reactPrintbotDashboard/src/lib/sealed/payload.ts):
 //   "PBSD" + 0x01 + u32 big-endian header length + header JSON (UTF-8) + body bytes.
 // Text documents keep everything in the header; PDFs carry their bytes in the body.
 import 'dart:convert' show jsonDecode;

@@ -1,4 +1,4 @@
-// End-to-end encryption for legal documents (nestPrintbotBackend/client-libs/sealed/crypto.ts; contract: "Legal
+// End-to-end encryption for legal documents (reactPrintbotDashboard/src/lib/sealed/crypto.ts; contract: "Legal
 // documents" in docs/sealed-documents.md). Every device that a customer or shop sets up has its own X25519
 // (encryption) and Ed25519 (signing) key pair; the secret halves never leave the device. A document version is
 // encrypted once with a random AES-256-GCM key, and that key is wrapped separately for each device of the customer and
