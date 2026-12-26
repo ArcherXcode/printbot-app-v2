@@ -148,7 +148,7 @@ class _AdminMoneyScreenState extends ConsumerState<AdminMoneyScreen> with AdminL
               context,
               title: 'Decline refund',
               consequence:
-                  "The customer won't get ${formatMoneyFixed(refund['amount'])} back through PrintBot. Only decline when the money was returned another way or the refund is not owed.",
+                  "The customer won't get ${formatMoneyFixed(refund['amount'])} back through PrintBot. Only decline when the money was returned another way or the refund is not owed. The customer gets your reason by notification and email.",
               confirmLabel: 'Decline refund',
               destructive: true,
               onConfirm: (reason) => adminMutation(ref, (api) => api.declineRefund('${refund['id']}', reason)),

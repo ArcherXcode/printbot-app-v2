@@ -41,6 +41,7 @@ const Map<String, NotificationKind> _kinds = {
   'refund.initiated': (icon: LucideIcons.rotate_ccw, tone: TileTone.warning, title: 'Refund started'),
   'refund.processed': (icon: LucideIcons.rotate_ccw, tone: TileTone.success, title: 'Refund sent'),
   'refund.failed': (icon: LucideIcons.rotate_ccw, tone: TileTone.danger, title: 'Refund failed'),
+  'refund.declined': (icon: LucideIcons.circle_x, tone: TileTone.danger, title: 'Refund declined'),
   'payment.flagged': (icon: LucideIcons.shield_exclamation_point, tone: TileTone.danger, title: 'Payment needs attention'),
   'vendor.approved': (icon: LucideIcons.badge_check, tone: TileTone.success, title: 'Shop approved'),
   'vendor.rejected': (icon: LucideIcons.store, tone: TileTone.danger, title: 'Shop application update'),
