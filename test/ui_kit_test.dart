@@ -16,6 +16,32 @@ Widget _app(Widget child, {bool reduceMotion = false}) => MaterialApp(
     );
 
 void main() {
+  testWidgets('a loader is gone as soon as the content is there, and never pushes what is below it', (tester) async {
+    Widget page(bool loading) => _app(Column(children: [
+          SmoothSwitcher(child: loading ? const SkeletonRows(key: ValueKey('loading'), count: 6) : const SizedBox(key: ValueKey('content'), height: 40, child: Text('Loaded'))),
+          const Text('Below'),
+        ]));
+    await tester.pumpWidget(page(true));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SkeletonRows), findsOneWidget);
+    await tester.pumpWidget(page(false));
+    final below = tester.getTopLeft(find.text('Below')).dy;
+    for (var i = 0; i < 12; i++) {
+      expect(find.byType(SkeletonRows), findsNothing);
+      expect(find.text('Loaded'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Below')).dy, below);
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    expect(tester.getTopLeft(find.text('Below')).dy, below);
+    // And back again, before the first change has finished.
+    await tester.pumpWidget(page(true));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(SkeletonRows), findsNothing);
+    await tester.pumpAndSettle();
+  });
+
   group('status wording (expoPrintbotApp lib/orders/status.ts)', () {
     test('customer and shop labels differ where Expo says so', () {
       expect(orderStatusLabel('PAID'), 'Waiting for the shop');

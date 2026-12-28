@@ -36,7 +36,9 @@ class PbPageTransitionsBuilder extends PageTransitionsBuilder {
   }
 }
 
-/// Swaps content (loading → loaded, a step's body) with a quick cross-fade and lift instead of a jump.
+/// Swaps content (loading → loaded, a step's body): the old content goes at once and the new one fades and lifts in. The
+/// two are never on screen together: a loader fading out over data that is already there looks like a mistake, and its
+/// height pushed whatever comes below it down.
 class SmoothSwitcher extends StatelessWidget {
   const SmoothSwitcher({super.key, required this.child});
   final Widget child;
@@ -45,8 +47,7 @@ class SmoothSwitcher extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedSwitcher(
         duration: Motion.of(context, const Duration(milliseconds: 220)),
         switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        layoutBuilder: (current, previous) => Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+        layoutBuilder: (current, _) => Stack(alignment: Alignment.topCenter, children: [?current]),
         transitionBuilder: (child, animation) => FadeTransition(
           opacity: animation,
           child: SlideTransition(position: Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(animation), child: child),
