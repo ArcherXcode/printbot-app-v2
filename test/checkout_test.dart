@@ -719,7 +719,8 @@ void main() {
       expect(find.text('Black & white'), findsOneWidget);
       expect(find.text('Copies'), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
-      expect(find.text('Add extras'), findsOneWidget);
+      expect(find.text('Extras'), findsOneWidget);
+      expect(find.text('Add items'), findsOneWidget);
       await tester.ensureVisible(find.text('Done'));
       await tester.pump();
       await tester.tap(find.text('Done'));
@@ -727,6 +728,43 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
       }
       expect(find.text('Change settings'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Options: every file starts open; extras start closed and say what was chosen', (tester) async {
+      tester.view.physicalSize = const Size(1080, 9000);
+      addTearDown(tester.view.reset);
+      Future<void> settle() async {
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+      }
+
+      await show(tester, const OptionsScreen(), files: [uploadedFile('a', expiresAt: future), uploadedFile('b', expiresAt: future)]);
+      expect(find.text('Done'), findsNWidgets(2));
+      expect(find.text('Copies'), findsNWidgets(2));
+      expect(find.text('Change settings'), findsNothing);
+      await tester.tap(find.text('Done').first);
+      await settle();
+      expect(find.text('Done'), findsOneWidget, reason: 'folding one file leaves the other open');
+
+      final item = catalog().stationeryItems.firstWhere((item) => item.stockQty > 0);
+      expect(find.text(item.name), findsNothing);
+      await tester.tap(find.text('Add items'));
+      await settle();
+      expect(find.text(item.name), findsOneWidget);
+      await tester.tap(find.text('Add').first);
+      await settle();
+      await tester.tap(find.text('Hide'));
+      await settle();
+      expect(find.text('1 × ${item.name}'), findsOneWidget);
+      expect(find.text('Change'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Options opened to edit the extras shows them', (tester) async {
+      await show(tester, const OptionsScreen(editExtras: true));
+      expect(find.text('Hide'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

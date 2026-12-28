@@ -239,7 +239,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       _route('/shop/:id', (s) => ShopScreen(vendorId: s.pathParameters['id']!)),
       _route('/checkout/files', (_) => const FilesScreen()),
       _route('/checkout/your-document', (_) => const YourDocumentScreen()),
-      _route('/checkout/options', (_) => const OptionsScreen()),
+      _route('/checkout/options', (state) => OptionsScreen(editExtras: state.uri.queryParameters['edit'] == 'extras')),
       _route('/checkout/pages', (_) => const PagesScreen(), modal: true),
       _route('/checkout/photo', (_) => const PhotoScreen()),
       _route('/checkout/review', (_) => const ReviewScreen()),

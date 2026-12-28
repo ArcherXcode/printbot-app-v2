@@ -18,23 +18,44 @@ import 'checkout/file_options_card.dart';
 import 'checkout/price_summary.dart';
 
 /// Step 3 — Options (expoPrintbotApp app/(private)/(checkout)/options.tsx): one card per file with its settings as tags
-/// and the usual ones picked ("Change settings" opens grouped tiles, segmented controls and a copies stepper in place),
-/// extras as small cards, and a live price summary. Sticky "Review order" with the total.
+/// Each file's settings are open from the start with the usual ones picked ("Done" folds them into tags), extras are one
+/// closed row that opens into small cards, and there is a live price summary. Sticky "Review order" with the total.
 class OptionsScreen extends ConsumerStatefulWidget {
-  const OptionsScreen({super.key});
+  const OptionsScreen({super.key, this.editExtras = false});
+
+  /// Opened to change the extras: they start open and in view.
+  final bool editExtras;
 
   @override
   ConsumerState<OptionsScreen> createState() => _OptionsScreenState();
 }
 
 class _OptionsScreenState extends ConsumerState<OptionsScreen> {
-  String? _expandedKey;
+  /// The files whose settings the customer folded away.
+  final _folded = <String>{};
+  final _extrasKey = GlobalKey();
+  late bool _extrasOpen = widget.editExtras;
 
   @override
   void initState() {
     super.initState();
-    final files = ref.read(checkoutProvider).files;
-    _expandedKey = files.length == 1 ? files.first.key : null;
+    if (widget.editExtras) _showExtras();
+  }
+
+  void _setExtras(bool open) {
+    setState(() => _extrasOpen = open);
+    if (open) _showExtras();
+  }
+
+  /// Brings the opened items up from below the fold.
+  void _showExtras() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _extrasKey.currentContext;
+        if (target != null) Scrollable.ensureVisible(target, alignment: 0.3, duration: Motion.of(context, const Duration(milliseconds: 250)), curve: Curves.easeInOut);
+      });
+
+  Future<void> _review() async {
+    final edit = await context.push<String>('/checkout/review');
+    if (mounted && edit == 'extras') _setExtras(true);
   }
 
   void _applyToAll(CheckoutCatalog catalog, CatalogService service, String sourceKey) {
@@ -115,7 +136,7 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
           size: ButtonSize.lg,
           fullWidth: true,
           loading: payload != null && quote == null && error == null,
-          onPressed: payload == null || (quote == null && error == null) ? null : () => context.push('/checkout/review'),
+          onPressed: payload == null || (quote == null && error == null) ? null : _review,
         ),
       ]),
       children: withStepHeader(
@@ -143,8 +164,8 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
                     service: service,
                     line: files[i].uploaded != null ? linesByFile[files[i].uploaded!.fileId] : null,
                     priceUpdating: draftQuote.isUpdating,
-                    expanded: _expandedKey == files[i].key,
-                    onToggle: (next) => setState(() => _expandedKey = next ? files[i].key : null),
+                    expanded: !_folded.contains(files[i].key),
+                    onToggle: (next) => setState(() => next ? _folded.remove(files[i].key) : _folded.add(files[i].key)),
                     onChange: (settings) => ref.read(checkoutProvider.notifier).replaceSettings(files[i].key, settings),
                     onApplyToAll: files.where((other) => other.kind == files[i].kind).length > 1 ? () => _applyToAll(catalog, service, files[i].key) : null,
                     onEditPhoto: () => context.push('/checkout/photo?key=${files[i].key}'),
@@ -152,7 +173,7 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
                   ),
                 ),
             ], 12)),
-            StationeryList(items: catalog.stationeryItems, header: 'Add extras', footer: 'Optional. Picked up with your order.', hideOutOfStock: true),
+            ExtrasSection(key: _extrasKey, items: catalog.stationeryItems, open: _extrasOpen, onToggle: _setExtras),
           ],
           if (payload != null && error == null)
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -59,11 +59,11 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     }
   }
 
-  void _editOptions() {
+  void _editOptions({bool extras = false}) {
     if (context.canPop()) {
-      context.pop();
+      context.pop(extras ? 'extras' : null);
     } else {
-      context.go('/checkout/options');
+      context.go('/checkout/options${extras ? '?edit=extras' : ''}');
     }
   }
 
@@ -245,7 +245,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                           ReceiptHeading(
                             title: stationeryOnly ? 'Items' : 'Extras',
                             actionLabel: 'Edit',
-                            onAction: _editOptions,
+                            onAction: () => _editOptions(extras: !stationeryOnly),
                             actionSemanticLabel: stationeryOnly ? 'Edit items' : 'Edit extras',
                           ),
                           if (extras.isEmpty) const PbText('No items yet.', variant: TextVariant.subhead, tone: TextTone.textSecondary),

@@ -294,9 +294,8 @@ enum StationeryLayout { carousel, grid }
 /// Stationery as small cards with an Add button that turns into − n + (§5 "Add extras"): a horizontal row for extras
 /// on print orders, a two-column grid for stationery-only orders.
 class StationeryList extends StatelessWidget {
-  const StationeryList({super.key, required this.items, this.header, this.footer, this.hideOutOfStock = false, this.layout = StationeryLayout.carousel});
+  const StationeryList({super.key, required this.items, this.hideOutOfStock = false, this.layout = StationeryLayout.carousel});
   final List<StationeryItem> items;
-  final String? header, footer;
   final bool hideOutOfStock;
   final StationeryLayout layout;
 
@@ -304,7 +303,7 @@ class StationeryList extends StatelessWidget {
   Widget build(BuildContext context) {
     final visible = hideOutOfStock ? items.where((item) => item.stockQty > 0).toList() : items;
     if (visible.isEmpty) return const SizedBox.shrink();
-    final body = layout == StationeryLayout.carousel
+    return layout == StationeryLayout.carousel
         ? SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
@@ -334,19 +333,73 @@ class StationeryList extends StatelessWidget {
               ],
             ]),
           );
+  }
+}
+
+/// Stationery to add to a print order, under the print options: one closed row that says what was chosen and opens into
+/// the shop's items.
+class ExtrasSection extends ConsumerWidget {
+  const ExtrasSection({super.key, required this.items, required this.open, required this.onToggle});
+  final List<StationeryItem> items;
+  final bool open;
+  final ValueChanged<bool> onToggle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.pb;
+    final offered = items.where((item) => item.stockQty > 0);
+    if (offered.isEmpty) return const SizedBox.shrink();
+    final quantities = ref.watch(checkoutProvider.select((s) => s.stationery));
+    final chosen = [
+      for (final item in offered)
+        if ((quantities[item.id] ?? 0) > 0) '${quantities[item.id]!.clamp(0, item.stockQty)} × ${item.name}',
+    ].join(', ');
+    final action = open ? 'Hide' : (chosen.isEmpty ? 'Add items' : 'Change');
+    final duration = Motion.of(context, const Duration(milliseconds: 200));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (header != null || footer != null) ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (header != null) Semantics(header: true, child: PbText(header!, variant: TextVariant.headline)),
-            if (header != null && footer != null) const SizedBox(height: 2),
-            if (footer != null) PbText(footer!, variant: TextVariant.footnote, tone: TextTone.textSecondary),
-          ]),
+      Padding(
+        padding: context.gutter,
+        child: Container(
+          decoration: Depth.raised(context),
+          child: SurfaceScope(
+            level: SurfaceLevel.surface,
+            child: Pressable(
+              semanticLabel: ['Extras', if (chosen.isNotEmpty) chosen, action].join(', '),
+              excludeChildSemantics: true,
+              onPressed: () {
+                Haptics.select();
+                onToggle(!open);
+              },
+              builder: (context, pressed) => Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: pressed ? p.surfaceSunken : Colors.transparent, borderRadius: BorderRadius.circular(context.radii.card)),
+                child: Row(children: [
+                  const IconTile(LucideIcons.package, tone: TileTone.stationery, size: 48),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const PbText('Extras', variant: TextVariant.headline),
+                      const SizedBox(height: 2),
+                      PbText(chosen.isEmpty ? 'Pens, files and more, collected with your prints.' : chosen, variant: TextVariant.footnote, tone: TextTone.textSecondary, maxLines: 2),
+                    ]),
+                  ),
+                  const SizedBox(width: 12),
+                  PbText(action, variant: TextVariant.calloutStrong, tone: TextTone.link),
+                  const SizedBox(width: 6),
+                  AnimatedRotation(turns: open ? 0.5 : 0, duration: duration, curve: Motion.ease, child: Icon(LucideIcons.chevron_down, size: 18, color: p.link)),
+                ]),
+              ),
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
-      ],
-      body,
+      ),
+      AnimatedSize(
+        duration: duration,
+        curve: Curves.easeInOut,
+        alignment: Alignment.topCenter,
+        clipBehavior: Clip.none,
+        child: open ? Padding(padding: const EdgeInsets.only(top: 12), child: StationeryList(items: items, hideOutOfStock: true)) : const SizedBox(width: double.infinity),
+      ),
     ]);
   }
 }
