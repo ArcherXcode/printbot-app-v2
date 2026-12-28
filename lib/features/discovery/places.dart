@@ -347,10 +347,13 @@ class PlacesService {
 
   // ---- Reverse geocoding ----
 
+  /// To about 100 m: enough for the neighbourhood's name, and the lookup services never learn the address.
+  static String _about(double degrees) => degrees.toStringAsFixed(3);
+
   /// The neighbourhood, city and state at a position. Throws [OutsideIndiaError] outside India.
   Future<Place> reverseGeocode(Coords coords) async {
     try {
-      final data = await _getJson('$_nominatim/reverse?lat=${coords.lat}&lon=${coords.lng}&format=jsonv2&zoom=16&addressdetails=1&accept-language=en');
+      final data = await _getJson('$_nominatim/reverse?lat=${_about(coords.lat)}&lon=${_about(coords.lng)}&format=jsonv2&zoom=16&addressdetails=1&accept-language=en');
       final place = placeFromNominatim(data, coords);
       if (place != null) return place;
     } on OutsideIndiaError {
@@ -358,7 +361,7 @@ class PlacesService {
     } catch (_) {
       // Fall through to the second provider.
     }
-    final data = await _getJson('$_bigDataCloud?latitude=${coords.lat}&longitude=${coords.lng}&localityLanguage=en');
+    final data = await _getJson('$_bigDataCloud?latitude=${_about(coords.lat)}&longitude=${_about(coords.lng)}&localityLanguage=en');
     return placeFromBigDataCloud(data, coords);
   }
 }

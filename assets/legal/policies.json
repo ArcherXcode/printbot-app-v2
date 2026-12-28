@@ -1,6 +1,6 @@
 {
  "source": "expoPrintbotApp/lib/legal/policies.ts (converted; edit there, then convert again)",
- "last_updated": "29 October 2026",
+ "last_updated": "28 December 2026",
  "support": {
   "email": "support@printbot.cloud",
   "phone": "+91 9999273367",
@@ -142,7 +142,7 @@
        "items": [
         {
          "lead": "Account details:",
-         "text": "your name, email address, phone number and sign-in details."
+         "text": "your name, email address, phone number, postal address, photo and GST details if you add them, and how you sign in. Shops also give their address, GSTIN, PAN and bank details."
         },
         {
          "lead": "Files and print options:",
@@ -162,7 +162,7 @@
         },
         {
          "lead": "Location:",
-         "text": "if you allow it, your device’s location while you use the app, to show print shops near you. It is not stored on our servers beyond that request."
+         "text": "if you allow it, your device’s location while you use the app, to show print shops near you. It is not stored on our servers beyond that request. Map services outside PrintBot get it rounded to about 100 metres, to name your area."
         },
         {
          "lead": "Push notification token:",
@@ -269,7 +269,7 @@
          "To upload the documents and photos you choose. The app only reads files you pick."
         ],
         [
-         "Face ID or fingerprint (if you turn it on)",
+         "Fingerprint, face or screen lock (if you add a passkey)",
          "To unlock or sign in to the app. Your device handles it; we never receive biometric data."
         ],
         [
@@ -357,7 +357,7 @@
         ],
         [
          "There is a problem with your prints",
-         "Report it in the app within 48 hours of pickup, with photos."
+         "Report it in the app within 48 hours of pickup and email photos of it to support."
         ],
         [
          "Your order is not collected within 72 hours of being ready",
@@ -426,7 +426,7 @@
        "kind": "list",
        "items": [
         "Raise a ticket in the app within 48 hours of pickup.",
-        "Add clear photos showing the problem.",
+        "Email clear photos of the problem to support@printbot.cloud, with your order number.",
         "We will review it with the shop. Depending on the issue, we will arrange a reprint by the shop or a refund (full or partial). The outcome is at PrintBot’s discretion."
        ]
       },

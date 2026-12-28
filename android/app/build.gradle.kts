@@ -89,6 +89,14 @@ android {
     }
 }
 
+// A release signed with the debug key could be published by mistake: anyone has that key.
+gradle.taskGraph.whenReady {
+    val releasing = allTasks.any { it.project == project && Regex("(assemble|bundle|package).*Release.*").matches(it.name) }
+    if (releasing && !hasReleaseKey && System.getenv("PRINTBOT_DEBUG_SIGNED_RELEASE") != "1") {
+        throw GradleException("PrintBot: no release key (PRINTBOT_SIGNING_PROPERTIES / android/key.properties). To try a release build on your own phone: PRINTBOT_DEBUG_SIGNED_RELEASE=1")
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

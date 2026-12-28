@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../../core/script_json.dart';
 import '../../../core/config.dart';
 import '../../../core/theme/app_theme.dart';
 
@@ -18,7 +19,6 @@ const _pdfjsSri = 'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cA
 const _pdfjsWorkerSha512 = 'BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw==';
 
 String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
-String _scriptJson(Object value) => jsonEncode(value).replaceAll('<', r'<').replaceAll(' ', r' ').replaceAll(' ', r' ');
 
 String _html(Map<String, Object> config, {required Color bg, required Color fg, required Color border, required Color primary}) => '''<!doctype html>
 <html>
@@ -51,7 +51,7 @@ String _html(Map<String, Object> config, {required Color bg, required Color fg, 
 <div id="grid"></div>
 <script>
 (function () {
-  var CONFIG = ${_scriptJson(config)};
+  var CONFIG = ${scriptJson(config)};
   var selected = new Set(CONFIG.selected);
   var grid = document.getElementById('grid');
 

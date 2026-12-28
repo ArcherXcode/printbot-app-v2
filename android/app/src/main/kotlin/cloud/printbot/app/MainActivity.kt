@@ -1,18 +1,24 @@
 package cloud.printbot.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
+import android.os.PersistableBundle
 import android.provider.OpenableColumns
 import android.util.Log
+import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.InputStream
+import java.io.OutputStream
 
 // A FragmentActivity: plugins that show Android's own sheets expect one.
 class MainActivity : FlutterFragmentActivity() {
@@ -24,6 +30,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // An activity Android re-creates gets the same share again: it is made safe again, but not reported twice.
+        onlyOwnLinks(intent)
         prepareShare(intent, report = savedInstanceState == null)
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -49,10 +56,28 @@ class MainActivity : FlutterFragmentActivity() {
         // The phone's model, the default name of a passkey made on it (lib/features/device/device_model.dart).
         deviceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_CHANNEL).also { channel ->
             channel.setMethodCallHandler { call, result ->
-                if (call.method == "model") result.success(deviceModel()) else result.notImplemented()
+                when (call.method) {
+                    "model" -> result.success(deviceModel())
+                    "private" -> {
+                        if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        result.success(null)
+                    }
+                    "copySecret" -> result.success(copySecret(call.arguments as? String))
+                    else -> result.notImplemented()
+                }
             }
         }
         updateChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL).also { it.setMethodCallHandler(AppUpdates(this)) }
+    }
+
+    private fun copySecret(text: String?): Boolean {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        if (text == null || clipboard == null) return false
+        val clip = ClipData.newPlainText("PrintBot", text)
+        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        clipboard.setPrimaryClip(clip)
+        return true
     }
 
     /** "Google Pixel 8", "Samsung SM-S918B": the maker, unless the model already starts with it, then the model. */
@@ -77,6 +102,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        onlyOwnLinks(intent)
         val sharedFiles = prepareShare(intent, report = true)
         try {
             super.onNewIntent(intent)
@@ -87,6 +113,17 @@ class MainActivity : FlutterFragmentActivity() {
             Log.w(TAG, "Couldn't take a share", error)
             reportUnreadable(sharedFiles)
         }
+    }
+
+    /**
+     * Another app can start this one with a VIEW intent of its own making. Only PrintBot's links pass; the share plugin
+     * would copy any other address into the cache under a name that app chose, which could reach PrintBot's own files.
+     */
+    private fun onlyOwnLinks(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return
+        if (intent.type == null && intent.data?.scheme.equals("expoprintbotapp", ignoreCase = true)) return
+        intent.setDataAndType(null, null)
+        intent.action = Intent.ACTION_MAIN
     }
 
     /**
@@ -150,8 +187,8 @@ class MainActivity : FlutterFragmentActivity() {
     /** A content URI copied to cache/shared/<time>/<its name>; a file the app can read as it is; null if it can't be read. */
     private fun readable(uri: Uri): Uri? = try {
         when (uri.scheme?.lowercase()) {
-            "content" -> copyToCache(uri)
-            "file", null -> uri.takeIf { uri.path?.let { File(it).canRead() } == true }
+            "content" -> if (uri.authority.orEmpty().startsWith(packageName)) null else copyToCache(uri)
+            "file", null -> uri.takeIf { uri.path?.let { File(it).canRead() && !isOurs(File(it)) } == true }
             else -> null
         }
     } catch (error: Exception) {
@@ -160,6 +197,14 @@ class MainActivity : FlutterFragmentActivity() {
         null
     }
 
+    /** PrintBot's own storage: another app must not get the customer to send a file of it to a shop. */
+    private fun isOurs(file: File): Boolean {
+        val path = file.canonicalFile
+        return listOfNotNull(dataDirectory(), externalCacheDir, getExternalFilesDir(null)).any { path.startsWith(it.canonicalFile) }
+    }
+
+    private fun dataDirectory(): File? = filesDir.parentFile
+
     private fun copyToCache(uri: Uri): Uri {
         val name = runCatching { displayName(uri) }.getOrNull()?.replace('/', '_')?.takeIf { it.isNotBlank() && it != "." && it != ".." }
             ?: fallbackName(uri)
@@ -167,11 +212,23 @@ class MainActivity : FlutterFragmentActivity() {
         try {
             val target = File(folder, name)
             val input = contentResolver.openInputStream(uri) ?: throw FileNotFoundException("No stream for a shared file")
-            input.use { source -> target.outputStream().use { source.copyTo(it) } }
+            input.use { source -> target.outputStream().use { copyLimited(source, it) } }
             return Uri.fromFile(target)
         } catch (error: Exception) {
             folder.deleteRecursively()
             throw error
+        }
+    }
+
+    /** One byte over what PrintBot prints (50 MB) is enough for Flutter to say the file is too large. */
+    private fun copyLimited(source: InputStream, target: OutputStream) {
+        val buffer = ByteArray(64 * 1024)
+        var left = 50L * 1024 * 1024 + 1
+        while (left > 0) {
+            val read = source.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+            if (read < 0) return
+            target.write(buffer, 0, read)
+            left -= read
         }
     }
 

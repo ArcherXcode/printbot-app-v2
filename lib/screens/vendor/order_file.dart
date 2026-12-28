@@ -7,6 +7,8 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../ui/private_screen.dart';
+import '../../core/script_json.dart';
 import '../../core/api/json.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
@@ -382,13 +384,13 @@ class _ShopFileViewState extends State<ShopFileView> {
   }
 
   String _buildHtml() {
-    final config = jsonEncode({
+    final config = scriptJson({
       'kind': widget.file.format,
       'workerUrl': '$_pdfjsBase/pdf.worker.min.js',
       'workerSha512': _pdfjsWorkerSha512,
       'allowUnverifiedWorker': kDebugMode,
       'debug': kDebugMode,
-    }).replaceAll('<', r'\u003c');
+    });
     final background = _cssColor(widget.background);
     final pdfjs = widget.file.format == 'pdf' ? '<script src="$_pdfjsBase/pdf.min.js" integrity="$_pdfjsSri" crossorigin="anonymous" referrerpolicy="no-referrer"></script>' : '';
     return '''<!doctype html>
@@ -506,5 +508,5 @@ $pdfjs
   }
 
   @override
-  Widget build(BuildContext context) => WebViewWidget(controller: _web);
+  Widget build(BuildContext context) => PrivateScreen(child: WebViewWidget(controller: _web));
 }

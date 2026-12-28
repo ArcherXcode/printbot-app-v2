@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../ui/private_screen.dart';
 import '../../../core/api/api_error.dart';
 import '../../../core/format.dart';
 import '../../../core/theme/app_theme.dart';
@@ -339,7 +339,7 @@ class _RecoveryCodeListState extends State<RecoveryCodeList> {
   }
 
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.codes.join('\n')));
+    await copySecret(widget.codes.join('\n'));
     Haptics.success();
     if (!mounted) return;
     setState(() => _copied = true);
@@ -350,7 +350,9 @@ class _RecoveryCodeListState extends State<RecoveryCodeList> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PrivateScreen(child: _content(context));
+
+  Widget _content(BuildContext context) {
     final codes = widget.codes;
     final half = (codes.length / 2).ceil();
     Widget column(Iterable<String> items) => Expanded(

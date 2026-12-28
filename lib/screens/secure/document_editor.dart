@@ -6,6 +6,7 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../ui/private_screen.dart';
 import '../../core/auth/jwt.dart';
 import '../../core/auth/session.dart';
 import '../../core/sealed/sealed.dart';
@@ -283,7 +284,9 @@ class _EditorBodyState extends ConsumerState<_EditorBody> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PrivateScreen(child: _content(context));
+
+  Widget _content(BuildContext context) {
     final p = context.pb;
     // Who else can open it: the shop for a customer, the customer for a shop.
     final isShop = ref.watch(sessionProvider.select((s) => s.role)) == Role.vendor;

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../ui/private_screen.dart';
 import '../../../core/api/api_error.dart';
 import '../../../core/api/json.dart';
 import '../../../core/auth/session.dart';
@@ -417,7 +418,7 @@ class _TwoFactorBodyState extends ConsumerState<_TwoFactorBody> {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const PbText('Setup key', variant: TextVariant.footnoteStrong, tone: TextTone.textSecondary),
             const SizedBox(height: 6),
-            SelectionArea(child: PbText(_secret, variant: TextVariant.monoStrong)),
+            PrivateScreen(child: SelectionArea(child: PbText(_secret, variant: TextVariant.monoStrong))),
           ]),
           // The share sheet has Copy, as in the Expo app.
           Align(

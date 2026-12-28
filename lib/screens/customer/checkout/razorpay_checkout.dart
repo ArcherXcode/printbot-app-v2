@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../../../core/script_json.dart';
 import '../../../core/config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
@@ -36,8 +37,6 @@ class RazorpayOptions {
 
 String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
-/// JSON for a <script> block (no `</script>` break-out).
-String _scriptJson(Object value) => jsonEncode(value).replaceAll('<', r'<').replaceAll(' ', r' ').replaceAll(' ', r' ');
 
 String _checkoutHtml(RazorpayOptions options, {required Color bg, required Color fg, required Color primary}) {
   final config = {
@@ -82,7 +81,7 @@ String _checkoutHtml(RazorpayOptions options, {required Color bg, required Color
 <script src="${AppConfig.checkoutScriptUrl}" onerror="__post({ type: 'load_error' })"></script>
 <script>
 (function () {
-  var OPTIONS = ${_scriptJson(config)};
+  var OPTIONS = ${scriptJson(config)};
   var opened = false;
   function start() {
     if (opened) return;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../ui/private_screen.dart';
 import '../../core/auth/jwt.dart';
 import '../../core/auth/session.dart';
 import '../../core/sealed/sealed.dart';
@@ -104,7 +105,9 @@ class _ViewerState extends ConsumerState<_Viewer> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PrivateScreen(child: _content(context));
+
+  Widget _content(BuildContext context) {
     final p = context.pb;
     final side = ref.watch(sessionProvider.select((s) => s.role)) == Role.vendor ? 'shop' : 'customer';
     final meta = ref.watch(legalFileProvider(widget.fileId));
