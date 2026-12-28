@@ -33,7 +33,7 @@ class AdminCustomerScreen extends ConsumerWidget {
     void suspend() => showReasonSheet(
           context,
           title: 'Suspend account',
-          consequence: "$name is signed out everywhere and can't sign in until reinstated. Open orders stay as they are.",
+          consequence: "$name is signed out everywhere and can't sign in until reinstated. Open orders stay as they are. If they own a shop, it goes offline too.",
           confirmLabel: 'Suspend account',
           destructive: true,
           onConfirm: (reason) => adminMutation(ref, (api) => api.suspendCustomer(userId, reason)),

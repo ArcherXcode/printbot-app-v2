@@ -129,9 +129,14 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen> with Admi
     final f = _filters;
     final q = _q;
     final status = orderStatusFilters[f.status];
-    final from = periodStart(f.period);
     final key = (q, status, f.period, f.vendorId, f.userId, f.overdue, f.held);
-    _query.setQuery(key, (page, limit) => api.orders(page, limit, q: q.isEmpty ? null : q, status: status, vendorId: f.vendorId, userId: f.userId, from: from, overdue: f.overdue, held: f.held));
+    // Worked out again whenever the list starts over: kept from when it was chosen, "Today" would go on showing
+    // yesterday's orders after midnight. The pages after the first keep that first page's start.
+    var from = periodStart(f.period);
+    _query.setQuery(key, (page, limit) {
+      if (page == 1) from = periodStart(f.period);
+      return api.orders(page, limit, q: q.isEmpty ? null : q, status: status, vendorId: f.vendorId, userId: f.userId, from: from, overdue: f.overdue, held: f.held);
+    });
   }
 
   void _onSearch(String text) {

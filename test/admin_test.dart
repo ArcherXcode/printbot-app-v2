@@ -122,6 +122,9 @@ void main() {
       expect(payoutBlocked({'status': 'failed', 'payout_status': 'failed'}), isNull);
       expect(payoutBlocked({'status': 'pending'}), isNull);
       expect(payoutBlocked({'status': 'processing'}), contains('RazorpayX is sending'));
+      expect(payoutBlocked({'status': 'processing', 'payout_status': 'manual_required', 'approval': 'approved'}), isNull);
+      expect(payoutBlocked({'status': 'processing', 'payout_status': 'manual_required', 'approval': 'held'}), contains('on hold'));
+      expect(payoutHeld({'status': 'completed', 'approval': 'held'}), isFalse);
       expect(payoutBlocked({'status': 'processing', 'payout_status': 'unknown'}), contains("didn't answer"));
     });
   });

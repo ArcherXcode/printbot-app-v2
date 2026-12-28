@@ -13,8 +13,12 @@ String plainReason(String reason) {
   return reason;
 }
 
+/// Put on hold in the cPanel and not paid yet.
+bool payoutHeld(Json payout) => payout['approval'] == 'held' && payout['status'] != 'completed';
+
 /// Why a payout can't be marked as paid by hand (the API refuses it), or null when it can: nobody should pay it twice.
 String? payoutBlocked(Json payout) {
+  if (payoutHeld(payout)) return "This payout is on hold. Release the hold in the cPanel before paying it.";
   final payoutStatus = payout['payout_status'];
   if (payoutStatus == 'unknown') {
     return "RazorpayX didn't answer, so the money may have been sent. PrintBot keeps asking; you can't mark it as paid until it knows.";

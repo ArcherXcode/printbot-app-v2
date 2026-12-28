@@ -51,14 +51,16 @@ class _AdminShopScreenState extends ConsumerState<AdminShopScreen> {
         confirmLabel: 'Reject shop',
         destructive: true,
         placeholder: 'e.g. GSTIN could not be verified',
+        hint: 'The shop owner is told this reason.',
         onConfirm: (reason) => adminMutation(ref, (api) => api.rejectShop(_id, reason)),
       );
 
   void _suspend() => showReasonSheet(
         context,
         title: 'Suspend shop',
-        consequence: "The shop is hidden from customers and can't accept, print or hand over orders. Open orders stay as they are.",
+        consequence: "The shop is hidden from customers and can't accept, print or hand over orders. Orders it doesn't finish are cancelled and refunded at their deadline, and its payouts wait until it is reinstated.",
         confirmLabel: 'Suspend shop',
+        hint: 'The shop owner is told this reason.',
         destructive: true,
         onConfirm: (reason) => adminMutation(ref, (api) => api.suspendShop(_id, reason)),
       );
@@ -181,7 +183,7 @@ class _AdminShopScreenState extends ConsumerState<AdminShopScreen> {
       ]),
       if (status == 'rejected' && asString(shop['rejection_reason']) != null) PbBanner(inset: true, tone: BannerTone.danger, title: 'Rejected', text: asString(shop['rejection_reason'])!),
       if (status == 'suspended')
-        PbBanner(inset: true, tone: BannerTone.danger, title: 'Suspended', text: asString(shop['suspended_reason']) ?? 'Hidden from customers. Open orders stay as they are; refund them from Orders.'),
+        PbBanner(inset: true, tone: BannerTone.danger, title: 'Suspended', text: asString(shop['suspended_reason']) ?? 'Hidden from customers. Orders it doesn\'t finish are refunded at their deadline.'),
       if (status == 'pending') const PbBanner(inset: true, tone: BannerTone.warning, text: 'Check the GSTIN, PAN and bank details against the documents before approving.'),
       if (status != 'pending')
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

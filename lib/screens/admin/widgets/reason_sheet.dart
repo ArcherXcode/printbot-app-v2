@@ -22,7 +22,7 @@ class _ReasonModel extends SheetForm {
 
 /// Confirm an admin action with a reason that is written to the audit log (expoPrintbotApp
 /// components/admin/ReasonSheet.tsx, design principle 6). Money-moving and restricting actions require a reason of
-/// 3–500 characters; [reasonRequired] false makes it an optional note. [onConfirm] resolves when the server accepted
+/// 3–500 characters; [reasonRequired] false makes it an optional note. [hint] says who else is told the reason. [onConfirm] resolves when the server accepted
 /// the action, or throws to show the error inline. On success the sheet shows a check for a moment, then closes and
 /// returns true.
 Future<bool> showReasonSheet(
@@ -33,6 +33,7 @@ Future<bool> showReasonSheet(
   bool destructive = false,
   bool reasonRequired = true,
   String? placeholder,
+  String? hint,
   required Future<void> Function(String reason) onConfirm,
 }) async {
   final model = _ReasonModel();
@@ -80,6 +81,7 @@ Future<bool> showReasonSheet(
       destructive: destructive,
       reasonRequired: reasonRequired,
       placeholder: placeholder,
+      hint: hint,
     ),
     listenable: model,
     footer: (context) => AnimatedOpacity(
@@ -99,11 +101,14 @@ Future<bool> showReasonSheet(
 }
 
 class _ReasonBody extends StatefulWidget {
-  const _ReasonBody({required this.model, required this.consequence, required this.destructive, required this.reasonRequired, this.placeholder});
+  const _ReasonBody({required this.model, required this.consequence, required this.destructive, required this.reasonRequired, this.placeholder, this.hint});
   final _ReasonModel model;
   final String consequence;
   final bool destructive, reasonRequired;
   final String? placeholder;
+
+  /// Who else reads the reason, when it isn't only kept in the audit log.
+  final String? hint;
 
   @override
   State<_ReasonBody> createState() => _ReasonBodyState();
@@ -153,7 +158,7 @@ class _ReasonBodyState extends State<_ReasonBody> {
                         maxLength: 500,
                         autofocus: true,
                         textCapitalization: TextCapitalization.sentences,
-                        hint: 'Recorded in the audit log with your name.',
+                        hint: widget.hint ?? 'Recorded in the audit log with your name.',
                         onChanged: (_) {
                           if (model.error != null) model.update(() => model.error = null);
                         },

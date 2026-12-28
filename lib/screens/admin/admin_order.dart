@@ -65,6 +65,7 @@ class AdminOrderScreen extends ConsumerWidget {
           confirmLabel: 'Refund ${formatMoneyFixed(order?['total_price'])}',
           destructive: true,
           placeholder: "e.g. Shop couldn't print the file",
+          hint: 'The customer and the shop see this reason.',
           onConfirm: (reason) => adminMutation(ref, (api) => api.refundOrder(orderId, reason)),
         );
 

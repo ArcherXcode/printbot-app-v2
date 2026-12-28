@@ -486,6 +486,8 @@ class _PayoutRow extends StatelessWidget {
     final gross = toFiniteNumber(payout['gross_amount']);
     final fees = (toFiniteNumber(payout['gateway_fee']) ?? 0) + (toFiniteNumber(payout['commission']) ?? 0) + (toFiniteNumber(payout['commission_gst']) ?? 0);
     final adjustments = toFiniteNumber(payout['adjustments']) ?? 0;
+    final offers = toFiniteNumber(payout['offer_discount']) ?? 0;
+    final held = payoutHeld(payout);
     final start = parseDate(payout['period_start']);
     final end = parseDate(payout['period_end']);
     final bank = asString(payout['bank_last4']);
@@ -497,15 +499,16 @@ class _PayoutRow extends StatelessWidget {
       details: [
         if (start != null && end != null) '${dayMonth(start)} – ${dayMonth(end)}',
         if (gross != null)
-          '${pluralize(toFiniteNumber(payout['order_count']) ?? 0, 'order')} · ${formatMoneyFixed(gross)} sales − ${formatMoneyFixed(fees)} fees${adjustments < 0 ? ' − ${formatMoneyFixed(-adjustments)} refunds' : ''}',
+          '${pluralize(toFiniteNumber(payout['order_count']) ?? 0, 'order')} · ${formatMoneyFixed(gross)} sales${offers > 0 ? ' + ${formatMoneyFixed(offers)} PrintBot offers' : ''} − ${formatMoneyFixed(fees)} fees${adjustments < 0 ? ' − ${formatMoneyFixed(-adjustments)} refunds' : ''}',
         if (bank != null) 'Account ••$bank',
+        if (held) 'On hold',
       ].join(' · '),
       error: asString(payout['last_error']),
       badge: badge,
       time: formatAdminShort(payout['updated_at'] ?? payout['created_at']),
       onPressed: onPressed,
       separator: separator,
-      semanticLabel: 'Payout ${formatMoneyFixed(payout['amount'])} to ${name ?? 'shop'}, ${badge.label}',
+      semanticLabel: 'Payout ${formatMoneyFixed(payout['amount'])} to ${name ?? 'shop'}, ${badge.label}${held ? ', on hold' : ''}',
       semanticHint: 'Shows payout actions',
     );
   }

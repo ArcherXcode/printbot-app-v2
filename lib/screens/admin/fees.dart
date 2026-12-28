@@ -140,13 +140,18 @@ Map<String, String> feeDraftFrom(Json? fees) {
 }
 
 class _FeesModel extends ChangeNotifier {
-  _FeesModel(Json? fees) : original = feeDraftFrom(fees) {
+  _FeesModel(Json? fees)
+      : original = feeDraftFrom(fees),
+        expected = fees?['settings'] is Map ? asJson(fees!['settings']) : null {
     for (final entry in original.entries) {
       fields[entry.key] = TextEditingController(text: entry.value)..addListener(_changed);
     }
   }
 
   final Map<String, String> original;
+
+  /// The settings this edit starts from: the server refuses it when someone else changed them meanwhile.
+  final Json? expected;
   final fields = <String, TextEditingController>{};
   String? error;
   bool busy = false;
@@ -210,6 +215,7 @@ Future<void> showEditFeesSheet(BuildContext context, WidgetRef ref, Json? fees) 
             'gateway_fee_percent': gateway,
             'gst_percent': gst,
             'commission_percent': {for (final days in payoutCycles) '$days': model.commission(days) ?? 0},
+            'expected': ?model.expected,
           }));
       Toasts.success('Shop fees updated', description: 'They apply to new orders.');
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();

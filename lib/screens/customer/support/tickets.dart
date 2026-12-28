@@ -17,7 +17,7 @@ import '../orders/order_format.dart';
 
 /// expoPrintbotApp lib/legal/policies.ts `SUPPORT_CONTACT` (also in assets/legal/policies.json).
 const supportEmail = 'support@printbot.cloud';
-const supportHours = 'Monday–Friday 9:00 AM – 6:00 PM IST; Saturday 10:00 AM – 4:00 PM IST';
+const supportHours = 'Monday–Friday 9:00 AM – 5:00 PM IST, except national holidays';
 
 /// `GET /support/tickets?page=1&limit=50`: the person's conversations (a shop also gets its customers' questions).
 final supportTicketsProvider = FutureProvider.autoDispose<PageOf<Json>>(

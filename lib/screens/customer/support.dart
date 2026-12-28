@@ -9,6 +9,7 @@ import '../../core/auth/session.dart';
 import '../../core/format.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/chat/chat_availability.dart';
+import '../../features/chat/chat_labels.dart';
 import '../../features/offline/offline.dart';
 import '../../features/orders/common.dart';
 import '../../features/device/contact.dart';
@@ -45,6 +46,8 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     final isShop = session.role == Role.vendor;
+    // The hours support keeps in the cPanel, when the chat is on; the usual ones otherwise.
+    final hours = summarizeHours(ref.watch(chatAvailabilityProvider.select((state) => state.config?.hours)) ?? const []);
     final chatOn = ref.watch(chatAvailabilityProvider.select((state) => state.available)) && canChat(session.role);
     final TicketViewer viewer = (userId: session.userId, role: session.role);
     final query = ref.watch(supportTicketsProvider);
@@ -108,7 +111,7 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
         // The chat that is open, if any (a new one starts from a support request).
         if (chatOn) const ActiveChatCard(),
         SmoothSwitcher(child: list),
-        ListSection(header: 'Email us', footer: supportHours, children: [
+        ListSection(header: 'Email us', footer: hours == null ? supportHours : '$hours IST, except national holidays', children: [
           ListRow(icon: LucideIcons.mail, iconTone: TileTone.brand, title: supportEmail, onPressed: email, chevron: false, tint: true, semanticLabel: 'Email $supportEmail'),
         ]),
       ],
