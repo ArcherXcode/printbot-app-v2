@@ -78,6 +78,8 @@ class _YourDocumentScreenState extends ConsumerState<YourDocumentScreen> {
     }
     if (picked == null || !mounted) return;
     setState(() => _busy = 'Encrypting and saving your PDF…');
+    // Read now: the screen may be closed before the document is saved.
+    final settings = _settingsFor(vendor.id);
     final container = ProviderScope.containerOf(context, listen: false);
     try {
       final saved = await container
@@ -88,7 +90,7 @@ class _YourDocumentScreenState extends ConsumerState<YourDocumentScreen> {
             pageCount: picked.pageCount,
           );
       container.read(legalDocNamesProvider.notifier).remember(saved.fileId, picked.name);
-      container.read(legalCheckoutProvider).attach(saved, _settingsFor(vendor.id));
+      container.read(legalCheckoutProvider).attach(saved, settings, vendorId: vendor.id);
       Haptics.success();
     } catch (cause) {
       Haptics.error();

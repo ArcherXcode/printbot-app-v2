@@ -280,52 +280,65 @@ void main() {
       final turned = refitFrame(const CropResult(rotation: 90, left: 0, top: 0, width: 2000, height: 2571), (3000, 2000), photoAspect('photo_4x6')!);
       expect((turned.rotation, turned.left, turned.top, turned.width, turned.height), (90, 0, 0, 2000, 3000));
       // Kept with the draft.
-      final file = DraftFile.fromJson(jsonDecode(jsonEncode(const DraftFile(key: 'k', kind: DraftFileKind.image, name: 'a.jpg', mimeType: 'image/jpeg', localPath: '/c', originalPath: '/b', wholePath: '/a', frame: frame, settings: PrintSettings()).copyWith(progress: 1).toJson())) as Map<String, dynamic>);
-      expect((file.wholePath, file.originalPath, file.frame?.left, file.frame?.height), ('/a', '/b', 200, 1000));
+      const edit = PhotoEdit(rotation: 90, flip: true, frame: CropResult(rotation: 90, left: 1, top: 2, width: 3, height: 4));
+      final file = uploadedFile('k', kind: DraftFileKind.image).copyWith(edit: edit);
+      expect(DraftFile.fromJson(jsonDecode(jsonEncode(file.toJson())) as Map<String, dynamic>).edit, edit);
     });
 
-    testWidgets('another photo size cuts a framed photo from the whole picture again', (tester) async {
-      final folder = Directory.systemTemp.createTempSync('printbot-reframe-test');
-      addTearDown(() => folder.deleteSync(recursive: true));
-      FlutterSecureStorage.setMockInitialValues({});
-      const channel = MethodChannel('plugins.flutter.io/path_provider');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async => folder.path);
-      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
-      await tester.runAsync(() async {
-        // 600×400: red, with a blue block on the right that the passport frame leaves out.
-        final picture = img.Image(width: 600, height: 400);
-        img.fill(picture, color: img.ColorRgb8(255, 0, 0));
-        img.fillRect(picture, x1: 400, y1: 0, x2: 599, y2: 399, color: img.ColorRgb8(0, 0, 255));
-        final whole = '${folder.path}/whole.jpg';
-        File(whole).writeAsBytesSync(img.encodeJpg(picture, quality: 100));
-        const frame = CropResult(rotation: 0, left: 0, top: 0, width: 311, height: 400);
-        final cut = await cropPhoto(whole, frame, folder: folder.path);
-        final file = DraftFile(
-          key: 'p', kind: DraftFileKind.image, name: 'p.jpg', mimeType: 'image/jpeg', status: UploadStatus.uploaded, //
-          localPath: cut.path, originalPath: cut.path, wholePath: whole, frame: frame, width: cut.width, height: cut.height,
-          photo: const PhotoRender(aspect: '35:45'), settings: const PrintSettings(photoSize: 'photo_4x6', copies: 1),
-        );
-        final c = await container(saved: {CheckoutController.storageKey: jsonEncode(CheckoutState(draftId: '1', vendor: const DraftVendor(id: 'v1', name: 'S'), serviceType: 'PASSPORT_PHOTOS', files: [file]).toJson())});
-        final checkout = c.read(checkoutProvider.notifier);
-        DraftFile now() => c.read(checkoutProvider).file('p')!;
-        img.Image printed() => img.decodeJpg(File(now().localPath).readAsBytesSync())!;
+    test('another photo size, a turn or a flip changes the setting, never the uploaded file', () async {
+      // 3000×2000, framed for a passport in its left part.
+      const frame = CropResult(rotation: 0, left: 200, top: 500, width: 778, height: 1000);
+      final photo = uploadedFile('p', kind: DraftFileKind.image).copyWith(
+        width: 3000, height: 2000, edit: const PhotoEdit(frame: frame), settings: const PrintSettings(photoSize: 'passport_photo', photoFinish: 'glossy', copies: 1));
+      final c = await container(saved: {CheckoutController.storageKey: jsonEncode(CheckoutState(draftId: '1', vendor: const DraftVendor(id: 'v1', name: 'S'), serviceType: 'PASSPORT_PHOTOS', files: [photo]).toJson())});
+      final checkout = c.read(checkoutProvider.notifier);
+      Map<String, dynamic> sent() => (c.read(checkoutProvider).payload()!['files'] as List).single as Map<String, dynamic>;
+      Map<String, dynamic> crop() => ((sent()['settings'] as Map)['photo_edit'] as Map)['crop'] as Map<String, dynamic>;
+      final passport = crop();
+      expect([passport['x'], passport['y'], passport['width'], passport['height']], [closeTo(200 / 3000, .001), closeTo(.25, .001), closeTo(778 / 3000, .001), closeTo(.5, .001)]);
+      for (final size in ['photo_4x6', 'visa_photo', 'photo_a4', 'stamp_photo', 'passport_photo']) {
+        checkout.updateSettings('p', PrintSettings(photoSize: size));
+        final file = c.read(checkoutProvider).file('p')!;
+        // Still the same upload, still uploaded: nothing to wait for.
+        expect((file.status, file.uploaded!.fileId, file.localPath, sent()['file_id']), (UploadStatus.uploaded, 'f-p', photo.localPath, 'f-p'), reason: size);
+        final shape = photoAspect(size)!, part = crop();
+        final width = (part['width'] as double) * 3000, height = (part['height'] as double) * 2000;
+        final (w, h) = shape.ratioFor(3000, 2000);
+        expect(width / height, closeTo(w / h, .01), reason: size);
+      }
+      expect(crop(), passport, reason: 'changing sizes never adds up');
 
-        // 4×6 lies down like the picture: the whole of it, blue block and all, not a slice of the passport cut.
-        expect(await checkout.cropToPhotoSize('p', photoAspect('photo_4x6')), isTrue);
-        checkout.cancelAllUploads();
-        expect((now().width, now().height, now().photo?.aspect), (600, 400, '4:6'));
-        expect(printed().getPixel(590, 200).b, greaterThan(200));
-        // And back: the passport frame the customer chose.
-        expect(await checkout.cropToPhotoSize('p', photoAspect('passport_photo')), isTrue);
-        checkout.cancelAllUploads();
-        expect([now().width, now().height], [closeTo(311, 2), 400]);
-        expect(printed().getPixel(300, 200).r, greaterThan(200));
-        expect(now().frame?.width, 311);
-        expect(await checkout.cropToPhotoSize('p', photoAspect('passport_photo')), isFalse, reason: 'already right');
-      });
+      // Not framed: the server cuts the middle, so there is nothing to send until it's turned.
+      checkout.updateFile('p', (f) => f.copyWith(edit: const PhotoEdit()));
+      expect((sent()['settings'] as Map).containsKey('photo_edit'), isFalse);
+      checkout.updateFile('p', (f) => f.copyWith(edit: const PhotoEdit(rotation: 270, flip: true)));
+      expect((sent()['settings'] as Map)['photo_edit'], {'rotation': 270, 'flip': true});
     });
 
-    test('edits are made upright, turned clockwise, flipped, cropped and saved as JPEG', () async {
+    test('a mirrored photo sends its crop as it is seen; another service prints the whole picture', () {
+      const edit = PhotoEdit(flip: true, frame: CropResult(rotation: 0, left: 0, top: 0, width: 350, height: 450));
+      expect(edit.toPayload((1000, 900), photoAspect('passport_photo'), cut: true)!['crop'], {'x': .65, 'y': 0, 'width': .35, 'height': .5});
+      expect(edit.toPayload((1000, 900), null, cut: false), {'rotation': 0, 'flip': true});
+      expect(const PhotoEdit().toPayload((1000, 900), null, cut: true), isNull);
+    });
+
+    test('turning keeps the framed spot, and four turns come back', () {
+      const size = (400, 300);
+      const start = PhotoEdit(frame: CropResult(rotation: 0, left: 10, top: 20, width: 70, height: 90));
+      final once = start.turn(clockwise: true, size: size);
+      // The bottom goes left, the left goes to the top.
+      expect((once.rotation, once.frame), (90, const CropResult(rotation: 90, left: 190, top: 10, width: 90, height: 70)));
+      var edit = once;
+      for (var i = 0; i < 3; i++) {
+        edit = edit.turn(clockwise: true, size: size);
+      }
+      expect(edit, start);
+      expect(once.turn(clockwise: false, size: size), start);
+      // Mirrored, the picture underneath turns the other way for the customer to see it turn right.
+      expect(const PhotoEdit(flip: true).turn(clockwise: true, size: size).rotation, 270);
+    });
+
+    test('photos are uploaded whole, upright and as JPEG without their EXIF data', () async {
       final folder = Directory.systemTemp.createTempSync('printbot-photo-test');
       addTearDown(() => folder.deleteSync(recursive: true));
       // 40×20: red on the left, blue on the right, saved with an EXIF "turn 90° clockwise" tag.
@@ -335,32 +348,35 @@ void main() {
       source.exif.imageIfd.orientation = 6;
       final path = '${folder.path}/source.jpg';
       File(path).writeAsBytesSync(img.encodeJpg(source, quality: 100));
-
-      bool reddish(img.Pixel p) => p.r > 150 && p.b < 100;
-      bool bluish(img.Pixel p) => p.b > 150 && p.r < 100;
-
-      // Upright: the tag is applied, so it is 20 wide, red on top.
-      final upright = await renderPhoto(path, const PhotoEdits(), folder: folder.path);
+      final upright = await uprightPhoto(path, folder: folder.path);
       final u = img.decodeJpg(File(upright.path).readAsBytesSync())!;
       expect((upright.width, upright.height, u.width, u.height), (20, 40, 20, 40));
-      expect(reddish(u.getPixel(10, 5)) && bluish(u.getPixel(10, 35)), isTrue);
+      expect(u.getPixel(10, 5).r > 150 && u.getPixel(10, 35).b > 150, isTrue);
       expect(u.exif.imageIfd.hasOrientation, isFalse, reason: 'no EXIF goes to the shop');
+      expect(upright.path.endsWith('.jpg'), isTrue);
+    });
 
-      // Turned 90° clockwise from upright: 40×20, red on the right; flipped, red on the left again; cropped square.
-      final turned = await renderPhoto(upright.path, const PhotoEdits(rotation: 90), folder: folder.path);
-      final t = img.decodeJpg(File(turned.path).readAsBytesSync())!;
-      expect((t.width, t.height), (40, 20));
-      expect(reddish(t.getPixel(35, 10)) && bluish(t.getPixel(5, 10)), isTrue);
-      final edited = await renderPhoto(upright.path, const PhotoEdits(rotation: 90, flipHorizontal: true, aspect: PhotoShape(1, 1)), folder: folder.path);
-      final e = img.decodeJpg(File(edited.path).readAsBytesSync())!;
-      expect((e.width, e.height), (20, 20));
-      expect(edited.path.endsWith('.jpg'), isTrue);
-
-      // The crop screen's frame: the top half of the upright photo is red.
-      final framed = await cropPhoto(upright.path, const CropResult(rotation: 0, left: 0, top: 0, width: 20, height: 18), folder: folder.path);
-      final f = img.decodeJpg(File(framed.path).readAsBytesSync())!;
-      expect((f.width, f.height), (20, 18));
-      expect(reddish(f.getPixel(10, 9)), isTrue);
+    test('another service of the same shop keeps the files it prints too, uploads and extras included', () async {
+      final c = await container();
+      final checkout = c.read(checkoutProvider.notifier);
+      checkout.begin(const DraftVendor(id: 'v1', name: 'Sharma'), 'NORMAL_PRINT');
+      final uploading = uploadedFile('u', kind: DraftFileKind.image).copyWith(status: UploadStatus.uploading, progress: .4);
+      for (final file in [uploadedFile('doc'), uploadedFile('pic', kind: DraftFileKind.image).copyWith(settings: const PrintSettings(pageSize: 'A4', color: 'color', copies: 3, notes: 'Matt please')), uploading]) {
+        checkout.addFile(file);
+      }
+      checkout.setStationeryQuantity('s1', 2);
+      final shop = catalog();
+      final photos = keptFor(shop, findService(shop, 'PASSPORT_PHOTOS')!, c.read(checkoutProvider).files);
+      expect(photos.map((f) => f.key), ['pic', 'u']);
+      final before = c.read(checkoutProvider).draftId;
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      checkout.switchService('PASSPORT_PHOTOS', photos);
+      final draft = c.read(checkoutProvider);
+      expect((draft.serviceType, draft.vendor!.id, draft.stationery['s1'], draft.draftId != before), ('PASSPORT_PHOTOS', 'v1', 2, true));
+      final pic = draft.file('pic')!;
+      expect((pic.status, pic.uploaded!.fileId, pic.settings.photoSize, pic.settings.pageSize, pic.settings.copies, pic.settings.notes), (UploadStatus.uploaded, 'f-pic', 'passport_photo', null, 3, 'Matt please'));
+      expect((draft.file('u')!.status, draft.file('u')!.progress), (UploadStatus.uploading, .4));
+      expect(c.read(lastShopProvider)!.serviceType, 'PASSPORT_PHOTOS');
     });
 
     test('picked photos get a readable name for the shop, as a JPEG', () {
@@ -449,6 +465,49 @@ void main() {
       armPayIntent(const ReviewedPrice(total: 120, couponCode: 'WELCOME50'));
       expect(consumePayIntent()?.couponCode, 'WELCOME50');
       expect(consumePayIntent(), isNull);
+    });
+  });
+
+  group('things that change while an order is being made', () {
+    test('switching service keeps an upload that finished meanwhile, and a file removed meanwhile stays gone', () async {
+      final c = await container();
+      final checkout = c.read(checkoutProvider.notifier);
+      checkout.begin(const DraftVendor(id: 'v1', name: 'Sharma'), 'NORMAL_PRINT');
+      checkout.addFile(uploadedFile('a').copyWith(status: UploadStatus.uploading, uploaded: null, progress: .3));
+      checkout.addFile(uploadedFile('b'));
+      final shop = catalog();
+      final kept = keptFor(shop, findService(shop, 'NORMAL_PRINT')!, c.read(checkoutProvider).files);
+      // The catalog took a moment: by now the upload is done and the other file was removed.
+      checkout.updateFile('a', (f) => f.copyWith(status: UploadStatus.uploaded, uploaded: uploadedFile('a').uploaded, progress: 1));
+      checkout.removeFile('b');
+      checkout.switchService('HARD_BINDING', kept);
+      final files = c.read(checkoutProvider).files;
+      expect(files.map((f) => (f.key, f.status, f.uploaded?.fileId)), [('a', UploadStatus.uploaded, 'f-a')]);
+    });
+
+    test('an upload that ran out while the app was in the background can be sent again', () async {
+      final c = await container();
+      final checkout = c.read(checkoutProvider.notifier);
+      checkout.begin(const DraftVendor(id: 'v1', name: 'Sharma'), 'NORMAL_PRINT');
+      checkout.addFile(uploadedFile('a', expiresAt: '2026-12-28T10:00:00.000Z'));
+      checkout.checkExpired(DateTime.utc(2026, 12, 28, 9, 29));
+      expect(c.read(checkoutProvider).files.single.status, UploadStatus.uploaded);
+      // The server takes no order for a file with under half an hour left.
+      checkout.checkExpired(DateTime.utc(2026, 12, 28, 9, 31));
+      final file = c.read(checkoutProvider).files.single;
+      expect((file.status, file.uploaded, file.error), (UploadStatus.failed, null, 'This upload expired. Tap retry to upload it again.'));
+    });
+
+    test('extras are lowered to what the shop has left, or taken out, and named', () async {
+      final c = await container();
+      final checkout = c.read(checkoutProvider.notifier);
+      checkout.begin(const DraftVendor(id: 'v1', name: 'Sharma'), 'NORMAL_PRINT');
+      checkout.setStationeryQuantity('s1', 3);
+      expect(checkout.matchStock(catalog()), isEmpty);
+      checkout.setStationeryQuantity('s1', 9);
+      checkout.setStationeryQuantity('gone', 1);
+      expect(checkout.matchStock(catalog()), ['Blue pen', '']);
+      expect(c.read(checkoutProvider).stationery, {'s1': 4});
     });
   });
 
@@ -843,7 +902,7 @@ void main() {
       img.fillRect(picture, x1: 0, y1: 0, x2: 149, y2: 399, color: img.ColorRgb8(0, 0, 255));
       final whole = '${folder.path}/whole.jpg';
       File(whole).writeAsBytesSync(img.encodeJpg(picture, quality: 100));
-      final photo = uploadedFile('p', kind: DraftFileKind.image).copyWith(localPath: whole, originalPath: whole, photo: const PhotoRender(aspect: '35:45'), settings: const PrintSettings(photoSize: 'passport_photo', copies: 1));
+      final photo = uploadedFile('p', kind: DraftFileKind.image).copyWith(localPath: whole, settings: const PrintSettings(photoSize: 'passport_photo', copies: 1));
       final draft = CheckoutState(draftId: '1', vendor: const DraftVendor(id: 'v1', name: 'Sharma Xerox'), serviceType: 'PASSPORT_PHOTOS', files: [photo]);
       SharedPreferences.setMockInitialValues({CheckoutController.storageKey: jsonEncode(draft.toJson())});
       FlutterSecureStorage.setMockInitialValues({});
@@ -884,13 +943,11 @@ void main() {
       await tester.tap(find.text('Save photo'));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pump(const Duration(milliseconds: 300));
-      container.read(checkoutProvider.notifier).cancelAllUploads();
       final file = container.read(checkoutProvider).file('p')!;
-      expect((file.wholePath, file.frame?.left, file.photo?.aspect), (whole, 0, '35:45'));
-      expect([file.width, file.height], [closeTo(311, 1), 400]);
-      final printed = img.decodeJpg(File(file.localPath).readAsBytesSync())!;
-      expect(printed.getPixel(20, 200).b, greaterThan(200));
-      expect(printed.getPixel(300, 200).r, greaterThan(200));
+      // Only the setting changed: the photo stays as it was uploaded.
+      expect((file.localPath, file.status, file.uploaded!.fileId, file.edit.frame?.left), (whole, UploadStatus.uploaded, 'f-p', 0));
+      final cut = file.edit.cutFor(file.pixels!, photoAspect('passport_photo'));
+      expect([cut.left, cut.width, cut.height], [0, closeTo(311, 1), 400]);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));

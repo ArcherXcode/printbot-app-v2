@@ -20,6 +20,7 @@ import '../../ui/ui.dart';
 import 'checkout/checkout_header.dart';
 import 'checkout/common.dart';
 import 'checkout/extras.dart';
+import 'checkout/follow_stock.dart';
 import 'checkout/offers.dart';
 import 'checkout/price_summary.dart';
 import 'checkout/receipt.dart';
@@ -91,6 +92,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     }
 
     final catalog = ref.watch(checkoutCatalogProvider(vendor.id)).value;
+    followStock(context, ref, vendor.id, catalog);
     final shop = ref.watch(checkoutVendorProvider(vendor.id)).value;
     final draftQuote = ref.watch(draftQuoteProvider);
     final quote = draftQuote.quote;

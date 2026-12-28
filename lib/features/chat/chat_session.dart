@@ -16,16 +16,19 @@ enum ChatMode { auto, fresh, history }
 
 /// The active chat as last seen, from the phone's saved copy.
 class SavedChat {
-  const SavedChat({required this.conversation, required this.messages, required this.savedAt});
+  const SavedChat({required this.conversation, required this.messages, required this.savedAt, this.pending = const []});
   final ChatConversation conversation;
   final List<ChatMessage> messages;
   final DateTime savedAt;
+
+  /// Written but not sent yet: they go out the next time the chat is open with a connection.
+  final List<PendingMessage> pending;
 }
 
 /// Where the active chat's latest messages are kept (the offline store; nothing in tests unless they give one).
 abstract interface class ChatHistoryCache {
   Future<SavedChat?> read();
-  Future<void> write(ChatConversation conversation, List<ChatMessage> messages);
+  Future<void> write(ChatConversation conversation, List<ChatMessage> messages, List<PendingMessage> pending);
   Future<void> clear();
 }
 
@@ -180,6 +183,7 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
     overviewError = null;
     savedCopyAt = saved.savedAt;
     adopt(saved.conversation, initial: saved.messages);
+    await _restorePending(saved.conversation.id, from: saved);
   }
 
   /// Keeps the active chat's latest messages on the phone (a second after the last change).
@@ -192,8 +196,28 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
       _saveTimer = null;
       final shown = current;
       if (_disposed || shown == null || shown.id != conversation.id) return;
-      unawaited(shown.resolved ? store.clear() : store.write(shown, thread.messages));
+      unawaited(shown.resolved ? store.clear() : store.write(shown, thread.messages, List.of(thread.pending)));
     });
+  }
+
+  /// The unsent messages changed: kept at once (the screen may be left, or the app closed, the next moment).
+  void _savePending() {
+    final store = cache;
+    final conversation = current;
+    if (store == null || conversation == null || conversation.resolved || mode != ChatMode.auto) return;
+    unawaited(store.write(conversation, thread.messages, List.of(thread.pending)));
+  }
+
+  /// Unsent messages from the last time this chat was open. The same `client_id` never sends one twice.
+  Future<void> _restorePending(String conversationId, {SavedChat? from}) async {
+    final saved = from ?? await cache?.read();
+    if (saved == null || saved.pending.isEmpty || _disposed || current?.id != conversationId || current!.resolved) return;
+    for (final item in saved.pending) {
+      final sent = thread.messages.any((message) => message.clientId == item.clientId);
+      if (!sent && thread.pendingFor(item.clientId) == null) thread.putPending(item);
+    }
+    _notify();
+    if (connection.live) _sendWaiting();
   }
 
   /// The list behind the entry and "Earlier chats" (silently: a failure keeps what there is).
@@ -209,11 +233,14 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
   /// Shows [conversation]: its newest messages from the API unless [initial] gives them.
   void adopt(ChatConversation conversation, {List<ChatMessage>? initial}) {
     final token = ++_loadToken;
-    if (current?.id != conversation.id) {
+    final opened = current?.id != conversation.id;
+    if (opened) {
       thread.clear();
       _syncRequestedAfter = null;
     }
     current = conversation;
+    // Read before anything of this chat is saved over it.
+    if (opened && initial == null && mode == ChatMode.auto) unawaited(_restorePending(conversation.id));
     _clearTyping(notify: false);
     loadError = false;
     if (initial != null) {
@@ -359,6 +386,7 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
     final item = PendingMessage(clientId: _newClientId(), body: body, createdAt: _now());
     thread.putPending(item);
     _notify();
+    _savePending();
     _dispatch(item);
   }
 
@@ -376,6 +404,7 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
     _retryTimers.remove(clientId)?.cancel();
     thread.removePending(clientId);
     _notify();
+    _savePending();
   }
 
   void _dispatch(PendingMessage item) {
@@ -411,6 +440,7 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
     if (item == null) return;
     thread.putPending(item.failedWith(error, retryable: retryable));
     _notify();
+    _savePending();
   }
 
   /// Tells support the customer is typing (at most every 3 s).
@@ -570,6 +600,7 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
       if (conversation != null) current = shown.mergedWith(conversation);
     }
     thread.removePending(clientId);
+    _savePending();
     _afterChange();
   }
 

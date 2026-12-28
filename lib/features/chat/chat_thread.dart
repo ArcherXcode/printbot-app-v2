@@ -18,6 +18,21 @@ class PendingMessage {
   /// Sent again by itself after a reconnect (a transport failure); false when the server refused it.
   final bool retryable;
 
+  Map<String, Object?> toJson() => {'client_id': clientId, 'body': body, 'created_at': createdAt.toUtc().toIso8601String(), 'failed': failed, 'error': error, 'retryable': retryable};
+
+  static List<PendingMessage> listFrom(Object? json) => [
+        for (final item in json is List ? json : const [])
+          if (item is Map && item['client_id'] is String && item['body'] is String)
+            PendingMessage(
+              clientId: item['client_id'] as String,
+              body: item['body'] as String,
+              createdAt: DateTime.tryParse('${item['created_at']}') ?? DateTime.now(),
+              failed: item['failed'] == true,
+              error: item['error'] is String ? item['error'] as String : null,
+              retryable: item['retryable'] != false,
+            ),
+      ];
+
   PendingMessage sending() => PendingMessage(clientId: clientId, body: body, createdAt: createdAt);
   PendingMessage failedWith(String? error, {bool retryable = true}) =>
       PendingMessage(clientId: clientId, body: body, createdAt: createdAt, failed: true, error: error, retryable: retryable);

@@ -6,6 +6,7 @@ import 'package:printbot/features/chat/chat_api.dart';
 import 'package:printbot/features/chat/chat_connection.dart';
 import 'package:printbot/features/chat/chat_models.dart';
 import 'package:printbot/features/chat/chat_session.dart';
+import 'package:printbot/features/chat/chat_thread.dart';
 
 import 'support/chat_fakes.dart';
 import 'support/sign_in_fakes.dart';
@@ -26,7 +27,7 @@ class _Hooks implements SessionHooks {
 }
 
 class _Rig {
-  _Rig({Map<String, Object?>? active, List<Map<String, Object?>>? page}) {
+  _Rig({Map<String, Object?>? active, List<Map<String, Object?>>? page, ChatHistoryCache? cache}) {
     final activeJson = active ?? conversationJson(lastSeq: 2, userRead: 2);
     api.routes['GET /chat/conversations'] = (_) => Reply.ok({'items': [activeJson], 'active': activeJson, 'blocked': null});
     api.routes['GET /chat/conversations/$convId'] = (_) => Reply.ok({
@@ -48,6 +49,7 @@ class _Rig {
       ),
       now: () => now,
       newClientId: () => 'client-${++ids}',
+      cache: cache,
     );
   }
 
@@ -65,6 +67,25 @@ class _Rig {
     await settle(tester, 2);
     return server.last;
   }
+}
+
+/// The phone's saved copy, outliving the screen.
+class _Saved implements ChatHistoryCache {
+  SavedChat? copy;
+
+  @override
+  Future<SavedChat?> read() async => copy;
+
+  @override
+  Future<void> write(ChatConversation conversation, List<ChatMessage> messages, List<PendingMessage> pending) async => copy = SavedChat(
+        conversation: conversation,
+        messages: messages,
+        savedAt: DateTime(2026),
+        pending: PendingMessage.listFrom([for (final item in pending) item.toJson()]),
+      );
+
+  @override
+  Future<void> clear() async => copy = null;
 }
 
 void main() {
@@ -124,6 +145,29 @@ void main() {
     await settle(tester, 1);
     expect(second.framesOf('send').single['client_id'], 'client-1');
     rig.session.dispose();
+  });
+
+  testWidgets('a message written offline is sent when the chat is opened again, once', (tester) async {
+    final saved = _Saved();
+    final rig = _Rig(cache: saved);
+    final socket = await rig.open(tester);
+    socket.drop(1006);
+    await settle(tester, 1);
+    rig.session.send('Are you there?');
+    await settle(tester, 1);
+    // The screen is left before the connection is back.
+    rig.session.dispose();
+    expect(saved.copy!.pending.single.body, 'Are you there?');
+
+    final again = _Rig(cache: saved);
+    final next = await again.open(tester);
+    expect(next.framesOf('send').single, {'type': 'send', 'conversation_id': convId, 'body': 'Are you there?', 'client_id': 'client-1'});
+    next.push({'type': 'ack', 'client_id': 'client-1', 'message': messageJson(3, body: 'Are you there?', clientId: 'client-1'), 'conversation': conversationJson(lastSeq: 3)});
+    await settle(tester, 1);
+    expect(again.session.pending, isEmpty);
+    expect(saved.copy!.pending, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+    again.session.dispose();
   });
 
   testWidgets('no ack in 15 s: "Not sent"; it goes again with the same client id after the next ready', (tester) async {

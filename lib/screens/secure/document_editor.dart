@@ -223,7 +223,7 @@ class _EditorBodyState extends ConsumerState<_EditorBody> {
         final catalog = fileId == null && shopId.isNotEmpty ? container.read(checkoutCatalogProvider(shopId)).value : null;
         final service = findService(catalog, 'LEGAL_DOCUMENTS');
         final defaults = catalog != null && service != null ? defaultSettings(catalog, service, DraftFileKind.document) : fallbackLegalSettings;
-        legalCheckout.attach(file, defaults.copyWith(pageSize: document.paper.wire));
+        legalCheckout.attach(file, defaults.copyWith(pageSize: document.paper.wire), vendorId: fileId == null ? shopId : null);
       }
 
       Haptics.success();

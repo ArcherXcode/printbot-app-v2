@@ -11,7 +11,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../features/checkout/catalog.dart';
 import '../../../features/checkout/checkout_state.dart';
+import '../../../features/checkout/rules.dart';
 import '../../../ui/ui.dart';
+import 'edited_photo.dart';
 
 /// expoPrintbotApp components/checkout/Extras.tsx: file thumbnails, setting tags and stationery cards.
 
@@ -29,7 +31,8 @@ class FileThumb extends StatelessWidget {
     final p = context.pb;
     final tint = tileColors(context, serviceInfo(serviceType).tone);
     if (file.isImage) {
-      final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
+      Widget missing(BuildContext context) => Icon(LucideIcons.image, size: size * 0.45, color: p.textTertiary);
+      final pixels = file.pixels;
       return ExcludeSemantics(
         child: ClipRRect(
           borderRadius: BorderRadius.circular(context.radii.control),
@@ -37,19 +40,18 @@ class FileThumb extends StatelessWidget {
             width: size,
             height: size,
             color: p.surfaceSunken,
-            child: Image.file(
-              File(file.localPath),
-              key: ValueKey(file.localPath),
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              cacheWidth: pixels,
-              gaplessPlayback: true,
-              frameBuilder: (context, child, frame, sync) => sync
-                  ? child
-                  : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Motion.of(context, Motion.press), child: child),
-              errorBuilder: (context, _, _) => Icon(LucideIcons.image, size: size * 0.45, color: p.textTertiary),
-            ),
+            // As it will print.
+            child: pixels == null
+                ? Image.file(File(file.localPath), fit: BoxFit.cover, cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(), gaplessPlayback: true, errorBuilder: (context, _, _) => missing(context))
+                : EditedPhoto(
+                    path: file.localPath,
+                    size: pixels,
+                    edit: file.edit,
+                    shape: isPhotoService(serviceType) ? photoAspect(file.settings.photoSize) : null,
+                    width: size,
+                    fit: BoxFit.cover,
+                    error: missing,
+                  ),
           ),
         ),
       );

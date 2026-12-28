@@ -150,42 +150,6 @@ enum UploadStatus {
   static UploadStatus from(Object? value) => values.firstWhere((s) => s.name == value, orElse: () => failed);
 }
 
-/// The edits a photo's file was made with, so the editor reopens on them and a new size can be cropped again.
-class PhotoRender {
-  const PhotoRender({this.rotation = 0, this.flipHorizontal = false, this.crop = true, this.aspect});
-
-  /// Clockwise degrees, a multiple of 90.
-  final int rotation;
-  final bool flipHorizontal;
-
-  /// Cropped to the photo size (the editor's switch).
-  final bool crop;
-
-  /// The ratio it was cropped to, e.g. "35:45"; null for the whole photo.
-  final String? aspect;
-
-  PhotoRender copyWith({int? rotation, bool? flipHorizontal, bool? crop, Object? aspect = _keep}) => PhotoRender(
-        rotation: rotation ?? this.rotation,
-        flipHorizontal: flipHorizontal ?? this.flipHorizontal,
-        crop: crop ?? this.crop,
-        aspect: identical(aspect, _keep) ? this.aspect : aspect as String?,
-      );
-
-  Json toJson() => {'rotation': rotation, 'flipHorizontal': flipHorizontal, 'crop': crop, 'aspect': aspect};
-
-  factory PhotoRender.fromJson(Json json) => PhotoRender(
-        rotation: asInt(json['rotation']) ?? 0,
-        flipHorizontal: asBool(json['flipHorizontal']) ?? false,
-        crop: asBool(json['crop']) ?? true,
-        aspect: asString(json['aspect']),
-      );
-}
-
-/// A photo straight from the picker: upright, not flipped, cropped to the photo size when it has one.
-const unedited = PhotoRender();
-
-/// One file of the draft. [localPath] is what is (or will be) uploaded: for photos, the edited picture;
-/// [originalPath] the picked one, so edits never add up.
 /// The legal document a draft file is (expoPrintbotApp DraftFile `sealed: { kind, version }`): its encrypted file was
 /// saved by the document editor ("text") or from a PDF ("pdf"), at [version]. It has no file on the phone, so it's never
 /// uploaded again from here.
@@ -209,6 +173,8 @@ class DraftSealed {
 /// The draft's legal document (the file whose [DraftFile.sealed] is set), if one has been saved for this order.
 DraftFile? legalDraftFile(List<DraftFile> files) => files.where((file) => file.sealed != null).firstOrNull;
 
+/// One file of the draft. [localPath] is what is (or will be) uploaded: for photos, the whole picture, upright. What the
+/// customer changes afterwards (size, frame, turning) is a setting, never another upload.
 class DraftFile {
   const DraftFile({
     required this.key,
@@ -218,46 +184,40 @@ class DraftFile {
     required this.localPath,
     required this.settings,
     this.size,
-    this.originalPath,
-    this.wholePath,
-    this.frame,
     this.width,
     this.height,
     this.status = UploadStatus.uploading,
     this.progress = 0,
     this.error,
     this.uploaded,
-    this.photo,
+    this.edit = const PhotoEdit(),
     this.sealed,
   });
 
   final String key, name, mimeType, localPath;
   final DraftFileKind kind;
   final int? size, width, height;
-  final String? originalPath, error;
-
-  /// Framed on the crop screen: the whole picture, and the frame put there. [originalPath] is then what the frame cut
-  /// out; another photo size cuts it from the whole picture again.
-  final String? wholePath;
-  final CropResult? frame;
+  final String? error;
   final UploadStatus status;
   final double progress;
   final UploadedInfo? uploaded;
   final PrintSettings settings;
-  final PhotoRender? photo;
+
+  /// How a photo is turned and framed.
+  final PhotoEdit edit;
 
   /// Set for a legal document (no local file).
   final DraftSealed? sealed;
 
   bool get isImage => kind == DraftFileKind.image;
 
+  /// The photo's size in pixels, once known.
+  (int, int)? get pixels => (width ?? 0) > 0 && (height ?? 0) > 0 ? (width!, height!) : null;
+
   DraftFile copyWith({
     String? name,
     String? mimeType,
     String? localPath,
-    String? originalPath,
-    String? wholePath,
-    CropResult? frame,
     Object? size = _keep,
     Object? width = _keep,
     Object? height = _keep,
@@ -266,7 +226,7 @@ class DraftFile {
     Object? error = _keep,
     Object? uploaded = _keep,
     PrintSettings? settings,
-    Object? photo = _keep,
+    PhotoEdit? edit,
     Object? sealed = _keep,
   }) =>
       DraftFile(
@@ -275,9 +235,6 @@ class DraftFile {
         name: name ?? this.name,
         mimeType: mimeType ?? this.mimeType,
         localPath: localPath ?? this.localPath,
-        originalPath: originalPath ?? this.originalPath,
-        wholePath: wholePath ?? this.wholePath,
-        frame: frame ?? this.frame,
         size: identical(size, _keep) ? this.size : size as int?,
         width: identical(width, _keep) ? this.width : width as int?,
         height: identical(height, _keep) ? this.height : height as int?,
@@ -286,7 +243,7 @@ class DraftFile {
         error: identical(error, _keep) ? this.error : error as String?,
         uploaded: identical(uploaded, _keep) ? this.uploaded : uploaded as UploadedInfo?,
         settings: settings ?? this.settings,
-        photo: identical(photo, _keep) ? this.photo : photo as PhotoRender?,
+        edit: edit ?? this.edit,
         sealed: identical(sealed, _keep) ? this.sealed : sealed as DraftSealed?,
       );
 
@@ -297,9 +254,6 @@ class DraftFile {
         'mimeType': mimeType,
         'size': size,
         'localUri': localPath,
-        'originalUri': originalPath,
-        'wholeUri': wholePath,
-        'frame': frame?.toJson(),
         'width': width,
         'height': height,
         'status': status.name,
@@ -307,7 +261,7 @@ class DraftFile {
         'error': error,
         'uploaded': uploaded?.toJson(),
         'settings': settings.toJson(),
-        'photo': photo?.toJson(),
+        'edit': edit.isNone ? null : edit.toJson(),
         'sealed': sealed?.toJson(),
       };
 
@@ -318,9 +272,6 @@ class DraftFile {
         mimeType: asString(json['mimeType']) ?? '',
         size: asInt(json['size']),
         localPath: asString(json['localUri']) ?? '',
-        originalPath: asString(json['originalUri']),
-        wholePath: asString(json['wholeUri']),
-        frame: json['frame'] is Map ? CropResult.fromJson(json['frame']) : null,
         width: asInt(json['width']),
         height: asInt(json['height']),
         status: UploadStatus.from(json['status']),
@@ -328,7 +279,7 @@ class DraftFile {
         error: asString(json['error']),
         uploaded: json['uploaded'] is Map ? UploadedInfo.fromJson(asJson(json['uploaded'])) : null,
         settings: PrintSettings.fromJson(asJson(json['settings'])),
-        photo: json['photo'] is Map ? PhotoRender.fromJson(asJson(json['photo'])) : null,
+        edit: PhotoEdit.fromJson(json['edit']),
         sealed: DraftSealed.fromJson(json['sealed']),
       );
 }

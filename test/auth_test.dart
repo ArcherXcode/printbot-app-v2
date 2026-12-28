@@ -121,16 +121,12 @@ void main() {
       expect(validate(ownerSchema, const {}).keys, ['first_name', 'last_name', 'email', 'phone', 'username', 'password']);
     });
 
-    test('the shop contact defaults to the owner, the legal contact to the shop', () {
-      final form = {'email': 'owner@x.in', 'phone': '9876543210', 'email_contact': '', 'phone_contact': '9123456789', 'email_legal': 'legal@x.in', 'phone_legal': ''};
-      final same = vendorShopValues(form, legalDifferent: false);
-      expect(same['email_contact'], 'owner@x.in');
-      expect(same['phone_contact'], '9123456789');
-      expect(same['email_legal'], 'owner@x.in');
-      expect(same['phone_legal'], '9123456789');
-      final different = vendorShopValues(form, legalDifferent: true);
-      expect(different['email_legal'], 'legal@x.in');
-      expect(different['phone_legal'], '');
+    test("one phone and email are enough: the owner's are the shop's too, unless customers get others", () {
+      final form = {'email': 'owner@x.in', 'phone': '9876543210', 'email_contact': '', 'phone_contact': '9123456789'};
+      final same = vendorShopValues(form, contactDifferent: false);
+      expect([same['email_contact'], same['phone_contact'], same['email_legal'], same['phone_legal']], ['owner@x.in', '9876543210', 'owner@x.in', '9876543210']);
+      final different = vendorShopValues(form, contactDifferent: true);
+      expect([different['email_contact'], different['phone_contact'], different['email_legal'], different['phone_legal']], ['owner@x.in', '9123456789', 'owner@x.in', '9876543210']);
     });
 
     test('shop step messages', () {
@@ -138,8 +134,6 @@ void main() {
         'business_legal_name': 'Enter the shop or business name.',
         'phone_contact': 'Enter the shop phone number.',
         'email_contact': 'Enter a valid email.',
-        'email_legal': 'Enter a valid email.',
-        'phone_legal': 'Enter a valid phone number.',
         'address_line_1': 'Enter the shop address.',
         'city': 'Enter the city.',
         'state': 'Enter the state.',
@@ -187,7 +181,7 @@ void main() {
           'gstin': '22aaaaa0000a1z5',
           'pan_number': 'aaaaa0000a',
         },
-        legalDifferent: false,
+        contactDifferent: false,
         payoutCycle: 15,
         latitude: 12.97159876,
         longitude: 77.594563,
@@ -550,7 +544,7 @@ void main() {
       expect(api.calls.where((call) => call.startsWith('user ')).length, 2);
     });
 
-    testWidgets('shop sign-up: owner, then shop with contact defaults, legal toggle and the location rule', (tester) async {
+    testWidgets('shop sign-up: one phone and one email, another contact for customers only when asked, and the location rule', (tester) async {
       await pumpScreen(tester, const SignupVendorScreen());
       expect(find.text('Register your shop'), findsOneWidget);
       await _tapButton(tester, 'Continue');
@@ -565,27 +559,26 @@ void main() {
       await tester.enterText(_field('Password'), 'secret123');
       await _tapButton(tester, 'Continue');
       expect(find.text('Your shop'), findsOneWidget);
-      expect(find.bySemanticsLabel('Step 3 of 11'), findsOneWidget);
+      expect(find.bySemanticsLabel('Step 3 of 10'), findsOneWidget);
       await tester.enterText(_field('Shop name'), 'Asha Prints');
-      await tester.enterText(_field('Your phone'), '9876543210');
-      await _tapButton(tester, 'Continue');
-      expect(find.text('Shop contact'), findsOneWidget);
-      expect(tester.widget<TextField>(_field('Shop email')).controller!.text, 'owner@x.in');
-      expect(tester.widget<TextField>(_field('Shop phone')).controller!.text, '9876543210');
+      await tester.enterText(_field('Phone'), '9876543210');
+      expect(find.text('Customers can call this number.'), findsOneWidget);
 
-      // Its own step, only for a shop with a different legal contact.
+      // Its own step, only for a shop whose customers get another number or address.
       await tester.tap(find.byType(PbSwitch));
       await _settle(tester);
+      expect(find.text('For us to reach you.'), findsOneWidget);
       await _tapButton(tester, 'Continue');
-      expect(find.text('Legal contact'), findsOneWidget);
+      expect(find.text('Contact for customers'), findsOneWidget);
+      await tester.enterText(_field('Phone for customers'), '12');
       await _tapButton(tester, 'Continue');
-      expect(find.text('Enter a valid email.'), findsOneWidget);
+      expect(find.text('Enter the shop phone number.'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Back'));
       await _settle(tester);
       await tester.tap(find.byType(PbSwitch));
       await _settle(tester);
       await _tapButton(tester, 'Continue');
-      expect(find.text('Legal contact'), findsNothing);
+      expect(find.text('Contact for customers'), findsNothing);
 
       expect(find.text('Put your shop on the map'), findsWidgets);
       await _tapButton(tester, 'Continue');

@@ -14,9 +14,9 @@ import '../../core/preferences.dart';
 import '../../data/api.dart';
 import '../../data/models.dart';
 import '../orders/orders_data.dart' show ordersRevisionProvider;
+import 'catalog.dart';
 import 'draft.dart';
 import 'payments.dart';
-import 'photo.dart';
 import 'rules.dart';
 
 export 'draft.dart';
@@ -107,9 +107,6 @@ class CheckoutController extends Notifier<CheckoutState> {
 
   final Map<String, CancelToken> _inFlight = {};
 
-  /// The crop being made per photo: a newer one replaces it, and the slower result is then ignored.
-  final Map<String, _Crop> _making = {};
-
   @override
   CheckoutState build() {
     ref.onDispose(cancelAllUploads);
@@ -126,15 +123,50 @@ class CheckoutController extends Notifier<CheckoutState> {
         for (final file in saved.files)
           if (file.status == UploadStatus.uploading)
             file.copyWith(status: UploadStatus.failed, progress: 0, error: 'Upload was interrupted. Tap retry.')
-          else if (file.status == UploadStatus.uploaded && (DateTime.tryParse(file.uploaded?.expiresAt ?? '')?.isAfter(now) == false))
-            file.copyWith(status: UploadStatus.failed, uploaded: null, progress: 0, error: 'This upload expired. Tap retry to upload it again.')
           else
-            file,
+            _unlessExpired(file, now),
       ];
       return saved.copyWith(files: files);
     } catch (_) {
       return const CheckoutState();
     }
+  }
+
+  /// Uploads are deleted after 24 hours; the server takes no order for one with less than this left (pb-pricing
+  /// `MIN_FILE_LIFE_MINUTES`).
+  static const _shortestLife = Duration(minutes: 30);
+
+  static DraftFile _unlessExpired(DraftFile file, DateTime now) =>
+      file.status == UploadStatus.uploaded && (DateTime.tryParse(file.uploaded?.expiresAt ?? '')?.isAfter(now.add(_shortestLife)) == false)
+          ? file.copyWith(status: UploadStatus.failed, uploaded: null, progress: 0, error: 'This upload expired. Tap retry to upload it again.')
+          : file;
+
+  /// The app is in front again, maybe after days in the background: uploads deleted since say so and can be sent again.
+  void checkExpired([DateTime? at]) {
+    final now = at ?? DateTime.now();
+    final files = [for (final file in state.files) _unlessExpired(file, now)];
+    for (var i = 0; i < files.length; i++) {
+      if (!identical(files[i], state.files[i])) {
+        _set(state.copyWith(files: files));
+        return;
+      }
+    }
+  }
+
+  /// Extras the shop has fewer of now: lowered to what is left, or taken out. The names of the ones changed, to tell the
+  /// customer; without this an item that sold out would block the order while no screen shows it.
+  List<String> matchStock(CheckoutCatalog catalog) {
+    final left = {for (final item in catalog.stationeryItems) item.id: item};
+    final next = <String, int>{};
+    final changed = <String>[];
+    for (final MapEntry(key: id, value: wanted) in state.stationery.entries) {
+      final stock = left[id]?.stockQty ?? 0;
+      final quantity = wanted > stock ? stock : wanted;
+      if (quantity > 0) next[id] = quantity;
+      if (quantity != wanted) changed.add(left[id]?.name ?? '');
+    }
+    if (changed.isNotEmpty) _set(state.copyWith(stationery: next));
+    return changed;
   }
 
   void _set(CheckoutState next, {bool persist = true}) {
@@ -168,6 +200,26 @@ class CheckoutController extends Notifier<CheckoutState> {
       cancelAllUploads();
       startDraft(vendor, serviceType);
     }
+    ref.read(lastShopProvider.notifier).set(LastShop(id: vendor.id, name: vendor.name, serviceType: serviceType));
+  }
+
+  /// Another service at the same shop: the files it prints stay, uploads and all ([keptFor] in rules.dart says which, with
+  /// their new settings), and so do the extras. The rest is dropped.
+  void switchService(String serviceType, List<DraftFile> kept) {
+    final vendor = state.vendor;
+    if (vendor == null) return;
+    final stationery = state.stationery;
+    final settings = {for (final file in kept) file.key: file.settings};
+    // As they are now: an upload may have finished (or a file been removed) since [kept] was worked out.
+    final files = [
+      for (final file in state.files)
+        if (settings[file.key] case final chosen?) file.copyWith(settings: chosen),
+    ];
+    for (final file in state.files) {
+      if (!settings.containsKey(file.key)) cancelUpload(file.key);
+    }
+    startDraft(vendor, serviceType);
+    _set(state.copyWith(files: files, stationery: stationery));
     ref.read(lastShopProvider.notifier).set(LastShop(id: vendor.id, name: vendor.name, serviceType: serviceType));
   }
 
@@ -262,46 +314,6 @@ class CheckoutController extends Notifier<CheckoutState> {
     _inFlight.clear();
   }
 
-  // ---- photo crops (lib/checkout/photoCrop.ts) ----
-
-  /// The photo size changed: crops the photo again when the new size has another ratio, keeping its rotation and flip,
-  /// and uploads it in place of the old one. Until then the file counts as uploading, so it can't be ordered with the
-  /// old crop. False when the crop is already right.
-  Future<bool> cropToPhotoSize(String key, PhotoShape? aspect) async {
-    final file = state.file(key);
-    if (file == null || file.kind != DraftFileKind.image) return false;
-    final edits = file.photo ?? unedited.copyWith(aspect: null);
-    final wanted = edits.crop ? aspect?.key : null;
-    final making = _making[key];
-    if (wanted == (making != null ? making.aspect : edits.aspect)) return false;
-
-    final crop = _Crop(wanted);
-    _making[key] = crop;
-    cancelUpload(key);
-    final source = file.originalPath ?? file.localPath;
-    // The old crop is dropped right away: a retry after an interruption must not upload it for the new size.
-    updateFile(key, (f) => f.copyWith(status: UploadStatus.uploading, progress: 0, error: null, uploaded: null, localPath: source, photo: edits.copyWith(aspect: null)));
-    try {
-      // Framed by hand: the new shape is cut from the whole picture, around the same spot, not from the old cut.
-      final whole = file.wholePath, frame = file.frame;
-      final base = whole != null && frame != null && edits.crop && aspect != null
-          ? (await cropPhoto(whole, refitFrame(frame, await photoSize(whole), aspect))).path
-          : source;
-      final rendered = await renderPhoto(base, PhotoEdits(rotation: edits.rotation, flipHorizontal: edits.flipHorizontal, aspect: edits.crop ? aspect : null));
-      if (!identical(_making[key], crop)) return true;
-      updateFile(key, (f) => f.copyWith(localPath: rendered.path, originalPath: base, width: rendered.width, height: rendered.height, mimeType: 'image/jpeg', photo: edits.copyWith(aspect: wanted)));
-      unawaited(startUpload(key));
-    } catch (_) {
-      if (!identical(_making[key], crop)) return true;
-      updateFile(key, (f) => f.copyWith(status: UploadStatus.failed, error: "Couldn't crop this photo to the new size. Open Crop and rotate, or add it again."));
-    }
-    _making.remove(key);
-    return true;
-  }
-
-  /// The photo was edited by hand meanwhile: a crop still being made must not replace that.
-  void stopPhotoCrop(String key) => _making.remove(key);
-
   // ---- payments (lib/checkout/pending-payment.ts) ----
 
   Future<PaymentCheck> checkPayment(String razorpayOrderId) => fetchPaymentCheck(ref.read(apiClientProvider), razorpayOrderId);
@@ -339,11 +351,6 @@ class CheckoutController extends Notifier<CheckoutState> {
         return;
     }
   }
-}
-
-class _Crop {
-  _Crop(this.aspect);
-  final String? aspect;
 }
 
 final checkoutProvider = NotifierProvider<CheckoutController, CheckoutState>(CheckoutController.new);

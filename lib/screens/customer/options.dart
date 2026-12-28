@@ -13,6 +13,7 @@ import '../../features/checkout/rules.dart';
 import '../../ui/ui.dart';
 import 'checkout/checkout_header.dart';
 import 'checkout/extras.dart';
+import 'checkout/follow_stock.dart';
 import 'checkout/file_options_card.dart';
 import 'checkout/price_summary.dart';
 
@@ -36,15 +37,7 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
     _expandedKey = files.length == 1 ? files.first.key : null;
   }
 
-  /// Saves a file's settings; a photo is cropped again when its new size has another shape.
-  void _changeSettings(CheckoutCatalog catalog, String? serviceType, DraftFile file, PrintSettings settings) {
-    final controller = ref.read(checkoutProvider.notifier);
-    controller.replaceSettings(file.key, settings);
-    if (!isPhotoService(serviceType) || settings.photoSize == file.settings.photoSize) return;
-    controller.cropToPhotoSize(file.key, aspectOfSize(catalog, settings.photoSize));
-  }
-
-  void _applyToAll(CheckoutCatalog catalog, CatalogService service, String? serviceType, String sourceKey) {
+  void _applyToAll(CheckoutCatalog catalog, CatalogService service, String sourceKey) {
     final state = ref.read(checkoutProvider);
     final source = state.file(sourceKey);
     if (source == null) return;
@@ -53,7 +46,7 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
       if (other.key == source.key || other.kind != source.kind) continue;
       // Pages and notes stay per file; mixed pages this file doesn't have are left out.
       final merged = fitMixedPages(source.settings, other.uploaded?.pageCount ?? 0).copyWith(pageSelection: other.settings.pageSelection, notes: other.settings.notes);
-      _changeSettings(catalog, serviceType, other, sanitizeSettings(catalog, service, other.kind, merged));
+      ref.read(checkoutProvider.notifier).replaceSettings(other.key, sanitizeSettings(catalog, service, other.kind, merged));
       changed++;
     }
     Toasts.success(changed > 0 ? 'Applied to $changed more ${changed == 1 ? 'file' : 'files'}' : 'Nothing else to update');
@@ -79,6 +72,7 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
       ]);
     }
     final catalog = catalogAsync.value;
+    followStock(context, ref, vendor.id, catalog);
     final service = findService(catalog, serviceType);
     if (catalog == null || service == null) {
       return CheckoutScaffold(shopName: vendor.name, serviceType: serviceType, children: [
@@ -151,8 +145,8 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
                     priceUpdating: draftQuote.isUpdating,
                     expanded: _expandedKey == files[i].key,
                     onToggle: (next) => setState(() => _expandedKey = next ? files[i].key : null),
-                    onChange: (settings) => _changeSettings(catalog, serviceType, files[i], settings),
-                    onApplyToAll: files.where((other) => other.kind == files[i].kind).length > 1 ? () => _applyToAll(catalog, service, serviceType, files[i].key) : null,
+                    onChange: (settings) => ref.read(checkoutProvider.notifier).replaceSettings(files[i].key, settings),
+                    onApplyToAll: files.where((other) => other.kind == files[i].kind).length > 1 ? () => _applyToAll(catalog, service, files[i].key) : null,
                     onEditPhoto: () => context.push('/checkout/photo?key=${files[i].key}'),
                     onPreviewPages: files[i].uploaded?.fileType == 'pdf' && (files[i].uploaded?.pageCount ?? 0) > 1 ? () => context.push('/checkout/pages?key=${files[i].key}') : null,
                   ),

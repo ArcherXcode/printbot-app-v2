@@ -94,7 +94,7 @@ class FileCard extends StatelessWidget {
       ]);
     }
 
-    final showActions = failed || (file.isImage && !uploading);
+    final showActions = failed || file.isImage;
     // A file that stops uploading shakes once (with the error haptic), so the failure is noticed.
     return Padding(
       padding: context.gutter,
@@ -149,7 +149,7 @@ class FileCard extends StatelessWidget {
                       padding: const EdgeInsets.only(left: _thumb + 12, right: 12, top: 10),
                       child: Wrap(spacing: 8, runSpacing: 8, children: [
                         if (failed) PbButton(label: 'Retry upload', icon: LucideIcons.rotate_ccw, variant: ButtonVariant.tinted, size: ButtonSize.sm, onPressed: onRetry),
-                        if (file.isImage && !uploading) PbButton(label: 'Crop and rotate', icon: LucideIcons.crop, variant: ButtonVariant.secondary, size: ButtonSize.sm, onPressed: onEditPhoto),
+                        if (file.isImage) PbButton(label: 'Crop and rotate', icon: LucideIcons.crop, variant: ButtonVariant.secondary, size: ButtonSize.sm, onPressed: onEditPhoto),
                       ]),
                     )
                   : const SizedBox(width: double.infinity),

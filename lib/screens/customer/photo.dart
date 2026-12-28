@@ -1,6 +1,3 @@
-import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,10 +11,11 @@ import '../../features/checkout/rules.dart';
 import '../../ui/ui.dart';
 import 'checkout/common.dart';
 import 'checkout/crop_screen.dart';
+import 'checkout/edited_photo.dart';
 
-/// Photo editor (expoPrintbotApp app/(private)/(checkout)/photo.tsx), opened with `?key=<file key>`: crop to the chosen
-/// size's ratio, rotate, flip. Opens on the edits the uploaded photo was made with, and always works from the picked
-/// photo, so edits never add up. The preview follows each edit at once; the picture is made (with dart:ui) when saved.
+/// Photo editor (expoPrintbotApp app/(private)/(checkout)/photo.tsx), opened with `?key=<file key>`: choose what prints at
+/// the chosen size, rotate, flip. The preview follows each edit at once. Saving only changes the order's setting
+/// ([PhotoEdit]): the photo itself was uploaded whole and isn't uploaded again.
 class PhotoScreen extends ConsumerStatefulWidget {
   const PhotoScreen({super.key});
 
@@ -28,14 +26,12 @@ class PhotoScreen extends ConsumerStatefulWidget {
 class _PhotoScreenState extends ConsumerState<PhotoScreen> {
   String _key = '';
   bool _started = false;
-  int _rotation = 0;
-  bool _flip = false, _cropWanted = true, _rendering = false;
+  PhotoEdit _edit = const PhotoEdit();
   String? _error;
-  (int, int)? _sourceSize;
-  String? _sizedSource;
 
-  /// Framed again on the crop screen, not saved yet: the cut, the whole picture and the frame put on it.
-  ({String path, String whole, CropResult frame})? _framed;
+  /// The picture's size, read here for a draft that doesn't have it.
+  (int, int)? _measured;
+  String? _measuring;
 
   @override
   void didChangeDependencies() {
@@ -43,103 +39,43 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
     if (_started) return;
     _started = true;
     _key = queryParam(context, 'key') ?? '';
-    final saved = ref.read(checkoutProvider).file(_key)?.photo ?? unedited.copyWith(aspect: null);
-    _rotation = saved.rotation;
-    _flip = saved.flipHorizontal;
-    _cropWanted = saved.crop;
+    _edit = ref.read(checkoutProvider).file(_key)?.edit ?? const PhotoEdit();
   }
 
-  /// Reads the picked photo's size once (for the preview's shape).
-  void _measure(String source) {
-    if (_sizedSource == source) return;
-    _sizedSource = source;
-    photoSize(source).then((size) {
-      if (mounted && _sizedSource == source) setState(() => _sourceSize = size);
+  void _measure(DraftFile file) {
+    if (file.pixels != null || _measuring == file.localPath) return;
+    _measuring = file.localPath;
+    photoSize(file.localPath).then((size) {
+      if (!mounted) return;
+      ref.read(checkoutProvider.notifier).updateFile(_key, (f) => f.copyWith(width: size.$1, height: size.$2));
+      setState(() => _measured = size);
     }).catchError((Object _) {
-      if (mounted) setState(() => _error = "Couldn't edit this photo. Try picking it again.");
+      if (mounted) setState(() => _error = "Couldn't open this photo. Remove it and add it again.");
     });
   }
 
   /// The crop screen on the whole picture, starting where the frame was: drag and zoom to choose what prints.
-  Future<void> _adjust(DraftFile file, PhotoShape aspect, String label) async {
-    final whole = _framed?.whole ?? file.wholePath ?? file.originalPath ?? file.localPath;
-    final frame = _framed?.frame ?? file.frame;
-    try {
-      final size = await photoSize(whole);
-      if (!mounted) return;
-      final result = await CropScreen.open(
-        context,
-        path: whole,
-        size: size,
-        aspect: aspect,
-        label: label,
-        start: frame != null && _rotation == 0 ? refitFrame(frame, size, aspect) : null,
-        rotation: (frame?.rotation ?? 0) + _rotation,
-      );
-      if (result == null || !mounted) return;
-      setState(() {
-        _rendering = true;
-        _error = null;
-      });
-      final cut = await cropPhoto(whole, result);
-      if (!mounted) return;
-      setState(() {
-        _rendering = false;
-        _framed = (path: cut.path, whole: whole, frame: result);
-        _sizedSource = cut.path;
-        _sourceSize = (cut.width, cut.height);
-        // The cut is already turned.
-        _rotation = 0;
-        _cropWanted = true;
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _rendering = false;
-          _error = "Couldn't edit this photo. Try picking it again.";
-        });
-      }
-    }
+  Future<void> _adjust(DraftFile file, (int, int) size, PhotoShape aspect, String label) async {
+    final frame = _edit.frame;
+    final result = await CropScreen.open(
+      context,
+      path: file.localPath,
+      size: size,
+      aspect: aspect,
+      label: label,
+      start: frame == null ? null : refitFrame(frame, size, aspect),
+      rotation: _edit.rotation,
+    );
+    if (result == null || !mounted) return;
+    setState(() => _edit = PhotoEdit(rotation: result.rotation, flip: _edit.flip, frame: result));
   }
 
-  Future<void> _save(DraftFile file, PhotoRender saved, bool unchanged, PhotoShape? aspect, bool cropToSize) async {
-    if (unchanged && file.status != UploadStatus.failed) {
-      Navigator.of(context).maybePop();
-      return;
-    }
-    final controller = ref.read(checkoutProvider.notifier);
-    final framed = _framed;
-    final source = framed?.path ?? file.originalPath ?? file.localPath;
-    setState(() {
-      _rendering = true;
-      _error = null;
-    });
-    try {
-      final (width, height) = _sourceSize!;
-      // Nothing to turn or cut (the frame gave it its shape): the picture is used as it is.
-      final plain = _rotation == 0 && !_flip && (!cropToSize || centerCropRect(width, height, aspect!.ratioFor(width, height)) == null);
-      final result = plain ? null : await renderPhoto(source, PhotoEdits(rotation: _rotation, flipHorizontal: _flip, aspect: cropToSize ? aspect : null));
-      if (!mounted) return;
-      // Upload the edited picture in place of the previous one.
-      controller.stopPhotoCrop(file.key);
-      final photo = PhotoRender(rotation: _rotation, flipHorizontal: _flip, crop: _cropWanted, aspect: cropToSize ? aspect?.key : null);
-      controller.updateFile(
-        file.key,
-        (f) => result == null
-            ? f.copyWith(originalPath: source, wholePath: framed?.whole, frame: framed?.frame, localPath: source, mimeType: 'image/jpeg', width: _sourceSize?.$1, height: _sourceSize?.$2, photo: photo)
-            : f.copyWith(originalPath: source, wholePath: framed?.whole, frame: framed?.frame, localPath: result.path, mimeType: 'image/jpeg', width: result.width, height: result.height, photo: photo),
-      );
-      unawaited(controller.startUpload(file.key));
+  void _save(bool unchanged) {
+    if (!unchanged) {
+      ref.read(checkoutProvider.notifier).updateFile(_key, (f) => f.copyWith(edit: _edit));
       Haptics.success();
-      if (mounted) Navigator.of(context).maybePop();
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _rendering = false;
-          _error = "Couldn't edit this photo. Try picking it again.";
-        });
-      }
     }
+    Navigator.of(context).maybePop();
   }
 
   @override
@@ -158,31 +94,23 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
 
     final size = catalog?.photoSizes.where((s) => s.key == file.settings.photoSize).firstOrNull;
     final aspect = isPhotoService(serviceType) ? (catalog == null ? photoAspect(file.settings.photoSize) : aspectOfSize(catalog, file.settings.photoSize)) : null;
-    final cropToSize = _cropWanted && aspect != null;
-    final aspectKey = aspect?.key;
-    final saved = file.photo ?? unedited.copyWith(aspect: null);
-    final source = _framed?.path ?? file.originalPath ?? file.localPath;
-    _measure(source);
-
-    final unchanged = _framed == null && _rotation == saved.rotation && _flip == saved.flipHorizontal && (cropToSize ? aspectKey : null) == saved.aspect;
-    final isUnedited = _framed == null && _rotation == 0 && !_flip && _cropWanted;
+    _measure(file);
+    final pixels = file.pixels ?? _measured;
+    final unchanged = _edit == file.edit;
     final sizeLabel = size?.label ?? 'photo size';
-    final ready = _sourceSize != null;
-    final (turnedWidth, turnedHeight) = ready ? rotatedSize(_sourceSize!.$1, _sourceSize!.$2, _rotation) : (0, 0);
-    final ratio = aspect?.ratioFor(turnedWidth, turnedHeight);
+    final cut = pixels == null ? null : _edit.cutFor(pixels, aspect);
+    final ratio = cut == null ? null : aspect?.ratioFor(cut.width, cut.height);
     final ratioLabel = ratio == null ? '' : '${ratio.$1}:${ratio.$2}';
 
     return PbScreen(
       titleWidget: NavTitle(title: 'Edit photo', subtitle: aspect != null ? sizeLabel : file.name),
       footer: BottomBar(
-        hint: _rendering ? 'Updating the preview…' : (!unchanged ? 'Your edits replace the uploaded photo.' : null),
         children: [
           PbButton(
             label: unchanged ? 'Done' : 'Save photo',
             size: ButtonSize.lg,
             fullWidth: true,
-            loading: _rendering,
-            onPressed: !ready || _rendering ? null : () => _save(file, saved, unchanged, aspect, cropToSize),
+            onPressed: pixels == null ? null : () => _save(unchanged),
           ),
         ],
       ),
@@ -202,8 +130,8 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
                 child: Stack(alignment: Alignment.center, children: [
                   // Until the photo is measured the overlay below is the only child: this gives the Stack a size (it
                   // sits in a scroll view, so it has no height of its own to fill).
-                  if (_sourceSize == null) const SizedBox(width: double.infinity, height: 320 - 2 * 16),
-                  if (_sourceSize != null)
+                  if (pixels == null) const SizedBox(width: double.infinity, height: 320 - 2 * 16),
+                  if (pixels != null)
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 420),
                       child: AnimatedSwitcher(
@@ -214,17 +142,18 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
                           opacity: animation,
                           child: ScaleTransition(scale: Tween<double>(begin: 0.96, end: 1).animate(animation), child: child),
                         ),
-                        child: _Preview(
-                          key: ValueKey('$_rotation-$_flip-$cropToSize-$aspectKey-$source'),
-                          path: source,
-                          size: _sourceSize!,
-                          rotation: _rotation,
-                          flip: _flip,
-                          aspect: cropToSize ? aspect : null,
+                        child: AspectRatio(
+                          key: ValueKey('${_edit.toJson()}-${aspect?.key}'),
+                          aspectRatio: EditedPhoto.ratio(pixels, _edit, aspect),
+                          child: Semantics(
+                            image: true,
+                            label: 'Edited photo preview',
+                            child: EditedPhoto(path: file.localPath, size: pixels, edit: _edit, shape: aspect, width: MediaQuery.sizeOf(context).width),
+                          ),
                         ),
                       ),
                     ),
-                  if (_rendering || (_sourceSize == null && _error == null))
+                  if (pixels == null && _error == null)
                     Positioned.fill(
                       child: FadeSlideIn(
                         offset: 0,
@@ -253,10 +182,10 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
                   duration: Motion.of(context, Motion.press),
                   alignment: Alignment.topLeft,
                   child: Wrap(spacing: 6, runSpacing: 6, children: [
-                    if (aspect != null)
-                      _MetaPill(label: cropToSize ? 'Cropped to $ratioLabel' : 'Full photo', service: true),
-                    if (_rotation != 0) _MetaPill(label: 'Rotated $_rotation°'),
-                    if (_flip) const _MetaPill(label: 'Flipped'),
+                    if (ratio != null)
+                      _MetaPill(label: 'Cropped to $ratioLabel', service: true),
+                    if (_edit.rotation != 0) _MetaPill(label: 'Rotated ${_edit.rotation}°'),
+                    if (_edit.flip) const _MetaPill(label: 'Flipped'),
                   ]),
                 ),
               ),
@@ -264,7 +193,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
           ),
         ),
         if (_error != null) PbBanner(inset: true, tone: BannerTone.danger, text: _error!),
-        if (aspect?.looksSoft(turnedWidth, turnedHeight) ?? false)
+        if (cut != null && (aspect?.looksSoft(cut.width, cut.height) ?? false))
           const PbBanner(inset: true, tone: BannerTone.warning, text: softPhotoText),
         if (aspect != null)
           ListSection(
@@ -275,13 +204,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
                 iconTone: TileTone.photos,
                 title: 'Adjust photo',
                 subtitle: 'Move and zoom inside the frame',
-                onPressed: !ready || _rendering ? null : () => _adjust(file, aspect, sizeLabel),
-              ),
-              ListRow(
-                icon: LucideIcons.crop,
-                iconTone: TileTone.photos,
-                title: 'Crop to $sizeLabel',
-                trailing: PbSwitch(semanticLabel: 'Crop to $sizeLabel', value: cropToSize, onChanged: (value) => setState(() => _cropWanted = value)),
+                onPressed: pixels == null ? null : () => _adjust(file, pixels, aspect, sizeLabel),
               ),
             ],
           ),
@@ -291,72 +214,23 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
             padding: const EdgeInsets.all(8),
             decoration: Depth.raised(context),
             child: Row(children: [
-              Expanded(child: _Tool(icon: LucideIcons.rotate_ccw, label: 'Rotate left', onPressed: () => setState(() => _rotation = (_rotation + 270) % 360))),
+              Expanded(child: _Tool(icon: LucideIcons.rotate_ccw, label: 'Rotate left', onPressed: pixels == null ? null : () => setState(() => _edit = _edit.turn(clockwise: false, size: pixels)))),
               const SizedBox(width: 4),
-              Expanded(child: _Tool(icon: LucideIcons.rotate_cw, label: 'Rotate right', onPressed: () => setState(() => _rotation = (_rotation + 90) % 360))),
+              Expanded(child: _Tool(icon: LucideIcons.rotate_cw, label: 'Rotate right', onPressed: pixels == null ? null : () => setState(() => _edit = _edit.turn(clockwise: true, size: pixels)))),
               const SizedBox(width: 4),
-              Expanded(child: _Tool(icon: LucideIcons.triangles_centerline_dashed_horizontal, label: 'Flip', active: _flip, onPressed: () => setState(() => _flip = !_flip))),
+              Expanded(child: _Tool(icon: LucideIcons.triangles_centerline_dashed_horizontal, label: 'Flip', active: _edit.flip, onPressed: () => setState(() => _edit = PhotoEdit(rotation: _edit.rotation, flip: !_edit.flip, frame: _edit.frame)))),
               const SizedBox(width: 4),
               Expanded(
                 child: _Tool(
                   icon: LucideIcons.undo_2,
                   label: 'Reset',
-                  onPressed: isUnedited
-                      ? null
-                      : () => setState(() {
-                            _framed = null;
-                            _rotation = 0;
-                            _flip = false;
-                            _cropWanted = true;
-                          }),
+                  onPressed: _edit.isNone ? null : () => setState(() => _edit = const PhotoEdit()),
                 ),
               ),
             ]),
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The edited photo as it will be made: rotated, then flipped, then centre-cropped to [aspect].
-class _Preview extends StatelessWidget {
-  const _Preview({super.key, required this.path, required this.size, required this.rotation, required this.flip, required this.aspect});
-  final String path;
-  final (int, int) size;
-  final int rotation;
-  final bool flip;
-  final PhotoShape? aspect;
-
-  @override
-  Widget build(BuildContext context) {
-    final (width, height) = size;
-    final (outWidth, outHeight) = rotatedSize(width, height, rotation);
-    final crop = aspect != null ? centerCropRect(outWidth, outHeight, aspect!.ratioFor(outWidth, outHeight)) : null;
-    final ratio = crop != null ? crop.width / crop.height : outWidth / outHeight;
-    final pixels = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context)).round();
-    return Semantics(
-      image: true,
-      label: 'Edited photo preview',
-      child: AspectRatio(
-        aspectRatio: ratio,
-        child: ClipRect(
-          child: FittedBox(
-            fit: crop != null ? BoxFit.cover : BoxFit.contain,
-            child: SizedBox(
-              width: outWidth.toDouble(),
-              height: outHeight.toDouble(),
-              child: Transform.flip(
-                flipX: flip,
-                child: RotatedBox(
-                  quarterTurns: normalizeRotation(rotation) ~/ 90,
-                  child: Image.file(File(path), width: width.toDouble(), height: height.toDouble(), fit: BoxFit.fill, cacheWidth: pixels, gaplessPlayback: true),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

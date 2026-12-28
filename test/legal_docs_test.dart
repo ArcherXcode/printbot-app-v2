@@ -397,6 +397,13 @@ void main() {
       expect(files.single.uploaded!.pageCount, 3);
       expect(container.read(legalDraftProvider)[draft.key]!.version, 2);
 
+      // Edited onto another paper: it prints on that one. The other choices stay.
+      container.read(checkoutProvider.notifier).updateSettings(draft.key, const PrintSettings(copies: 3));
+      container.read(legalCheckoutProvider).attach(v2, fallbackLegalSettings.copyWith(pageSize: 'Legal'));
+      var settings = container.read(checkoutProvider).files.single.settings;
+      expect((settings.pageSize, settings.copies), ('Legal', 3));
+      container.read(legalCheckoutProvider).attach(v2, fallbackLegalSettings.copyWith(pageSize: 'A4'));
+
       final pdf = await docs().saveNewDocument(vendorId: 'vendor-1', document: PdfDocument(name: 'a.pdf', bytes: _pdf), pageCount: 1);
       container.read(legalCheckoutProvider).attach(pdf, fallbackLegalSettings);
       files = container.read(checkoutProvider).files;
@@ -404,6 +411,14 @@ void main() {
       expect(files.single.settings.pageSize, 'A4'); // the replaced document's settings stay
       await Future<void>.delayed(Duration.zero);
       expect(server.deleted, [first.fileId]);
+
+      // Saved for this shop after the customer moved on to another order: deleted, not put in that one.
+      final late = await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 1);
+      container.read(legalCheckoutProvider).attach(late, fallbackLegalSettings, vendorId: 'vendor-2');
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(checkoutProvider).files.single.uploaded!.fileId, pdf.fileId);
+      expect(server.deleted, [first.fileId, late.fileId]);
+      server.deleted.remove(late.fileId);
 
       await container.read(legalCheckoutProvider).discard(container.read(legalCheckoutProvider).draftFile!);
       expect(container.read(checkoutProvider).files, isEmpty);

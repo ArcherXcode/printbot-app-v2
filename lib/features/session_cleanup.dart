@@ -14,6 +14,7 @@ import '../core/router.dart';
 import '../core/share/shared_files.dart';
 import '../screens/secure/legal/memory.dart';
 import 'checkout/checkout_state.dart';
+import 'discovery/location.dart' show discoveryStoreProvider;
 
 /// Every provider currently alive in the app's container (Riverpod has no public "list them all"), so sign-out can
 /// drop the cached ones. Passed to the root ProviderScope in main.dart.
@@ -57,7 +58,11 @@ class SessionCleanup extends ConsumerStatefulWidget {
   ConsumerState<SessionCleanup> createState() => _SessionCleanupState();
 }
 
-class _SessionCleanupState extends ConsumerState<SessionCleanup> {
+class _SessionCleanupState extends ConsumerState<SessionCleanup> with WidgetsBindingObserver {
+  /// Whose order, places and last shop this phone holds (an account id). They stay when a session ends by itself, for
+  /// the same person to carry on; anyone else starts without them.
+  static const _ownerKey = 'printbot.data_owner';
+
   /// State that outlives a session: the session itself, how the app is wired, the share batch rule above, and push
   /// (the phone's notification services and permission; its registration state is reset below).
   late final Set<Object> _keep = {
@@ -81,7 +86,34 @@ class _SessionCleanupState extends ConsumerState<SessionCleanup> {
   Timer? _dropCache;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) ref.read(checkoutProvider.notifier).checkExpired();
+  }
+
+  /// Before the account's first screen is built.
+  void _signedIn({required bool restored}) {
+    final id = ref.read(sessionProvider).userId;
+    if (id == null) return;
+    final preferences = ref.read(preferencesProvider);
+    final owner = preferences.getString(_ownerKey);
+    if (owner == id) return;
+    // Unknown (saved before this was kept): the session that was still open is the owner's.
+    if (owner != null || !restored) {
+      ref.read(checkoutProvider.notifier).clearDraft();
+      ref.read(discoveryStoreProvider.notifier).forgetPerson();
+    }
+    preferences.setString(_ownerKey, id);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _dropCache?.cancel();
     super.dispose();
   }
@@ -110,6 +142,7 @@ class _SessionCleanupState extends ConsumerState<SessionCleanup> {
     ref.listen(sessionProvider.select((s) => s.status), (previous, next) {
       final wasIn = previous == SessionStatus.signedIn || previous == SessionStatus.locked;
       if (wasIn && next == SessionStatus.signedOut) _signedOut();
+      if (next == SessionStatus.signedIn) _signedIn(restored: previous != SessionStatus.signedOut);
     });
     return widget.child;
   }

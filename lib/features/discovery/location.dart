@@ -114,7 +114,7 @@ class DiscoveryStore extends Notifier<DiscoveryPrefs> {
   DiscoveryPrefs build() {
     // Where someone is, was and ordered is theirs: the next user starts without it (lib/auth/session-cleanup.ts).
     ref.listen(sessionProvider.select((s) => s.status), (previous, next) {
-      if (previous == SessionStatus.signedIn && next == SessionStatus.signedOut) forgetPerson();
+      if ((previous == SessionStatus.signedIn || previous == SessionStatus.locked) && next == SessionStatus.signedOut) forgetPerson();
     });
     return _load();
   }

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import '../../core/api/json.dart';
 
 /// The shapes photos are cut to, and where the cut goes. The server prints by the same rules (nestPrintbotBackend
-/// `pb-print/src/render.rs`: `centre_crop`, `photo_dims`, `effective_dpi`), as does the web app's `photo-crop.ts`.
+/// `pb-print/src/render.rs`: `apply_edit`, `centre_crop`, `photo_dims`, `effective_dpi`), as does the web app's `photo-crop.ts`.
 
 /// Below this many dots per inch a print looks soft; the shop's Print view warns at the same limit.
 const lowResolutionDpi = 150.0;
@@ -42,12 +42,82 @@ class CropResult {
 
   Json toJson() => {'rotation': rotation, 'left': left, 'top': top, 'width': width, 'height': height};
 
+  @override
+  bool operator ==(Object other) => other is CropResult && (other.rotation, other.left, other.top, other.width, other.height) == (rotation, left, top, width, height);
+  @override
+  int get hashCode => Object.hash(rotation, left, top, width, height);
+
   static CropResult? fromJson(Object? json) {
     final map = asJson(json);
     final width = asInt(map['width']) ?? 0, height = asInt(map['height']) ?? 0;
     if (width <= 0 || height <= 0) return null;
     return CropResult(rotation: asInt(map['rotation']) ?? 0, left: asInt(map['left']) ?? 0, top: asInt(map['top']) ?? 0, width: width, height: height);
   }
+}
+
+/// How the customer turned, framed and mirrored a photo. The photo itself is uploaded once, whole: this goes to the server
+/// as the `photo_edit` setting ([toPayload]), which cuts the photo when it draws the print (`pb-pricing/photo_edit.rs`).
+class PhotoEdit {
+  const PhotoEdit({this.rotation = 0, this.flip = false, this.frame});
+
+  /// Clockwise degrees: 0, 90, 180 or 270.
+  final int rotation;
+
+  /// Mirrored left to right, after turning and cutting.
+  final bool flip;
+
+  /// Where the customer put the frame, in the picture turned by [rotation]. Null: the middle. Kept as it was put, for
+  /// whatever size: each size cuts around the same spot ([refitFrame]), so changing sizes never adds up.
+  final CropResult? frame;
+
+  bool get isNone => rotation == 0 && !flip && frame == null;
+
+  /// What prints of a picture of [size] in [shape], in pixels of the turned picture; the whole of it without a shape.
+  CropResult cutFor((int, int) size, PhotoShape? shape) {
+    final (w, h) = rotatedSize(size.$1, size.$2, rotation);
+    final put = frame;
+    if (shape != null && put != null) return refitFrame(put, size, shape);
+    final rect = shape == null ? null : centerCropRect(w, h, shape.ratioFor(w, h));
+    return CropResult(rotation: rotation, left: rect?.x ?? 0, top: rect?.y ?? 0, width: rect?.width ?? w, height: rect?.height ?? h);
+  }
+
+  /// A quarter turn of what the customer sees; the frame keeps its spot.
+  PhotoEdit turn({required bool clockwise, required (int, int) size}) {
+    // Turning a mirrored picture clockwise turns the picture underneath the other way.
+    final steps = clockwise != flip ? 1 : 3;
+    var put = frame;
+    for (var i = 0; put != null && i < steps; i++) {
+      final (_, h) = rotatedSize(size.$1, size.$2, put.rotation);
+      put = CropResult(rotation: normalizeRotation(put.rotation + 90), left: h - put.top - put.height, top: put.left, width: put.height, height: put.width);
+    }
+    return PhotoEdit(rotation: normalizeRotation(rotation + 90 * steps), flip: flip, frame: put);
+  }
+
+  /// The `photo_edit` setting for a picture of [size]; null when the server does the same without it. Crop numbers are
+  /// parts of the picture as it's seen after turning and mirroring.
+  Json? toPayload((int, int)? size, PhotoShape? shape, {required bool cut}) {
+    final put = !cut || size == null || frame == null ? null : (shape == null ? frame : refitFrame(frame!, size, shape));
+    if (rotation == 0 && !flip && put == null) return null;
+    double part(int value, int whole) => (value / whole * 1e6).round() / 1e6;
+    final (w, h) = size == null ? (1, 1) : rotatedSize(size.$1, size.$2, rotation);
+    return {
+      'rotation': rotation,
+      'flip': flip,
+      if (put != null) 'crop': {'x': part(flip ? w - put.left - put.width : put.left, w), 'y': part(put.top, h), 'width': part(put.width, w), 'height': part(put.height, h)},
+    };
+  }
+
+  Json toJson() => {'rotation': rotation, 'flip': flip, 'frame': frame?.toJson()};
+
+  static PhotoEdit fromJson(Object? json) {
+    final map = asJson(json);
+    return PhotoEdit(rotation: normalizeRotation(asInt(map['rotation']) ?? 0), flip: asBool(map['flip']) ?? false, frame: map['frame'] is Map ? CropResult.fromJson(map['frame']) : null);
+  }
+
+  @override
+  bool operator ==(Object other) => other is PhotoEdit && other.rotation == rotation && other.flip == flip && other.frame == frame;
+  @override
+  int get hashCode => Object.hash(rotation, flip, frame);
 }
 
 /// The centred crop of a [width]×[height] picture to [aspect], or null when it already has that shape. Floored so the

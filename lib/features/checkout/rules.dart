@@ -180,6 +180,15 @@ PrintSettings sanitizeSettings(CheckoutCatalog catalog, CatalogService service, 
 
 String _cut(String text, int max) => text.length > max ? text.substring(0, max) : text;
 
+/// The files another service of the same shop prints too, with its usual settings (copies and notes stay). Legal documents
+/// are encrypted for that service only.
+List<DraftFile> keptFor(CheckoutCatalog catalog, CatalogService service, List<DraftFile> files) => [
+      if (!isLegalService(serviceTypeOf(service)))
+        for (final file in files)
+          if (file.sealed == null && serviceAccepts(service, file.kind))
+            file.copyWith(settings: sanitizeSettings(catalog, service, file.kind, PrintSettings(copies: file.settings.copies, notes: file.settings.notes))),
+    ];
+
 /// Validation problem for a file that would make the server reject the checkout, if any.
 String? fileProblem(DraftFile file) {
   if (file.status == UploadStatus.uploading) return 'Still uploading';
@@ -247,7 +256,13 @@ Json payloadSettings(DraftFile file) {
   final json = file.settings.toJson()
     ..remove('mixed_color')
     ..remove('mixed_sides');
-  final overrides = file.kind == DraftFileKind.document && file.sealed == null ? pageOverrides(file) : const <Json>[];
+  if (file.isImage) {
+    // Photo prints are cut to their size; any other service prints the whole picture.
+    final size = file.settings.photoSize;
+    final edit = file.edit.toPayload(file.pixels, photoAspect(size), cut: size != null);
+    return edit == null ? json : {...json, 'photo_edit': edit};
+  }
+  final overrides = file.sealed == null ? pageOverrides(file) : const <Json>[];
   return overrides.isEmpty ? json : {...json, 'page_overrides': overrides};
 }
 
@@ -386,9 +401,14 @@ PhotoShape? aspectOfSize(CheckoutCatalog catalog, String? sizeKey) {
 
 const softPhotoText = 'This photo is small for this size and may look blurry.';
 
-/// Whether [file] prints below 150 DPI at its photo size, so it may look blurry. The file is measured as it's sent.
-bool photoLooksSoft(CheckoutCatalog catalog, String? serviceType, DraftFile file) =>
-    file.isImage && isPhotoService(serviceType) && (aspectOfSize(catalog, file.settings.photoSize)?.looksSoft(file.width, file.height) ?? false);
+/// Whether [file] prints below 150 DPI at its photo size, so it may look blurry. Only the part that prints counts.
+bool photoLooksSoft(CheckoutCatalog catalog, String? serviceType, DraftFile file) {
+  final pixels = file.pixels;
+  final shape = file.isImage && isPhotoService(serviceType) ? aspectOfSize(catalog, file.settings.photoSize) : null;
+  if (pixels == null || shape == null) return false;
+  final cut = file.edit.cutFor(pixels, shape);
+  return shape.looksSoft(cut.width, cut.height);
+}
 
 String formatBytes(int? bytes) {
   if (bytes == null || bytes <= 0) return '';

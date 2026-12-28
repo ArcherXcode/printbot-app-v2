@@ -23,13 +23,13 @@ import 'auth_success.dart';
 import 'signup_email.dart';
 import 'signup_select.dart' show GoogleSignupNotice;
 
-/// The steps, with what each asks for: at most two rows of fields, so none scrolls even with the keyboard open. [legal] only when the legal contact differs.
+/// The steps, with what each asks for: at most two rows of fields, so none scrolls even with the keyboard open. [contact] only when
+/// customers reach the shop on another phone or email than its owner's.
 enum _Step {
   owner('Register your shop', 'Get orders from customers nearby.', ['first_name', 'last_name', 'email']),
   details('Sign-in details', 'You can sign in with your username or email.', ['username', 'password']),
-  shop('Your shop', 'The name customers will see.', ['business_legal_name', 'phone']),
-  contact('Shop contact', 'How customers reach your shop.', ['phone_contact', 'email_contact']),
-  legal('Legal contact', 'Who we write to about contracts and tax.', ['email_legal', 'phone_legal']),
+  shop('Your shop', 'Customers see the registered name.', ['business_legal_name', 'phone']),
+  contact('Contact for customers', 'How customers reach your shop.', ['phone_contact', 'email_contact']),
   location('Shop location', 'So customers get exact directions.', []),
   address('Shop address', 'Where customers collect their prints.', ['address_line_1', 'address_line_2']),
   city('Shop city', 'The rest of your shop address.', ['city', 'pincode', 'state']),
@@ -47,8 +47,8 @@ enum _Step {
 /// from the phone while standing in the shop; a registered shop is signed straight in with the success frame.
 ///
 /// With Google (owner decision 6), as the customer form: "Sign up with Google" on the first step or a Google account
-/// from the sign-in screen; every field is still typed here (nothing from Google), there is no password, and the form
-/// goes to `POST /auth/google/signup/vendor` with the Google sign-up token and the email's verification token.
+/// from the sign-in screen; the form takes the account's email from Google (and asks for it only when Google doesn't
+/// vouch for it), there is no password, and it goes to `POST /auth/google/signup/vendor` with the Google sign-up token.
 class SignupVendorScreen extends ConsumerStatefulWidget {
   const SignupVendorScreen({super.key});
 
@@ -63,17 +63,20 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   _Step _step = _Step.owner;
   Map<String, String> _errors = {};
   ({double latitude, double longitude})? _location;
-  bool _locating = false, _legalDifferent = false, _busy = false;
+  bool _locating = false, _contactDifferent = false, _busy = false;
   int _payoutCycle = defaultPayoutCycle;
   int _shake = 0, _shakeLocation = 0;
 
   /// The Google sign-up this form is finishing (null: a password sign-up), read at each build.
   PendingGoogleSignup? _google;
 
+  /// The Google sign-up whose address the form already has.
+  String? _emailFrom;
+
   /// This form was finishing a Google sign-up: if it's no longer there when the form is sent, say why.
   bool _wasGoogle = false;
 
-  List<_Step> get _steps => [for (final step in _Step.values) if (step != _Step.legal || _legalDifferent) step];
+  List<_Step> get _steps => [for (final step in _Step.values) if (step != _Step.contact || _contactDifferent) step];
   List<FieldRules> get _rules => [...(_google != null ? ownerSchemaGoogle : ownerSchema), ...shopSchema, ...bankSchema];
 
   @override
@@ -93,7 +96,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
 
   /// Runs this step's checks; on a refusal: the messages, a warning haptic, a shake and the first field to fix in view.
   bool _check() {
-    final values = vendorShopValues(_form, legalDifferent: _legalDifferent);
+    final values = vendorShopValues(_form, contactDifferent: _contactDifferent);
     final errors = validate([for (final rule in _rules) if (_step.fields.contains(rule.field)) rule], values);
     if (_step == _Step.location && _location == null) {
       setState(() => _errors = {'location': 'Tap “Use my current location” while you are at the shop.'});
@@ -155,8 +158,6 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
       return;
     }
     if (_step == _Step.shop) {
-      if (_c('email_contact').text.isEmpty) _c('email_contact').text = _c('email').text;
-      if (_c('phone_contact').text.isEmpty) _c('phone_contact').text = _c('phone').text;
       if (_c('bank_account_holder_name').text.isEmpty) _c('bank_account_holder_name').text = '${_c('first_name').text} ${_c('last_name').text}'.trim();
     }
     _goTo(_steps[_steps.indexOf(_step) + 1]);
@@ -173,7 +174,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   /// Every step again before sending: a Google sign-up that ended meanwhile ("Use a password instead", or its 30 minutes
   /// ran out) leaves a form without a password.
   bool _allStillValid() {
-    final errors = validate(_rules, vendorShopValues(_form, legalDifferent: _legalDifferent));
+    final errors = validate(_rules, vendorShopValues(_form, contactDifferent: _contactDifferent));
     if (errors.isEmpty) return true;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -191,19 +192,20 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   Future<void> _submit() async {
     final location = _location;
     if (location == null || !_allStillValid()) return;
-    final payload = vendorSignupPayload(_form, legalDifferent: _legalDifferent, payoutCycle: _payoutCycle, latitude: location.latitude, longitude: location.longitude);
+    final payload = vendorSignupPayload(_form, contactDifferent: _contactDifferent, payoutCycle: _payoutCycle, latitude: location.latitude, longitude: location.longitude);
     final google = _google;
     setState(() => _busy = true);
     try {
-      // The email is proven first (a code sent to it): no account is created without that.
+      // The email is proven first (by Google, or a code sent to it): no account is created without that.
       final email = payload['email']! as String;
-      final token = await verifySignupEmail(context, ref, email);
-      if (token == null || !mounted) return;
+      final proven = google?.provenEmail != null;
+      final token = proven ? null : await verifySignupEmail(context, ref, email);
+      if ((token == null && !proven) || !mounted) return;
       if (google != null) {
         await _registerWithGoogle(payload, google, emailToken: token);
         return;
       }
-      await ref.read(authApiProvider).signupVendor({...payload, 'email_verification_token': token});
+      await ref.read(authApiProvider).signupVendor({...payload, 'email_verification_token': token!});
       forgetVerifiedSignupEmail(email);
       if (!mounted) return;
       await signInAfterSignup(
@@ -228,7 +230,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   }
 
   /// `POST /auth/google/signup/vendor`: the shop is registered and signed in (no password to sign in with).
-  Future<void> _registerWithGoogle(Map<String, Object> payload, PendingGoogleSignup google, {required String emailToken}) async {
+  Future<void> _registerWithGoogle(Map<String, Object> payload, PendingGoogleSignup google, {required String? emailToken}) async {
     final email = payload['email']! as String;
     final router = GoRouter.of(context);
     try {
@@ -242,6 +244,13 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
       Toasts.success('Shop registered', description: "We'll review your details and switch on orders soon.");
       // Signed in: the router sends the shop to its board.
     } on ApiError catch (error) {
+      if (error.reason == accountCreated) {
+        forgetVerifiedSignupEmail(email);
+        ref.read(googleSignupProvider.notifier).cancel();
+        Toasts.info('Your account is ready', description: 'Sign in with Google to continue.');
+        router.go('/login');
+        return;
+      }
       // The sign-up token is used, unknown or too old: back to the first step without Google.
       if (error.reason == 'GOOGLE_SIGNUP_EXPIRED' && mounted) {
         ref.read(googleSignupProvider.notifier).cancel();
@@ -295,7 +304,6 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   Widget _pair(Widget left, Widget right) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: left), const SizedBox(width: 12), Expanded(child: right)]);
 
   List<Widget> _owner() => [
-        // Google only proves who you are: the form below is still yours to fill in.
         if (_google == null && alternativeSignInShown(ref, passkey: false))
           WhileNotTyping(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -317,7 +325,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
           _field('first_name', 'First name', capitalization: TextCapitalization.words, autofillHints: const [AutofillHints.givenName]),
           _field('last_name', 'Last name', capitalization: TextCapitalization.words, autofillHints: const [AutofillHints.familyName]),
         ),
-        _field('email', 'Email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none, autofillHints: const [AutofillHints.email]),
+        if (_google?.provenEmail == null) _field('email', 'Email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none, autofillHints: const [AutofillHints.email]),
       ];
 
   List<Widget> _details() => [
@@ -326,23 +334,17 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
       ];
 
   List<Widget> _shop() => [
-        _field('business_legal_name', 'Shop name', glyph: building2Glyph, capitalization: TextCapitalization.words, hint: "As registered (it's shown to customers)."),
-        _field('phone', 'Your phone', keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber]),
-      ];
-
-  List<Widget> _contact() => [
-        _field('phone_contact', 'Shop phone', keyboardType: TextInputType.phone),
-        _field('email_contact', 'Shop email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none),
-        // The legal contact is its own short step, only for shops that have one.
+        _field('business_legal_name', 'Shop name', glyph: building2Glyph, capitalization: TextCapitalization.words),
+        _field('phone', 'Phone', keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber], hint: _contactDifferent ? 'For us to reach you.' : 'Customers can call this number.'),
         WhileNotTyping(child: Row(children: [
-          const Expanded(child: ExcludeSemantics(child: PbText('My legal contact is different', variant: TextVariant.callout))),
-          PbSwitch(value: _legalDifferent, semanticLabel: 'My legal contact is different', onChanged: (value) => setState(() => _legalDifferent = value)),
+          const Expanded(child: ExcludeSemantics(child: PbText('Different phone or email for customers', variant: TextVariant.callout))),
+          PbSwitch(value: _contactDifferent, semanticLabel: 'Different phone or email for customers', onChanged: (value) => setState(() => _contactDifferent = value)),
         ])),
       ];
 
-  List<Widget> _legal() => [
-        _field('email_legal', 'Legal email', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none),
-        _field('phone_legal', 'Legal phone', keyboardType: TextInputType.phone),
+  List<Widget> _contact() => [
+        _field('phone_contact', 'Phone for customers', keyboardType: TextInputType.phone, hint: 'Leave one empty to use your own.'),
+        _field('email_contact', 'Email for customers', keyboardType: TextInputType.emailAddress, capitalization: TextCapitalization.none),
       ];
 
   List<Widget> _place(Palette p) {
@@ -444,7 +446,14 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
   @override
   Widget build(BuildContext context) {
     _google = freshGoogleSignup(ref);
-    if (_google != null) _wasGoogle = true;
+    if (_google case final google?) {
+      _wasGoogle = true;
+      // The Google account's address goes into the form once; one Google doesn't vouch for can still be changed.
+      if (_emailFrom != google.token) {
+        _emailFrom = google.token;
+        if (google.email case final email?) _c('email').text = email;
+      }
+    }
     final p = context.pb;
     // Loaded from the start so the payout step has its rates ready.
     ref.watch(feesProvider);
@@ -456,7 +465,6 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
       _Step.details => _details(),
       _Step.shop => _shop(),
       _Step.contact => _contact(),
-      _Step.legal => _legal(),
       _Step.location => _place(p),
       _Step.address => _address(),
       _Step.city => _city(),
@@ -485,7 +493,7 @@ class _SignupVendorScreenState extends ConsumerState<SignupVendorScreen> {
             child: Builder(
               builder: (context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
                 if (_google != null && (_step == _Step.owner || _step == _Step.details))
-                  WhileNotTyping(child: GoogleSignupNotice(onCancel: () => ref.read(googleSignupProvider.notifier).cancel())),
+                  WhileNotTyping(child: GoogleSignupNotice(email: _google?.provenEmail, onCancel: () => ref.read(googleSignupProvider.notifier).cancel())),
                 if (formError != null) KeyedSubtree(key: _bannerKey, child: PbBanner(tone: BannerTone.danger, text: formError)),
                 StepSwitcher(
                   key: const ValueKey('steps'),

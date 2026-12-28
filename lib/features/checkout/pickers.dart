@@ -53,12 +53,9 @@ DraftFile _draft({
   required String path,
   required PrintSettings settings,
   int? size,
-  String? originalPath,
-  String? wholePath,
-  CropResult? frame,
   int? width,
   int? height,
-  PhotoRender? photo,
+  PhotoEdit edit = const PhotoEdit(),
 }) =>
     DraftFile(
       key: const Uuid().v4(),
@@ -66,14 +63,11 @@ DraftFile _draft({
       name: name,
       mimeType: mimeType,
       localPath: path,
-      originalPath: originalPath,
-      wholePath: wholePath,
-      frame: frame,
       size: size,
       width: width,
       height: height,
       settings: settings,
-      photo: photo,
+      edit: edit,
     );
 
 /// PDF / DOCX from the system document picker (no storage permission needed).
@@ -101,31 +95,17 @@ Future<PickResult> pickDocuments(PrintSettings settings) async {
 /// cancel.
 typedef CropAsk = Future<CropResult?> Function(String path, (int, int) size, PhotoShape aspect);
 
-/// A photo as a draft, made the way the Expo app makes it: an upright JPEG (centre-cropped to [aspect] for photo prints
-/// unless [crop] already framed it), named `name.jpg`. Edits later start from the whole upright photo, or after the
-/// crop screen from the framed part; the whole one is kept then too, for a change of photo size.
-Future<DraftFile> _photoDraft(String path, String name, PrintSettings settings, PhotoShape? aspect, {CropResult? crop}) async {
-  final ProcessedPhoto upright, processed;
-  if (crop != null) {
-    processed = upright = await cropPhoto(path, crop);
-  } else {
-    upright = await renderPhoto(path, const PhotoEdits());
-    processed = aspect == null ? upright : await renderPhoto(upright.path, PhotoEdits(aspect: aspect));
-  }
-  return _draft(
-    kind: DraftFileKind.image,
-    name: withExtension(name, '.jpg'),
-    mimeType: 'image/jpeg',
-    path: processed.path,
-    originalPath: upright.path,
-    wholePath: crop == null ? null : path,
-    frame: crop,
-    width: processed.width,
-    height: processed.height,
-    settings: settings,
-    photo: unedited.copyWith(aspect: aspect?.key),
-  );
-}
+/// An [upright] photo as a draft, named `name.jpg`; [frame] is where the customer put the crop screen's frame.
+DraftFile _photoDraft(ProcessedPhoto upright, String name, PrintSettings settings, {CropResult? frame}) => _draft(
+      kind: DraftFileKind.image,
+      name: withExtension(name, '.jpg'),
+      mimeType: 'image/jpeg',
+      path: upright.path,
+      width: upright.width,
+      height: upright.height,
+      settings: settings,
+      edit: frame == null ? const PhotoEdit() : PhotoEdit(rotation: frame.rotation, frame: frame),
+    );
 
 /// Photos from the system photo picker (several at a time, no media permission) or the camera. With an [aspect] (photo
 /// prints) one photo is picked and [crop] asks where to frame it, locked to that ratio — the Flutter version of the
@@ -150,14 +130,14 @@ Future<PickResult> pickPhotos(String source, PrintSettings settings, PhotoShape?
     final asset = assets[i];
     final name = photoName(asset.name, i, assets.length);
     try {
+      // Upright first, so the crop screen shows the photo as it will print.
+      final upright = await uprightPhoto(asset.path);
       if (cropping) {
-        // Upright first, so the crop screen shows the photo as it will print.
-        final upright = await renderPhoto(asset.path, const PhotoEdits());
         final framed = await crop(upright.path, (upright.width, upright.height), aspect);
         if (framed == null) return PickResult.empty;
-        files.add(await _photoDraft(upright.path, name, settings, aspect, crop: framed));
+        files.add(_photoDraft(upright, name, settings, frame: framed));
       } else {
-        files.add(await _photoDraft(asset.path, name, settings, aspect));
+        files.add(_photoDraft(upright, name, settings));
       }
     } catch (_) {
       skipped.add("${asset.name.isEmpty ? 'Photo' : asset.name}: couldn't be processed");
@@ -167,8 +147,8 @@ Future<PickResult> pickPhotos(String source, PrintSettings settings, PhotoShape?
 }
 
 /// Files shared from another app as order files. [settingsFor] returns null for a kind the service doesn't take;
-/// photos are prepared like picked ones (centre-cropped to [aspect] for photo prints).
-Future<PickResult> sharedToDrafts(List<SharedFile> shared, PrintSettings? Function(DraftFileKind kind) settingsFor, PhotoShape? aspect) async {
+/// photos are prepared like picked ones.
+Future<PickResult> sharedToDrafts(List<SharedFile> shared, PrintSettings? Function(DraftFileKind kind) settingsFor) async {
   final files = <DraftFile>[];
   final skipped = <String>[];
   for (final file in shared) {
@@ -183,7 +163,7 @@ Future<PickResult> sharedToDrafts(List<SharedFile> shared, PrintSettings? Functi
       continue;
     }
     try {
-      files.add(await _photoDraft(file.path, file.name, settings, aspect));
+      files.add(_photoDraft(await uprightPhoto(file.path), file.name, settings));
     } catch (_) {
       skipped.add("${file.name}: couldn't be processed");
     }

@@ -9,13 +9,21 @@ import 'methods_api.dart';
 import 'platform_credentials.dart';
 
 /// Google sign-in and sign-up (owner decision 6, docs/cpanel-and-auth-plan.md): Google only proves who someone is.
-/// PrintBot keeps the Google account's id and nothing else; a new person fills in the whole sign-up form themselves.
+/// PrintBot keeps the Google account's id; a new person's sign-up form takes the account's email address from it, and
+/// nothing else.
 
 /// A Google sign-up in progress: the token from `POST /auth/google` (valid 30 minutes on the server). Kept in memory
 /// only, from the sign-in screen through the choice of account to the sign-up form.
 class PendingGoogleSignup {
-  const PendingGoogleSignup({required this.token, required this.expiresAt});
+  const PendingGoogleSignup({required this.token, required this.expiresAt, this.email, this.emailVerified = false});
   final String token;
+
+  /// The Google account's address.
+  final String? email;
+  final bool emailVerified;
+
+  /// The address when Google vouches for it: the form doesn't ask for it, and no code is sent.
+  String? get provenEmail => emailVerified ? email : null;
   final DateTime expiresAt;
 
   /// Still usable for long enough to send the form.
@@ -32,7 +40,12 @@ class GoogleSignupController extends Notifier<PendingGoogleSignup?> {
     return null;
   }
 
-  void start(GoogleSignupRequired required) => state = PendingGoogleSignup(token: required.token, expiresAt: DateTime.now().add(required.expiresIn));
+  void start(GoogleSignupRequired required) => state = PendingGoogleSignup(
+        token: required.token,
+        expiresAt: DateTime.now().add(required.expiresIn),
+        email: required.email,
+        emailVerified: required.emailVerified,
+      );
 
   /// "Use a password instead", a finished sign-up, or a token the server no longer takes.
   void cancel() => state = null;

@@ -291,6 +291,43 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('an email Google vouches for is neither asked for nor proven with a code', (tester) async {
+      api.routes['POST /auth/google/signup/user'] = (body) => api.signedIn();
+      await open(tester, '/signup/user', googleSignup: const GoogleSignupRequired(token: 'gs-1', expiresIn: Duration(minutes: 30), email: 'asha@gmail.com', emailVerified: true));
+      expect(find.text('Signing up as asha@gmail.com'), findsOneWidget);
+      expect(find.widgetWithText(PbTextField, 'Email'), findsNothing);
+      await tester.enterText(field('First name'), 'Asha');
+      await tester.enterText(field('Last name'), 'K');
+      await tapButton(tester, 'Continue');
+      expect(tester.widget<TextField>(field('Username')).controller!.text, 'asha');
+      await tapButton(tester, 'Continue');
+      await tester.enterText(field('Phone'), '9876543210');
+      await tester.enterText(field('Area / street'), 'MG Road');
+      await tapButton(tester, 'Continue');
+      await tester.enterText(field('City'), 'Bengaluru');
+      await tester.enterText(field('Pincode'), '560001');
+      await tester.enterText(field('State'), 'Karnataka');
+      await tapButton(tester, 'Create account');
+      expect(find.text('Check your email'), findsNothing);
+      final sent = api.last('POST /auth/google/signup/user').json;
+      expect((sent['email'], sent.containsKey('email_verification_token')), ('asha@gmail.com', false));
+      expect(find.text('home user'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await finish(tester);
+    });
+
+    testWidgets('an email Google does not vouch for is filled in, and still proven with our code', (tester) async {
+      api.routes['POST /auth/google/signup/user'] = (body) => api.signedIn();
+      await open(tester, '/signup/user', googleSignup: const GoogleSignupRequired(token: 'gs-1', expiresIn: Duration(minutes: 30), email: 'asha@shop.in'));
+      expect(tester.widget<TextField>(field('Email')).controller!.text, 'asha@shop.in');
+      await fillCustomer(tester);
+      await tapButton(tester, 'Create account');
+      await enterEmailCode(tester);
+      expect(api.last('POST /auth/google/signup/user').json['email_verification_token'], 'ev-1');
+      await tester.pump(const Duration(seconds: 2));
+      await finish(tester);
+    });
+
     testWidgets('the shop form: no password, the shop route, the shop signed in', (tester) async {
       locationAccessRequest = () async => LocationAccess.granted;
       positionRequest = (_) async => (latitude: 12.9719, longitude: 77.6412);
@@ -313,9 +350,7 @@ void main() {
       await tapButton(tester, 'Continue');
       expect(find.text('Your shop'), findsOneWidget);
       await tester.enterText(field('Shop name'), 'Asha Prints');
-      await tester.enterText(field('Your phone'), '9876543210');
-      await tapButton(tester, 'Continue');
-      expect(find.text('Shop contact'), findsOneWidget);
+      await tester.enterText(field('Phone'), '9876543210');
       await tapButton(tester, 'Continue');
       await tapButton(tester, 'Use my current location');
       await tapButton(tester, 'Continue');
@@ -341,6 +376,8 @@ void main() {
       expect(sent['google_signup_token'], 'gs-1');
       expect(sent['email_verification_token'], 'ev-1');
       expect(sent['business_legal_name'], 'Asha Prints');
+      expect([sent['phone'], sent['phone_contact'], sent['phone_legal']], everyElement('9876543210'));
+      expect([sent['email'], sent['email_contact'], sent['email_legal']], everyElement('owner@x.in'));
       expect(sent['latitude'], 12.9719);
       expect(find.text('home vendor'), findsOneWidget);
       expect(find.text('Shop registered'), findsOneWidget);

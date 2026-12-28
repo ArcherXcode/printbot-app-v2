@@ -104,6 +104,7 @@ void main() {
       expect(payload.containsKey('password'), isFalse);
       expect(payload['google_signup_token'], 'g1');
       expect(payload['email_verification_token'], 'e1');
+      expect(googleSignupPayload(const {}, googleToken: 'g1', emailToken: null), {'google_signup_token': 'g1'}, reason: 'Google proved the email');
       expect(payload['first_name'], 'Asha');
       expect(payload['country'], 'India');
     });
@@ -289,6 +290,9 @@ void main() {
       api.routes['POST /auth/google'] = (body) => Reply.ok({'requires_signup': true, 'google_signup_token': 'gs-1', 'expires_in': 1800}, status: 201);
       final signup = await session.signInWithGoogle('id-token');
       expect(signup, isA<GoogleSignupRequired>().having((r) => r.token, 'token', 'gs-1').having((r) => r.expiresIn, 'expiresIn', const Duration(minutes: 30)));
+      expect(signup, isA<GoogleSignupRequired>().having((r) => r.email, 'email', isNull).having((r) => r.emailVerified, 'emailVerified', isFalse));
+      api.routes['POST /auth/google'] = (body) => Reply.ok({'requires_signup': true, 'google_signup_token': 'gs-1', 'expires_in': 1800, 'email': 'asha@gmail.com', 'email_verified': true}, status: 201);
+      expect(await session.signInWithGoogle('id-token'), isA<GoogleSignupRequired>().having((r) => r.email, 'email', 'asha@gmail.com').having((r) => r.emailVerified, 'emailVerified', isTrue));
       expect(api.last('POST /auth/google').json, {'id_token': 'id-token'});
       expect(app.container.read(sessionProvider).status, SessionStatus.signedOut);
 

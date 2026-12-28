@@ -40,19 +40,34 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
 
   CheckoutController get _checkout => ref.read(checkoutProvider.notifier);
 
-  void _addPicked(PickResult result, String skippedTitle) {
-    for (final file in result.files) {
-      _checkout.addFile(file);
-      unawaited(_checkout.startUpload(file.key));
-    }
+  /// Adds files to the order they were chosen for, also when this screen was left while they were being prepared; not to
+  /// another order started since. Taken before the wait: a closed screen has no `ref`.
+  bool Function(PickResult result) _adder() {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final draftId = container.read(checkoutProvider).draftId;
+    return (result) {
+      if (container.read(checkoutProvider).draftId != draftId) return false;
+      final checkout = container.read(checkoutProvider.notifier);
+      for (final file in result.files) {
+        checkout.addFile(file);
+        unawaited(checkout.startUpload(file.key));
+      }
+      return true;
+    };
+  }
+
+  void _tellSkipped(PickResult result, String skippedTitle) {
     if (result.skipped.isNotEmpty && mounted) notify(context, skippedTitle, result.skipped.join('\n'));
   }
 
   Future<void> _addDocuments(CheckoutCatalog catalog, CatalogService service) async {
     Haptics.tap();
     setState(() => _picking = 'document');
+    final add = _adder();
     try {
-      _addPicked(await pickDocuments(defaultSettings(catalog, service, DraftFileKind.document)), 'Some files were skipped');
+      final result = await pickDocuments(defaultSettings(catalog, service, DraftFileKind.document));
+      add(result);
+      _tellSkipped(result, 'Some files were skipped');
     } catch (_) {
       if (mounted) await notify(context, "Couldn't open your files", 'Please try again.');
     } finally {
@@ -63,6 +78,7 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
   Future<void> _addPhotos(String source, CheckoutCatalog catalog, CatalogService service, bool photoPrints) async {
     Haptics.tap();
     setState(() => _picking = source);
+    final add = _adder();
     try {
       final settings = defaultSettings(catalog, service, DraftFileKind.image);
       final aspect = photoPrints ? aspectOfSize(catalog, settings.photoSize) : null;
@@ -74,7 +90,8 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
         aspect,
         crop: (path, size, ratio) async => mounted ? CropScreen.open(context, path: path, size: size, aspect: ratio, label: label) : null,
       );
-      _addPicked(result, 'Some files were skipped');
+      add(result);
+      _tellSkipped(result, 'Some files were skipped');
       // Photo prints: open the editor right away (crop to size, rotate, flip).
       if (photoPrints && result.files.isNotEmpty && mounted) context.push('/checkout/photo?key=${result.files.first.key}');
     } on CameraAccessDenied {
@@ -96,31 +113,21 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
     _checkout.removeFile(file.key);
   }
 
-  /// Uploads again; a photo print whose crop didn't finish is cropped first.
-  Future<void> _retry(DraftFile file, CheckoutCatalog catalog, bool photoPrints) async {
-    if (photoPrints && await _checkout.cropToPhotoSize(file.key, aspectOfSize(catalog, file.settings.photoSize))) return;
-    await _checkout.startUpload(file.key);
-  }
-
   /// Files shared from another app and handed to this order (the share screen): added like picked ones.
   Future<void> _takeShared(CheckoutCatalog catalog, CatalogService service, String serviceType) async {
     if (_takingShared) return;
     _takingShared = true;
+    final add = _adder();
     final shared = ref.read(sharedFilesProvider).files;
     // Taken at once, so a second Files screen underneath can't add them again.
     ref.read(sharedFilesProvider.notifier).clear();
     final imageSettings = serviceAccepts(service, DraftFileKind.image) ? defaultSettings(catalog, service, DraftFileKind.image) : null;
-    final aspect = isPhotoService(serviceType) ? aspectOfSize(catalog, imageSettings?.photoSize) : null;
     final result = await sharedToDrafts(
       shared,
       (kind) => kind == DraftFileKind.image ? imageSettings : (serviceAccepts(service, kind) ? defaultSettings(catalog, service, kind) : null),
-      aspect,
     );
-    for (final file in result.files) {
-      _checkout.addFile(file);
-      unawaited(_checkout.startUpload(file.key));
-    }
-    if (result.files.isNotEmpty) Toasts.success('Added ${pluralize(result.files.length, 'file')} you shared');
+    final added = add(result);
+    if (added && result.files.isNotEmpty) Toasts.success('Added ${pluralize(result.files.length, 'file')} you shared');
     if (!mounted) return;
     _takingShared = false;
     if (result.skipped.isNotEmpty) await notify(context, 'Some files were left out', result.skipped.join('\n'));
@@ -249,7 +256,7 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
                               file: files[i],
                               serviceType: serviceType,
                               problem: files[i].status == UploadStatus.uploaded ? problems[i] : null,
-                              onRetry: () => _retry(files[i], catalog, photoPrints),
+                              onRetry: () => _checkout.startUpload(files[i].key),
                               onRemove: () => _remove(files[i]),
                               onEditPhoto: () => context.push('/checkout/photo?key=${files[i].key}'),
                             ),

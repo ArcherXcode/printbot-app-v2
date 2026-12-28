@@ -11,7 +11,7 @@ import 'auth_scaffold.dart';
 
 /// Create an account (expoPrintbotApp app/(public)/signupSelect.tsx): print, or register a print shop. After "Continue
 /// with Google" on the sign-in screen for a Google account PrintBot doesn't know, it says the sign-up is with Google
-/// (the next form has no password, and nothing comes from Google).
+/// (the next form has no password).
 class SignupSelectScreen extends ConsumerWidget {
   const SignupSelectScreen({super.key});
 
@@ -102,8 +102,11 @@ class ChoiceCard extends StatelessWidget {
 /// Above the sign-up form (and the choice before it) while a Google sign-up is being finished
 /// (reactPrintbotDashboard GoogleSignup.tsx `GoogleSignupNotice`).
 class GoogleSignupNotice extends StatelessWidget {
-  const GoogleSignupNotice({super.key, required this.onCancel, this.choosing = false});
+  const GoogleSignupNotice({super.key, required this.onCancel, this.choosing = false, this.email});
   final VoidCallback onCancel;
+
+  /// The address Google vouches for, which the form doesn't ask for.
+  final String? email;
 
   /// Before the customer-or-shop choice.
   final bool choosing;
@@ -112,7 +115,7 @@ class GoogleSignupNotice extends StatelessWidget {
   Widget build(BuildContext context) => PbBanner(
         tone: BannerTone.info,
         icon: LucideIcons.user_check,
-        title: 'Signing up with Google',
+        title: email == null ? 'Signing up with Google' : 'Signing up as $email',
         text: choosing
             ? 'Next, your details. No password needed.'
             : 'Fill in your details. No password needed.',

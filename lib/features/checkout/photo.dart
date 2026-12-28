@@ -11,20 +11,9 @@ import 'photo_shape.dart';
 
 export 'photo_shape.dart';
 
-/// Photo edits (expoPrintbotApp lib/checkout/imageProcessing.ts) with the pure-Dart `image` package, off the UI thread:
-/// decode once with the orientation fixed, downscale to the long-edge cap, rotate, flip, crop, and always re-encode as
-/// JPEG (so any format the phone gives becomes one the server takes). Location and other EXIF data are dropped.
-
-class PhotoEdits {
-  const PhotoEdits({this.rotation = 0, this.flipHorizontal = false, this.aspect});
-
-  /// Clockwise degrees, a multiple of 90.
-  final int rotation;
-  final bool flipHorizontal;
-
-  /// Centre-crop to this print shape; it lies down for a landscape picture when the size does.
-  final PhotoShape? aspect;
-}
+/// Photos made ready for uploading with the pure-Dart `image` package, off the UI thread: decoded once with the orientation
+/// fixed, downscaled to the long-edge cap, and always re-encoded as JPEG (so any format the phone gives becomes one the
+/// server takes). Location and other EXIF data are dropped. Turning and cutting is only a setting ([PhotoEdit]).
 
 class ProcessedPhoto {
   const ProcessedPhoto({required this.path, required this.width, required this.height});
@@ -56,27 +45,10 @@ Future<(int, int)> photoSize(String path) async {
   return size;
 }
 
-/// [folder]: where to write (the cache folder by default).
-Future<String> _target([String? folder]) async => '${folder ?? (await getTemporaryDirectory()).path}/printbot-photo-${const Uuid().v4()}.jpg';
-
-/// Applies rotate → flip → centre-crop to the picture at [sourcePath] (always the one picked, so edits never add up)
-/// and writes a JPEG to the cache folder.
-Future<ProcessedPhoto> renderPhoto(String sourcePath, PhotoEdits edits, {String? folder}) async {
-  final job = (
-    source: sourcePath,
-    target: await _target(folder),
-    rotation: normalizeRotation(edits.rotation),
-    flip: edits.flipHorizontal,
-    aspect: edits.aspect,
-  );
-  final result = await compute(_render, job);
-  return ProcessedPhoto(path: result.path, width: result.width, height: result.height);
-}
-
-/// Cuts out what the crop screen framed (after turning the picture) and writes a JPEG to the cache folder.
-Future<ProcessedPhoto> cropPhoto(String sourcePath, CropResult crop, {String? folder}) async {
-  final job = (source: sourcePath, target: await _target(folder), rotation: normalizeRotation(crop.rotation), x: crop.left, y: crop.top, width: crop.width, height: crop.height);
-  final result = await compute(_crop, job);
+/// The picture at [sourcePath], whole and upright, as a JPEG in the cache folder ([folder] by default).
+Future<ProcessedPhoto> uprightPhoto(String sourcePath, {String? folder}) async {
+  final target = '${folder ?? (await getTemporaryDirectory()).path}/printbot-photo-${const Uuid().v4()}.jpg';
+  final result = await compute(_upright, (source: sourcePath, target: target));
   return ProcessedPhoto(path: result.path, width: result.width, height: result.height);
 }
 
@@ -99,28 +71,8 @@ img.Image _capped(img.Image image) {
       : img.copyResize(image, height: maxPhotoLongEdge, interpolation: img.Interpolation.average);
 }
 
-_Result _write(img.Image image, String target) {
-  File(target).writeAsBytesSync(img.encodeJpg(image, quality: _jpegQuality), flush: true);
-  return (path: target, width: image.width, height: image.height);
-}
-
-_Result _render(({String source, String target, int rotation, bool flip, PhotoShape? aspect}) job) {
-  // Downscale first so rotating a 48 MP photo doesn't work on a full-size buffer.
-  var image = _capped(_decode(job.source));
-  if (job.rotation != 0) image = img.copyRotate(image, angle: job.rotation);
-  if (job.flip) image = img.flipHorizontal(image);
-  if (job.aspect case final shape?) {
-    final rect = centerCropRect(image.width, image.height, shape.ratioFor(image.width, image.height));
-    if (rect != null) image = img.copyCrop(image, x: rect.x, y: rect.y, width: rect.width, height: rect.height);
-  }
-  return _write(image, job.target);
-}
-
-_Result _crop(({String source, String target, int rotation, int x, int y, int width, int height}) job) {
-  var image = _decode(job.source);
-  if (job.rotation != 0) image = img.copyRotate(image, angle: job.rotation);
-  final x = job.x.clamp(0, image.width - 1);
-  final y = job.y.clamp(0, image.height - 1);
-  image = img.copyCrop(image, x: x, y: y, width: job.width.clamp(1, image.width - x), height: job.height.clamp(1, image.height - y));
-  return _write(_capped(image), job.target);
+_Result _upright(({String source, String target}) job) {
+  final image = _capped(_decode(job.source));
+  File(job.target).writeAsBytesSync(img.encodeJpg(image, quality: _jpegQuality), flush: true);
+  return (path: job.target, width: image.width, height: image.height);
 }

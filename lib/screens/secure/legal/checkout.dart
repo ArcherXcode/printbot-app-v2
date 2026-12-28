@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/api/json.dart';
 import '../../../core/sealed/sealed.dart';
 import '../../../features/checkout/checkout_state.dart';
+import '../../../features/checkout/rules.dart' show isLegalService;
 import 'api.dart';
 import 'documents.dart';
 
@@ -53,14 +54,24 @@ UploadedInfo _uploaded(SealedFile file) => UploadedInfo(
 
 /// Puts a saved legal document into the checkout draft (or updates the one there after an edit), like an uploaded
 /// file: its id goes to quote and checkout, its page count prices it. A different document replaces the draft's.
-void attachLegalDocument(Ref ref, SealedFile file, PrintSettings settings) {
+///
+/// A new document is saved for one shop ([vendorId]). When the customer has moved on to another order meanwhile, it isn't
+/// put in that one (nothing else can print it) but deleted.
+void attachLegalDocument(Ref ref, SealedFile file, PrintSettings settings, {String? vendorId}) {
   final checkout = ref.read(checkoutProvider.notifier);
+  final order = ref.read(checkoutProvider);
+  if (vendorId != null && (order.vendor?.id != vendorId || !isLegalService(order.serviceType))) {
+    ref.read(legalDocsProvider).deleteQuietly(file.fileId);
+    return;
+  }
   final existing = legalDraftFile(ref.read(checkoutProvider).files);
   final uploaded = _uploaded(file);
   final sealed = DraftSealed(kind: file.kind.wire, version: file.version);
+  // A written document prints on the paper it's laid out for, also after an edit that changed it.
+  PrintSettings kept(PrintSettings before) => file.kind == SealedKind.text && settings.pageSize != null ? before.copyWith(pageSize: settings.pageSize) : before;
 
   if (existing != null && existing.uploaded?.fileId == file.fileId) {
-    checkout.updateFile(existing.key, (f) => f.copyWith(uploaded: uploaded, size: file.size, status: UploadStatus.uploaded, error: null, progress: 1, sealed: sealed));
+    checkout.updateFile(existing.key, (f) => f.copyWith(uploaded: uploaded, size: file.size, status: UploadStatus.uploaded, error: null, progress: 1, sealed: sealed, settings: kept(f.settings)));
     return;
   }
   if (existing != null) {
@@ -80,7 +91,7 @@ void attachLegalDocument(Ref ref, SealedFile file, PrintSettings settings) {
     status: UploadStatus.uploaded,
     progress: 1,
     uploaded: uploaded,
-    settings: existing?.settings ?? settings,
+    settings: existing == null ? settings : kept(existing.settings),
     sealed: sealed,
   ));
 }
@@ -101,6 +112,6 @@ class LegalCheckout {
 
   DraftFile? get draftFile => legalDraftFile(ref.read(checkoutProvider).files);
   SealedDraftRef? sealedOf(DraftFile file) => ref.read(legalDraftProvider)[file.key];
-  void attach(SealedFile file, PrintSettings settings) => attachLegalDocument(ref, file, settings);
+  void attach(SealedFile file, PrintSettings settings, {String? vendorId}) => attachLegalDocument(ref, file, settings, vendorId: vendorId);
   Future<void> discard(DraftFile draft) => discardLegalDocument(ref, draft);
 }

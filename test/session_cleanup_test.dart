@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:printbot/core/auth/session.dart';
 import 'package:printbot/core/preferences.dart';
 import 'package:printbot/core/share/shared_files.dart';
+import 'package:printbot/features/checkout/checkout_state.dart';
 import 'package:printbot/features/session_cleanup.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -72,5 +73,34 @@ void main() {
     expect(ref.read(sessionProvider).status, SessionStatus.signedOut);
     expect(ref.read(cachedQuery), 2, reason: 'the cache was dropped, so it loads again');
     expect(ref.read(sharedFilesProvider).files, hasLength(1), reason: 'an unopened batch waits for whoever signs in');
+  });
+
+  testWidgets("an order left behind when a session ended by itself isn't shown to another account", (tester) async {
+    Future<int> filesAfterSignIn({required String? owner}) async {
+      const draft = CheckoutState(draftId: '1', vendor: DraftVendor(id: 'v1', name: 'S'), serviceType: 'NORMAL_PRINT', stationery: {'s1': 2});
+      SharedPreferences.setMockInitialValues({CheckoutController.storageKey: jsonEncode(draft.toJson()), 'printbot.data_owner': ?owner});
+      FlutterSecureStorage.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      late WidgetRef ref;
+      await tester.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        overrides: [preferencesProvider.overrideWithValue(prefs), httpAdapterProvider.overrideWithValue(FakeApi())],
+        observers: [liveProviders],
+        child: SessionCleanup(
+          child: Consumer(builder: (context, r, _) {
+            ref = r;
+            return const SizedBox();
+          }),
+        ),
+      ));
+      expect(ref.read(checkoutProvider).hasContent, isTrue);
+      await tester.runAsync(() => ref.read(sessionProvider.notifier).signIn('demo.customer', 'pw'));
+      await tester.pump();
+      expect(prefs.getString('printbot.data_owner'), 'u1');
+      return ref.read(checkoutProvider).stationery.length;
+    }
+
+    expect(await filesAfterSignIn(owner: 'somebody-else'), 0);
+    expect(await filesAfterSignIn(owner: 'u1'), 1, reason: 'the same person carries on');
   });
 }

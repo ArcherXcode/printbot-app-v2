@@ -246,7 +246,12 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
     final p = context.pb;
     final catalog = widget.catalog;
     final service = widget.service;
-    final sizes = availablePaperSizes(catalog, service);
+    // A written legal document is laid out for its paper: another one means editing the document.
+    final written = widget.file.sealed?.kind == 'text';
+    final sizes = [
+      for (final option in availablePaperSizes(catalog, service))
+        if (!written || option.key == settings.pageSize) option,
+    ];
     final size = sizes.where((s) => s.key == settings.pageSize).firstOrNull;
     final bindings = availableBindings(catalog, service, settings.pageSize);
     final pages = widget.file.uploaded?.pageCount ?? 0;

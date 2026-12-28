@@ -104,7 +104,7 @@ Map<String, Object> userSignupPayload(Map<String, String> form) {
 /// Every field of the shop form, in the order the three steps show them.
 const vendorFields = [
   'first_name', 'last_name', 'email', 'phone', 'username', 'password', //
-  'business_legal_name', 'phone_contact', 'email_contact', 'email_legal', 'phone_legal',
+  'business_legal_name', 'phone_contact', 'email_contact',
   'address_line_1', 'address_line_2', 'city', 'pincode', 'state',
   'bank_account_holder_name', 'bank_account_number', 'bank_ifsc_code', 'bank_swift_code', 'bank_branch_address', 'gstin', 'pan_number',
 ];
@@ -120,8 +120,6 @@ final shopSchema = [
   FieldRules('business_legal_name', [minLength(2, 'Enter the shop or business name.')]),
   FieldRules('phone_contact', [matches(_phone, 'Enter the shop phone number.')]),
   FieldRules('email_contact', [email('Enter a valid email.')]),
-  FieldRules('email_legal', [email('Enter a valid email.')]),
-  FieldRules('phone_legal', [matches(_phone, 'Enter a valid phone number.')]),
   FieldRules('address_line_1', [minLength(3, 'Enter the shop address.')]),
   FieldRules('city', [minLength(2, 'Enter the city.')]),
   FieldRules('state', [minLength(2, 'Enter the state.')]),
@@ -141,25 +139,25 @@ final bankSchema = [
 
 String _or(String? value, String? fallback) => (value ?? '').isNotEmpty ? value! : (fallback ?? '');
 
-/// The shop form with its contact defaults: the shop's email and phone default to the owner's, and the legal contact to
-/// the shop's unless "Different legal contact details?" is on (Expo `shopValues`).
-Map<String, String> vendorShopValues(Map<String, String> form, {required bool legalDifferent}) => {
+/// The shop form with its contacts: one phone and one email are enough, the owner's. With [contactDifferent] customers get
+/// the ones typed for them (the owner's where one is left empty). The legal contact is always the owner.
+Map<String, String> vendorShopValues(Map<String, String> form, {required bool contactDifferent}) => {
       ...form,
-      'email_contact': _or(form['email_contact'], form['email']),
-      'phone_contact': _or(form['phone_contact'], form['phone']),
-      'email_legal': legalDifferent ? (form['email_legal'] ?? '') : _or(form['email_contact'], form['email']),
-      'phone_legal': legalDifferent ? (form['phone_legal'] ?? '') : _or(form['phone_contact'], form['phone']),
+      'email_contact': contactDifferent ? _or(form['email_contact'], form['email']) : (form['email'] ?? ''),
+      'phone_contact': contactDifferent ? _or(form['phone_contact'], form['phone']) : (form['phone'] ?? ''),
+      'email_legal': form['email'] ?? '',
+      'phone_legal': form['phone'] ?? '',
     };
 
 /// `POST /auth/signup/vendor`: identifiers upper-cased, the payout cycle in days and the shop's position to 6 places.
 Map<String, Object> vendorSignupPayload(
   Map<String, String> form, {
-  required bool legalDifferent,
+  required bool contactDifferent,
   required int payoutCycle,
   required double latitude,
   required double longitude,
 }) {
-  final values = vendorShopValues(form, legalDifferent: legalDifferent);
+  final values = vendorShopValues(form, contactDifferent: contactDifferent);
   String v(String key) => (values[key] ?? '').trim();
   return {
     'first_name': v('first_name'),
@@ -197,12 +195,12 @@ Map<String, Object> vendorSignupPayload(
 }
 
 /// A sign-up payload for `POST /auth/google/signup/user|vendor`: the same fields without the password (the API refuses
-/// one there), plus the Google sign-up token and the email's verification token.
-Map<String, Object> googleSignupPayload(Map<String, Object> payload, {required String googleToken, required String emailToken}) => {
+/// one there), plus the Google sign-up token and the email's verification token (none when Google vouches for the email).
+Map<String, Object> googleSignupPayload(Map<String, Object> payload, {required String googleToken, required String? emailToken}) => {
       for (final entry in payload.entries)
         if (entry.key != 'password') entry.key: entry.value,
       'google_signup_token': googleToken,
-      'email_verification_token': emailToken,
+      'email_verification_token': ?emailToken,
     };
 
 // ---- Two-step code and password reset --------------------------------------------------------------------------

@@ -60,11 +60,17 @@ class SignedIn extends SignInResult {
   final int? recoveryCodesRemaining;
 }
 
+/// [ApiError.reason] when a Google sign-up made the account but the connection dropped before it was signed in.
+const accountCreated = 'ACCOUNT_CREATED';
+
 /// Google proved who this is, but no PrintBot account has that Google account: the person fills in the normal sign-up
-/// form (nothing comes from Google) and sends it with [token] (valid [expiresIn], 30 minutes).
+/// form and sends it with [token] (valid [expiresIn], 30 minutes). [email] is the Google account's address; with
+/// [emailVerified] Google vouches for it, so it's neither asked for nor proven with a code.
 class GoogleSignupRequired extends SignInResult {
-  const GoogleSignupRequired({required this.token, required this.expiresIn});
+  const GoogleSignupRequired({required this.token, required this.expiresIn, this.email, this.emailVerified = false});
   final String token;
+  final String? email;
+  final bool emailVerified;
   final Duration expiresIn;
 }
 
@@ -252,7 +258,7 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
     if (data['requires_signup'] == true) {
       final token = asString(data['google_signup_token']);
       if (token == null || token.isEmpty) throw const ApiError(code: 'UNKNOWN', message: "Couldn't sign you up with Google. Please try again.");
-      return GoogleSignupRequired(token: token, expiresIn: Duration(seconds: asInt(data['expires_in']) ?? 1800));
+      return GoogleSignupRequired(token: token, expiresIn: Duration(seconds: asInt(data['expires_in']) ?? 1800), email: asString(data['email']), emailVerified: data['email_verified'] == true);
     }
     return _afterLogin(data);
   }
@@ -261,7 +267,12 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
   /// password, the Google sign-up token and the email's verification token. Signs the new account in.
   Future<SignInResult> signUpWithGoogle({required bool shop, required Map<String, Object> payload}) async {
     final data = asJson(await _api.post('/auth/google/signup/${shop ? 'vendor' : 'user'}', payload));
-    return _afterLogin(data);
+    try {
+      return await _afterLogin(data);
+    } on ApiError {
+      // The account exists and its sign-up token is spent: only signing in is left to do.
+      throw const ApiError(code: accountCreated, message: 'Your account is ready. Sign in with Google to continue.', status: 0, reason: accountCreated);
+    }
   }
 
   Future<SignInResult> _afterLogin(Json data) async {
@@ -276,7 +287,7 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
     if (token == null) throw const ApiError(code: 'UNKNOWN', message: "Couldn't sign you in. Please try again.");
     _waiting = false;
     onAccessToken(token);
-    final me = asJson(await _api.get('/users/me'));
+    final me = await _profile();
     await _keepOffline(me);
     await _api.adoptAppToken();
     // The biometric offer comes before the account's home opens (the Expo app keeps the sign-in screen up meanwhile).
@@ -284,6 +295,20 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
     await ref.read(signInMomentProvider).greet?.call(asString(me['first_name']) ?? '');
     state = state.copyWith(status: SessionStatus.signedIn, user: me);
     return SignedIn(recoveryCodesRemaining: asInt(data['recovery_codes_remaining']));
+  }
+
+  /// The account just signed in to. Asked again when the connection drops here: the sign-in (or a sign-up that can't be
+  /// sent twice) has already gone through.
+  Future<Json> _profile() async {
+    for (final wait in const [Duration(milliseconds: 800), Duration(seconds: 2)]) {
+      try {
+        return asJson(await _api.get('/users/me'));
+      } on ApiError catch (error) {
+        if (!error.isOffline) rethrow;
+        await Future<void>.delayed(wait);
+      }
+    }
+    return asJson(await _api.get('/users/me'));
   }
 
   Future<void> _loadProfile() async {

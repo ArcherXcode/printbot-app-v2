@@ -115,7 +115,7 @@ void main() {
       }
     });
 
-    for (final (path, steps) in [('/signup/user', 4), ('/signup/vendor', 11)]) {
+    for (final (path, steps) in [('/signup/user', 4), ('/signup/vendor', 10)]) {
       testWidgets('every step of $path fits $name', (tester) async {
         locationAccessRequest = () async => LocationAccess.granted;
         positionRequest = (_) async => (latitude: 12.9719, longitude: 77.6412);
@@ -123,7 +123,7 @@ void main() {
         addTearDown(() => locationAccessRequest = () async => LocationAccess.denied);
         await open(tester, path, size);
         const values = {
-          'First name': 'Asha', 'Last name': 'K', 'Email': 'asha@example.in', 'Phone': '9876543210', 'Your phone': '9876543210', 'Area / street': '12 MG Road', 'Username': 'ashak', 'Password': 'secret123', //
+          'First name': 'Asha', 'Last name': 'K', 'Email': 'asha@example.in', 'Phone': '9876543210', 'Area / street': '12 MG Road', 'Username': 'ashak', 'Password': 'secret123', //
           'Shop name': 'Asha Prints', 'Shop address': '12 MG Road', 'City': 'Bengaluru', 'Pincode': '560001', 'State': 'Karnataka',
           'Account number': '123456789012', 'IFSC': 'SBIN0001234', 'Branch address': 'MG Road',
         };

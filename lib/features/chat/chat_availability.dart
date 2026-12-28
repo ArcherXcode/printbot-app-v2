@@ -13,6 +13,7 @@ import '../../core/offline/offline_store.dart';
 import 'chat_api.dart';
 import 'chat_models.dart';
 import 'chat_session.dart' show ChatHistoryCache, SavedChat;
+import 'chat_thread.dart' show PendingMessage;
 
 final chatApiProvider = Provider<ChatApi>((ref) => ChatApi(ref.watch(apiClientProvider)));
 
@@ -91,13 +92,14 @@ class StoredChatHistory implements ChatHistoryCache {
     final json = asJson(saved?.json);
     final conversation = ChatConversation.tryParse(json['conversation']);
     if (saved == null || conversation == null) return null;
-    return SavedChat(conversation: conversation, messages: ChatMessage.listFrom(json['messages']), savedAt: saved.savedAt);
+    return SavedChat(conversation: conversation, messages: ChatMessage.listFrom(json['messages']), savedAt: saved.savedAt, pending: PendingMessage.listFrom(json['pending']));
   }
 
   @override
-  Future<void> write(ChatConversation conversation, List<ChatMessage> messages) => store.write(chatHistorySlot, {
+  Future<void> write(ChatConversation conversation, List<ChatMessage> messages, List<PendingMessage> pending) => store.write(chatHistorySlot, {
         'conversation': conversation.toJson(),
         'messages': [for (final message in messages.length > keep ? messages.sublist(messages.length - keep) : messages) message.toJson()],
+        if (pending.isNotEmpty) 'pending': [for (final item in pending) item.toJson()],
       });
 
   @override
