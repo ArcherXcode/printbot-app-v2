@@ -60,7 +60,7 @@ String _savedByLine(OpenedDocument opened, String viewerSide) {
   final who = saved.side == viewerSide
       ? (saved.thisDevice ? 'you on this phone' : 'you on ${saved.deviceLabel}')
       : (saved.side == 'shop' ? 'the shop (${saved.deviceLabel})' : 'the customer (${saved.deviceLabel})');
-  return 'Saved by $who${when != null ? ' · $when' : ''}';
+  return 'Saved by $who${when != null ? ' · $when' : ''}${saved.newDevice ? '. This phone has not seen that device before.' : ''}';
 }
 
 class _Viewer extends ConsumerStatefulWidget {

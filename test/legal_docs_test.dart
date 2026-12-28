@@ -5,6 +5,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:printbot/core/theme/app_theme.dart';
+import 'package:printbot/core/navigation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +18,7 @@ import 'package:printbot/features/checkout/checkout_state.dart';
 import 'package:printbot/screens/secure/legal/api.dart';
 import 'package:printbot/screens/secure/legal/checkout.dart';
 import 'package:printbot/screens/secure/legal/devices.dart';
+import 'package:printbot/screens/secure/legal/known_devices.dart';
 import 'package:printbot/screens/secure/legal/documents.dart';
 import 'package:printbot/screens/secure/legal/memory.dart';
 import 'package:printbot/screens/secure/legal/pdf.dart';
@@ -202,11 +206,17 @@ void main() {
   late ProviderContainer container;
   late _Device author, second, shopDevice;
 
+  /// What the person was asked, and how they answer.
+  late List<NewDevices> asked;
+  late bool allow;
+
   setUp(() async {
     author = device('author', 'dev-author');
     second = device('second', 'dev-second');
     shopDevice = device('third', 'dev-third');
     server = _FakeServer(customer: [author, second], shop: [shopDevice]);
+    asked = [];
+    allow = true;
     keystore = _MemoryKeystore()..entries['user-1'] = author.stored;
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
@@ -216,6 +226,10 @@ void main() {
       sealedApiProvider.overrideWithValue(server),
       legalKeystoreProvider.overrideWithValue(keystore),
       currentAccountIdProvider.overrideWithValue('user-1'),
+      askAboutDevicesProvider.overrideWithValue((waiting) async {
+        asked.add(waiting);
+        return allow;
+      }),
     ]);
   });
 
@@ -233,7 +247,7 @@ void main() {
       final opened = await docs().openLegalDocument(saved.fileId);
       expect(opened.document, textDoc);
       expect(opened.pageCount, 2);
-      expect(opened.savedBy, (side: 'customer', deviceLabel: 'Phone dev-author', thisDevice: false));
+      expect(opened.savedBy, (side: 'customer', deviceLabel: 'Phone dev-author', thisDevice: false, newDevice: false));
 
       keystore.entries['user-1'] = shopDevice.stored;
       expect((await docs().openLegalDocument(saved.fileId)).document, textDoc);
@@ -322,6 +336,146 @@ void main() {
       );
       server.files[saved.fileId]!.canEdit = false;
       await expectLater(docs().replaceLegalPdf(saved.fileId, (name: 'b.pdf', bytes: _pdf, pageCount: 1)), throwsA(isA<LegalDocError>().having((e) => e.code, 'code', LegalDocErrorCode.locked)));
+    });
+  });
+
+  group('devices this phone has not seen', () {
+    Set<String> holders(String fileId) => server.files[fileId]!.keys.map((k) => k.deviceId).toSet();
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 400));
+
+    test('the first time a shop is met nothing is asked, and nothing for the same devices later', () async {
+      await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2);
+      await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2);
+      await docs().saveNewDocument(vendorId: 'vendor-2', document: textDoc, pageCount: 2);
+      expect(asked, isEmpty);
+    });
+
+    test('a new device of the shop: not allowed, nothing is saved or encrypted for it; allowed, it is asked once', () async {
+      server.shop.clear();
+      server.shop.add(second);
+      server.customer.remove(second);
+      await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2);
+      server.shop.add(shopDevice);
+      allow = false;
+      final before = server.files.length;
+      await expectLater(
+        docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2),
+        throwsA(isA<LegalDocError>().having((e) => e.code, 'code', LegalDocErrorCode.notAllowed)),
+      );
+      expect(server.files, hasLength(before));
+      expect(asked.single.owner, DeviceOwner.shop);
+      expect(asked.single.devices.single.id, 'dev-third');
+      allow = true;
+      final saved = await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2);
+      await docs().saveNewVersion(fileId: saved.fileId, baseVersion: 1, document: textDoc, pageCount: 2);
+      expect(asked, hasLength(2), reason: 'allowed once is enough');
+      expect(holders(saved.fileId), contains('dev-third'));
+    });
+
+    test('opening shares only with a new device that was allowed, and does not nag about one turned down', () async {
+      server.customer.remove(second);
+      final saved = await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2);
+      server.customer.add(second);
+      allow = false;
+      await docs().openLegalDocument(saved.fileId);
+      await settle();
+      await docs().openLegalDocument(saved.fileId);
+      await settle();
+      expect(asked.single.owner, DeviceOwner.you);
+      expect(holders(saved.fileId), isNot(contains('dev-second')));
+
+      container.invalidate(legalDocsProvider);
+      allow = true;
+      await docs().openLegalDocument(saved.fileId);
+      await settle();
+      expect(holders(saved.fileId), contains('dev-second'));
+    });
+
+    test('a known device whose keys were swapped is a new one', () async {
+      await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2);
+      final fresh = await generateDeviceKeys();
+      server.shop
+        ..clear()
+        ..add(_Device('dev-third', fresh.secret, fresh.public));
+      allow = false;
+      await expectLater(docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2), throwsA(isA<LegalDocError>().having((e) => e.code, 'code', LegalDocErrorCode.notAllowed)));
+    });
+
+    test('a version saved by a device not seen before says so', () async {
+      server.shop.clear();
+      server.shop.add(second);
+      server.customer.remove(second);
+      final saved = await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2);
+      expect((await docs().openLegalDocument(saved.fileId)).savedBy!.newDevice, isFalse);
+      // The shop's new device saves the next version, for everyone.
+      server.shop.add(shopDevice);
+      final stranger = ProviderContainer(overrides: [
+        sealedApiProvider.overrideWithValue(server),
+        legalKeystoreProvider.overrideWithValue(_MemoryKeystore()..entries['shop-1'] = shopDevice.stored),
+        currentAccountIdProvider.overrideWithValue('shop-1'),
+        askAboutDevicesProvider.overrideWithValue((_) async => true),
+      ]);
+      addTearDown(stranger.dispose);
+      await stranger.read(legalDocsProvider).saveNewVersion(fileId: saved.fileId, baseVersion: 1, document: textDoc, pageCount: 2);
+      expect((await docs().openLegalDocument(saved.fileId)).savedBy!.newDevice, isTrue);
+    });
+
+    test('the question names the device, its own code and what to do; the server\'s code is not used', () async {
+      final code = await fingerprint(shopDevice.public.boxPublicKey);
+      final shop = await newDevicesQuestion(NewDevices(owner: DeviceOwner.shop, shopName: 'Sharma Xerox', devices: [shopDevice.listed]));
+      expect(shop.title, 'Sharma Xerox has a new device');
+      expect(shop.message, allOf(contains('“Phone dev-third”'), contains(code), isNot(contains('0000')), contains('call the shop')));
+      final mine = await newDevicesQuestion(NewDevices(owner: DeviceOwner.you, devices: [second.listed, shopDevice.listed]));
+      expect(mine.title, 'Allow your new devices?');
+      expect(mine.message, contains('change your password'));
+    });
+
+    for (final (size, scale) in [(const Size(320, 568), 2.0), (const Size(412, 915), 1.0)]) {
+      testWidgets('the question fits ${size.width}×${size.height} at ${scale}x text, and only Allow allows', (tester) async {
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final real = ProviderContainer();
+        addTearDown(real.dispose);
+        await tester.pumpWidget(MaterialApp(navigatorKey: rootNavigatorKey, theme: buildTheme(Brightness.light), home: const Scaffold()));
+        final waiting = NewDevices(owner: DeviceOwner.shop, shopName: 'Sharma Xerox & Prints', devices: [for (var i = 0; i < 5; i++) shopDevice.listed]);
+        for (final (button, answer) in [("Don't allow", false), ('Allow', true)]) {
+          bool? said;
+          await tester.runAsync(() async {
+            real.read(askAboutDevicesProvider)(waiting).then((value) => said = value).ignore();
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          });
+          await tester.pumpAndSettle();
+          expect(find.text('Sharma Xerox & Prints has new devices'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.text(button).hitTestable());
+          await tester.pumpAndSettle();
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          expect(said, answer);
+        }
+      });
+    }
+
+    test('what is remembered stays bounded, and always keeps the own devices', () {
+      final known = KnownDevices()..remember(DeviceParty.own, [author.listed]);
+      for (var i = 0; i < 400; i++) {
+        known.remember(DeviceParty.customerOf('$i'), [second.listed]);
+      }
+      final again = KnownDevices.parse(known.toJson());
+      expect(again.hasMet(DeviceParty.own), isTrue);
+      expect(again.hasMet(DeviceParty.customerOf('0')), isFalse);
+      expect(again.hasMet(DeviceParty.customerOf('399')), isTrue);
+    });
+
+    test('damaged memory asks about everyone instead of letting everyone in', () async {
+      FlutterSecureStorage.setMockInitialValues({KnownDeviceStore.storageKey('user-1'): 'damaged'});
+      await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2);
+      expect(asked.map((a) => a.owner), [DeviceOwner.you, DeviceOwner.shop]);
+      await docs().saveNewDocument(vendorId: 'vendor-1', document: textDoc, pageCount: 2);
+      expect(asked, hasLength(2), reason: 'the answers are remembered');
     });
   });
 

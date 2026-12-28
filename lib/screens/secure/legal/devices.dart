@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../core/auth/session.dart';
 import '../../../core/sealed/sealed.dart';
 import 'api.dart';
+import 'known_devices.dart';
 
 // expoPrintbotApp lib/legal-docs/keystore.ts + devices.ts + the device hooks in lib/assetHooksApis/sealed/hooks.ts.
 
@@ -139,11 +140,13 @@ Future<void> removeDevice(SealedApi api, LegalKeystore keystore, String accountI
   if (stored?.deviceId == deviceId) await keystore.delete(accountId);
 }
 
-/// Deletes the signed-in account's keys from this phone, for a deleted account. Call it before the session is cleared:
-/// `forgetThisDevice(ref.read(legalKeystoreProvider), ref.read(sessionProvider))`.
-Future<void> forgetThisDevice(LegalKeystore keystore, SessionState session) async {
+/// Deletes the signed-in account's keys, and the devices it knows, from this phone, for a deleted account. Call it before the session is cleared:
+/// `forgetThisDevice(ref.read(legalKeystoreProvider), ref.read(sessionProvider), ref.read(knownDeviceStoreProvider))`.
+Future<void> forgetThisDevice(LegalKeystore keystore, SessionState session, KnownDeviceStore known) async {
   final accountId = session.userId;
-  if (accountId != null) await keystore.delete(accountId);
+  if (accountId == null) return;
+  await keystore.delete(accountId);
+  await known.delete(accountId);
 }
 
 /// The account's secure devices and whether this phone is one of them (`useDeviceOverview`), for Account → Secure

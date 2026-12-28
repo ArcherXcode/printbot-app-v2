@@ -10,6 +10,7 @@ import '../../../features/orders/orders_data.dart' as customer_orders;
 import '../../vendor/data/vendor_api.dart' as vendor;
 import 'api.dart';
 import 'devices.dart';
+import 'known_devices.dart';
 
 // expoPrintbotApp lib/legal-docs/documents.ts: saving, opening and sharing legal documents on this device.
 
@@ -23,6 +24,7 @@ enum LegalDocErrorCode {
   locked('LOCKED'),
   shopNotReady('SHOP_NOT_READY'),
   recipientsChanged('RECIPIENTS_CHANGED'),
+  notAllowed('NOT_ALLOWED'),
   notFound('NOT_FOUND'),
   tooLarge('TOO_LARGE'),
   failed('FAILED');
@@ -44,10 +46,12 @@ class LegalDocError implements Exception {
 abstract final class LegalCopy {
   static const notSetUp = 'Set up this phone for secure documents first. It only takes your password.';
   static const noKey =
-      "This phone was set up after this version was saved, so it doesn't have a key yet. Open the document once on a device that has one (another phone or the web app) and it'll be shared with this phone automatically.";
+      "This phone was set up after this version was saved, so it doesn't have a key yet. Open the document once on a device that has one (another phone or the web app) and allow this phone when it asks.";
   static const badSignature = "This document couldn't be verified, so it wasn't opened. It may have been changed outside PrintBot.";
   static const cannotDecrypt = "This phone's key doesn't open this document. Open it on another of your devices.";
   static const recipientsChanged = 'The devices that can open this document changed while saving. Try again.';
+  static const notAllowed =
+      "Nothing was saved, because a new device wasn't allowed to open the document. If it's on your account, remove it in Secure devices and change your password. If it's the other side's, call them and compare its code.";
   static const notFound = "This document isn't available any more. Legal documents are deleted after 24 hours.";
   static const tooLarge = 'Legal documents must be smaller than 20 MB.';
 }
@@ -121,7 +125,7 @@ class OpenedDocument {
   final SealedDocument document;
 
   /// Who saved this version: their side and device name (checked by its signature).
-  final ({SealedSide side, String deviceLabel, bool thisDevice})? savedBy;
+  final ({SealedSide side, String deviceLabel, bool thisDevice, bool newDevice})? savedBy;
   final SealedFile file;
 }
 
@@ -147,6 +151,51 @@ class LegalDocs {
     return stored.identity;
   }
 
+  /// One question at a time: two documents opened together don't ask twice about the same device.
+  Future<void> _asking = Future.value();
+
+  Future<Set<String>> _refused(SealedRecipients list, {required String thisDevice, required String party, bool Function(SecureDevice device)? among}) {
+    final answer = _asking.then((_) => _askAbout(list, thisDevice: thisDevice, party: party, among: among));
+    _asking = answer.then<void>((_) {}, onError: (_) {});
+    return answer;
+  }
+
+  /// Every device a document goes to passes here. Those this phone has seen, and everyone the first time, are fine; for
+  /// a new one it asks. Returns the ones that weren't allowed.
+  Future<Set<String>> _askAbout(SealedRecipients list, {required String thisDevice, required String party, bool Function(SecureDevice device)? among}) async {
+    final accountId = currentAccountId(ref);
+    if (accountId == null) throw _deviceNotSetUp();
+    final store = ref.read(knownDeviceStoreProvider);
+    final known = await store.read(accountId);
+    final mine = list.customerDevices.any((device) => device.id == thisDevice);
+    final sides = [
+      (party: DeviceParty.own, owner: DeviceOwner.you, devices: mine ? list.customerDevices : list.shopDevices),
+      (party: party, owner: mine ? DeviceOwner.shop : DeviceOwner.customer, devices: mine ? list.shopDevices : list.customerDevices),
+    ];
+    final refused = <String>{};
+    var changed = false;
+    for (final side in sides) {
+      final fresh = known.newOnes(side.party, side.devices).where((device) => device.id != thisDevice && (among == null || among(device))).toList();
+      if (fresh.isNotEmpty && !await ref.read(askAboutDevicesProvider)(NewDevices(owner: side.owner, devices: fresh, shopName: list.vendorName))) {
+        refused.addAll(fresh.map((device) => device.id));
+        continue;
+      }
+      if (fresh.isEmpty && known.hasMet(side.party)) continue;
+      known.remember(side.party, known.hasMet(side.party) ? fresh : side.devices);
+      changed = true;
+    }
+    if (changed) await store.write(accountId, known);
+    return refused;
+  }
+
+  Future<void> _allowed(SealedRecipients list, {required String thisDevice, required String party}) async {
+    if ((await _refused(list, thisDevice: thisDevice, party: party)).isNotEmpty) throw const LegalDocError(LegalDocErrorCode.notAllowed, LegalCopy.notAllowed);
+  }
+
+  /// The other side of a document, as [KnownDevices] files it.
+  String _otherSide(SealedRecipients list, String fileId, String thisDevice) =>
+      list.customerDevices.any((device) => device.id == thisDevice) ? DeviceParty.shop(list.vendorId ?? fileId) : DeviceParty.customerOf(fileId);
+
   void _afterSave(SealedFile file) {
     ref.invalidate(legalFileProvider(file.fileId));
     ref.invalidate(customer_orders.sealedFileProvider(file.fileId));
@@ -163,6 +212,7 @@ class LegalDocs {
       try {
         final recipients = await _api.getNewDocumentRecipients(vendorId);
         if (!recipients.customerDevices.any((device) => device.id == author.id)) throw _deviceNotSetUp();
+        await _allowed(recipients, thisDevice: author.id, party: DeviceParty.shop(vendorId));
         final version = await _sealInBackground(fileId, 1, document, pageCount, author, recipientsOf(recipients));
         final file = await _api.createSealedFile(fileId, vendorId, version);
         _afterSave(file);
@@ -181,6 +231,7 @@ class LegalDocs {
     for (var attempt = 0;; attempt++) {
       try {
         final recipients = await _api.getSealedFileRecipients(fileId);
+        await _allowed(recipients, thisDevice: author.id, party: _otherSide(recipients, fileId, author.id));
         final version = await _sealInBackground(fileId, baseVersion + 1, document, pageCount, author, recipientsOf(recipients));
         final file = await _api.updateSealedFile(fileId, baseVersion, version);
         _afterSave(file);
@@ -193,13 +244,15 @@ class LegalDocs {
     }
   }
 
-  /// Downloads, verifies and decrypts the current version on this device. Then, quietly, shares it with devices of
-  /// either side that were set up after it was saved (they can't open it until a device with a key does this).
+  /// Downloads, verifies and decrypts the current version on this device. Then shares it with devices of either side
+  /// that were set up after it was saved (they can't open it until a device with a key does this), asking first about
+  /// those this phone hasn't seen.
   Future<OpenedDocument> openLegalDocument(String fileId) async {
     final device = await _thisDevice();
     try {
       // Both at once (Promise.all); the file's error, if any, is raised when it's awaited.
       final loadingFile = _api.getSealedFile(fileId)..ignore();
+      final loadingRecipients = _api.getSealedFileRecipients(fileId)..ignore();
       final content = await _api.getSealedContent(fileId, device.id);
       final file = await loadingFile;
       final key = content.key;
@@ -207,14 +260,19 @@ class LegalDocs {
       if (key == null) throw const LegalDocError(LegalDocErrorCode.noKey, LegalCopy.noKey);
       if (author == null) throw const LegalDocError(LegalDocErrorCode.badSignature, LegalCopy.badSignature);
       final opened = await _openInBackground(fileId, content, author.signPublicKey, key, device);
-      unawaited(_shareWithNewDevices(fileId, content.version, opened.contentKey, content.missingKeyDeviceIds ?? file.missingKeyDeviceIds));
+      final recipients = await loadingRecipients;
+      final party = author.owner == _sideOf(recipients, device.id) ? DeviceParty.own : _otherSide(recipients, fileId, device.id);
+      final accountId = currentAccountId(ref);
+      final known = accountId == null ? KnownDevices() : await ref.read(knownDeviceStoreProvider).read(accountId);
+      final newAuthor = author.id != device.id && !known.knowsAuthor(party, author.signPublicKey);
+      unawaited(_shareWithNewDevices(fileId, content.version, opened.contentKey, recipients, device.id, content.missingKeyDeviceIds ?? file.missingKeyDeviceIds));
       return OpenedDocument(
         fileId: fileId,
         version: content.version,
         kind: content.kind,
         pageCount: content.pageCount,
         document: opened.document,
-        savedBy: (side: author.owner, deviceLabel: author.label, thisDevice: author.id == device.id),
+        savedBy: (side: author.owner, deviceLabel: author.label, thisDevice: author.id == device.id, newDevice: newAuthor),
         file: file,
       );
     } catch (error) {
@@ -222,11 +280,17 @@ class LegalDocs {
     }
   }
 
-  Future<void> _shareWithNewDevices(String fileId, int version, Uint8List contentKey, List<String> missing) async {
+  SealedSide _sideOf(SealedRecipients list, String deviceId) => list.customerDevices.any((device) => device.id == deviceId) ? 'customer' : 'shop';
+
+  /// Devices turned down while the app runs: not asked about again with every opening.
+  final _turnedDown = <String>{};
+
+  Future<void> _shareWithNewDevices(String fileId, int version, Uint8List contentKey, SealedRecipients recipients, String thisDevice, List<String> missing) async {
     try {
-      if (missing.isEmpty) return;
-      final recipients = await _api.getSealedFileRecipients(fileId);
-      final wanted = missing.toSet();
+      final wanted = missing.toSet().difference(_turnedDown);
+      final refused = await _refused(recipients, thisDevice: thisDevice, party: _otherSide(recipients, fileId, thisDevice), among: (device) => wanted.contains(device.id));
+      _turnedDown.addAll(refused);
+      wanted.removeAll(refused);
       final targets = recipientsOf(recipients).where((recipient) => wanted.contains(recipient.id)).toList();
       if (targets.isEmpty) return;
       final keys = await _shareInBackground(fileId, version, contentKey, targets);

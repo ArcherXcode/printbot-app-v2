@@ -32,6 +32,7 @@ class SecureDevice {
         lastUsedAt: asString(json['last_used_at']),
       );
 
+  /// [fingerprint]: worked out here for the account's own devices ([SealedApi.listSecureDevices]); elsewhere the server's.
   final String id, label, boxPublicKey, signPublicKey, fingerprint, createdAt;
   final String? lastUsedAt;
 }
@@ -176,7 +177,16 @@ class SealedApi {
     // This phone's keys are deleted when it isn't on the list, so a reply without one must never read as "no devices".
     final items = data['items'];
     if (items is! List) throw const ApiError(code: 'UNKNOWN', message: 'The device list is missing from the reply.');
-    return asJsonList(items).map(SecureDevice.fromJson).toList();
+    return [for (final json in asJsonList(items)) SecureDevice.fromJson({...json, 'fingerprint': await _code(json['box_public_key'])})];
+  }
+
+  /// Worked out from the key itself, so the code people compare can't be made up by the server.
+  static Future<String> _code(Object? boxPublicKey) async {
+    try {
+      return await fingerprint(asString(boxPublicKey) ?? '');
+    } catch (_) {
+      return '';
+    }
   }
 
   /// `POST /secure-devices`. A wrong password comes back as `WRONG_PASSWORD` (400, or 401 from older APIs): it is never

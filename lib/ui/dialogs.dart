@@ -72,7 +72,7 @@ class _AlertCard extends StatelessWidget {
     return SafeArea(
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
             child: Material(
@@ -93,14 +93,19 @@ class _AlertCard extends StatelessWidget {
                   child: SurfaceScope(
                     level: SurfaceLevel.surface,
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: Semantics(header: true, child: PbText(title, variant: TextVariant.title3)),
+                      // A long message (or large text) scrolls; the buttons always stay on screen.
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Semantics(header: true, child: PbText(title, variant: TextVariant.title3)),
+                            if (message != null) ...[
+                              const SizedBox(height: 8),
+                              PbText(message!, variant: TextVariant.callout, tone: TextTone.textSecondary),
+                            ],
+                          ]),
+                        ),
                       ),
-                      if (message != null) ...[
-                        const SizedBox(height: 8),
-                        Padding(padding: const EdgeInsets.only(right: 12), child: PbText(message!, variant: TextVariant.callout, tone: TextTone.textSecondary)),
-                      ],
                       const SizedBox(height: 12),
                       Wrap(alignment: WrapAlignment.end, spacing: 4, children: buttons),
                     ]),

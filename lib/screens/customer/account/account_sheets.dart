@@ -18,6 +18,7 @@ import '../../../ui/ui.dart';
 import '../../../features/auth/methods_api.dart';
 import '../../../features/auth/security_unlock.dart';
 import '../../secure/legal/devices.dart' show forgetThisDevice, legalKeystoreProvider;
+import '../../secure/legal/known_devices.dart' show knownDeviceStoreProvider;
 import 'account_data.dart';
 import 'sign_in_security.dart' show RecoveryCodeList;
 
@@ -525,7 +526,7 @@ Future<void> showDeleteAccountSheet(BuildContext context, WidgetRef ref) {
     try {
       await deleteMe(ref.read(apiClientProvider), form.password.text);
       // The deleted account's secure-document keys leave this phone too, before the session is cleared (as Expo does).
-      await forgetThisDevice(ref.read(legalKeystoreProvider), ref.read(sessionProvider)).catchError((_) {});
+      await forgetThisDevice(ref.read(legalKeystoreProvider), ref.read(sessionProvider), ref.read(knownDeviceStoreProvider)).catchError((_) {});
       await ref.read(pushControllerProvider).unregisterPushNotifications();
       Toasts.success('Your account was deleted');
       await endLocalSession(ref);
