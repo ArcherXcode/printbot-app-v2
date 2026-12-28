@@ -20,7 +20,6 @@ import 'package:printbot/screens/legal/policy.dart';
 import 'package:printbot/screens/public/code_input.dart';
 import 'package:printbot/screens/public/confirm_reset.dart';
 import 'package:printbot/features/fees/fee_widgets.dart';
-import 'package:printbot/screens/public/login.dart';
 import 'package:printbot/screens/public/request_reset.dart';
 import 'package:printbot/screens/public/signup_email.dart';
 import 'package:printbot/screens/public/signup_select.dart';
@@ -230,17 +229,14 @@ void main() {
   });
 
   group('shop fees (same maths as the API)', () {
-    const rates = FeeRates(gstPercent: 18, gatewayFeePercent: 2, commissionPercent: 4);
+    const rates = FeeRates(gstPercent: 18, feePercent: 4.7);
 
-    test('a ₹100 order on 4% commission pays the shop ₹93.03', () {
+    test('a ₹100 order on weekly payouts pays the shop ₹95.30', () {
       final e = computeEarnings(100, rates);
       expect(e.total, 100);
       expect(e.gstIncluded, 15.25);
-      expect(e.gatewayFee, 2.36);
-      expect(e.payoutAmount, 97.64);
-      expect(e.commission, 3.91);
-      expect(e.commissionGst, 0.7);
-      expect(e.vendorEarning, 93.03);
+      expect(e.processingFee, 4.7);
+      expect(e.vendorEarning, 95.3);
     });
 
     test('negative or impossible prices count as nothing', () {
@@ -289,14 +285,14 @@ void main() {
         'gateway_fee_percent': 2,
         'gateway_fee_with_gst_percent': 2.36,
         'cycles': [
-          {'days': 7, 'label': 'Weekly', 'commission_percent': 4, 'example': {'total': 100, 'vendor_earning': 93.03}},
-          {'days': 2, 'label': 'Odd', 'commission_percent': 9},
+          {'days': 7, 'label': 'Weekly', 'fee_percent': 4.7, 'example': {'total': 100, 'vendor_earning': 95.3}},
+          {'days': 2, 'label': 'Odd', 'fee_percent': 9},
         ],
       });
       expect(fees.cycles.map((c) => c.days), [7]);
-      expect(cycleSummary(fees, 7), '4% commission + GST · you receive ₹93.03 from a ₹100 order');
+      expect(cycleSummary(fees, 7), '4.7% fee, GST included · you receive ₹95.30 from a ₹100 order');
       expect(cycleSummary(fees, 1), isNull);
-      expect(cycleRates(fees, 7)?.commissionPercent, 4);
+      expect(cycleRates(fees, 7)?.feePercent, 4.7);
       expect(cycleRates(null, 7), isNull);
     });
   });
@@ -598,7 +594,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('4% commission + GST · you receive ₹93.03 from a ₹100 order'), findsOneWidget);
+      expect(find.text('4.7% fee, GST included · you receive ₹95.30 from a ₹100 order'), findsOneWidget);
       await tester.tap(find.text('Daily'));
       await _settle(tester);
       expect(cycle, 1);
@@ -618,34 +614,10 @@ void main() {
       await _settle(tester);
       await tester.tap(find.text('Weekly').last);
       await _settle(tester);
-      expect(find.text('₹93.03'), findsWidgets);
+      expect(find.text('₹95.30'), findsWidgets);
       await tester.tap(find.text('Done'));
       await _settle(tester);
       expect(find.text('What you receive'), findsNothing);
-    });
-
-    testWidgets('biometric unlock on: the password form and Sign in, then the unlock button under them', (tester) async {
-      session.lockedName = 'Sujeev';
-      await pumpScreen(tester, const LoginScreen());
-      expect(find.text('Welcome back, Sujeev'), findsOneWidget);
-      expect(find.text('Email or username'), findsOneWidget);
-      expect(find.text('Password'), findsOneWidget);
-      final signIn = find.text('Sign in').last;
-      final unlock = find.text('Unlock');
-      expect(unlock, findsOneWidget);
-      expect(tester.getTopLeft(unlock).dy, greaterThan(tester.getTopLeft(signIn).dy), reason: 'unlock comes after Sign in');
-      expect(find.text('Sign in with password instead'), findsNothing);
-      expect(session.calls, ['unlock'], reason: 'offered once on arrival; cancelling leaves the form');
-      await tester.tap(unlock);
-      await _settle(tester);
-      expect(session.calls, ['unlock', 'unlock']);
-    });
-
-    testWidgets('biometric unlock off: only the form and Sign in', (tester) async {
-      await pumpScreen(tester, const LoginScreen());
-      expect(find.text('Email or username'), findsOneWidget);
-      expect(find.text('Unlock'), findsNothing);
-      expect(session.calls, isEmpty);
     });
 
     testWidgets('two-step code: a wrong code shakes and clears, the right one signs in', (tester) async {
@@ -783,30 +755,19 @@ Future<void> _tapButton(WidgetTester tester, String label) async {
 
 const _schedule = FeeSchedule(
   gstPercent: 18,
-  gatewayFeePercent: 2,
-  gatewayFeeWithGstPercent: 2.36,
   cycles: [
-    FeeCycle(days: 1, label: 'Daily', commissionPercent: 6, exampleTotal: 100, exampleVendorEarning: 91.11),
-    FeeCycle(days: 7, label: 'Weekly', commissionPercent: 4, exampleTotal: 100, exampleVendorEarning: 93.03),
-    FeeCycle(days: 15, label: 'Every 15 days', commissionPercent: 3, exampleTotal: 100, exampleVendorEarning: 93.98),
-    FeeCycle(days: 30, label: 'Monthly', commissionPercent: 2, exampleTotal: 100, exampleVendorEarning: 94.94),
+    FeeCycle(days: 1, label: 'Daily', feePercent: 5.2, exampleTotal: 100, exampleVendorEarning: 94.8),
+    FeeCycle(days: 7, label: 'Weekly', feePercent: 4.7, exampleTotal: 100, exampleVendorEarning: 95.3),
+    FeeCycle(days: 15, label: 'Every 15 days', feePercent: 4, exampleTotal: 100, exampleVendorEarning: 96),
+    FeeCycle(days: 30, label: 'Monthly', feePercent: 3, exampleTotal: 100, exampleVendorEarning: 97),
   ],
 );
 
 class _FakeSession extends SessionController {
   final calls = <String>[];
 
-  /// Set before pumping: the stored session behind biometric unlock (SessionStatus.locked) of this first name.
-  String? lockedName;
-
   @override
-  SessionState build() => lockedName != null ? SessionState.locked(lockedName) : const SessionState.signedOut();
-
-  @override
-  Future<String?> unlock() async {
-    calls.add('unlock');
-    return '';
-  }
+  SessionState build() => const SessionState.signedOut();
 
   @override
   Future<SignInResult> signIn(String usernameOrEmail, String password) async {

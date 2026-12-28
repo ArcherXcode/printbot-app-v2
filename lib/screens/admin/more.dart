@@ -76,7 +76,7 @@ class AdminMoreScreen extends ConsumerWidget {
           ),
         ])),
         enter(ListSection(header: 'Platform', children: [
-          ListRow(icon: LucideIcons.percent, iconTone: TileTone.success, title: 'Shop fees', subtitle: 'GST, payment processing and commission', onPressed: () => context.go('/more/fees')),
+          ListRow(icon: LucideIcons.percent, iconTone: TileTone.success, title: 'Shop fees', subtitle: 'The processing fee and GST', onPressed: () => context.go('/more/fees')),
           ListRow(icon: LucideIcons.ticket_percent, iconTone: TileTone.success, title: 'Coupons', subtitle: 'PrintBot coupons and shop offers', onPressed: () => context.go('/more/coupons')),
           ListRow(icon: LucideIcons.scroll_text, iconTone: TileTone.neutral, title: 'Audit log', onPressed: () => context.go('/more/audit')),
           ListRow(icon: LucideIcons.activity, iconTone: TileTone.neutral, title: 'System health', onPressed: () => context.go('/more/system')),

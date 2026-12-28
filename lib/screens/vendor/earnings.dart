@@ -29,9 +29,7 @@ List<BreakdownLine> last30Lines(Json summary) {
   return [
     BreakdownLine(key: 'sales', label: 'Sales', hint: '${pluralize(asInt(last['orders']) ?? 0, 'order')} collected or closed', amount: toFiniteNumber(last['sales'])),
     BreakdownLine(key: 'gst', label: 'GST inside your prices (${formatPercent(summary['gst_percent'])})', hint: 'For your GST return. Not taken off.', amount: toFiniteNumber(last['gst_included']), kind: LineKind.info),
-    BreakdownLine(key: 'gateway', label: 'Payment processing', hint: '${formatPercent(summary['gateway_fee_percent'])} of each order + GST', amount: toFiniteNumber(last['gateway_fee']), kind: LineKind.minus),
-    BreakdownLine(key: 'commission', label: 'PrintBot commission', amount: toFiniteNumber(last['commission']), kind: LineKind.minus),
-    BreakdownLine(key: 'commission_gst', label: 'GST on commission', amount: toFiniteNumber(last['commission_gst']), kind: LineKind.minus),
+    BreakdownLine(key: 'fee', label: 'Processing fee', hint: 'Payment charges and GST included', amount: processingFeeOf(last), kind: LineKind.minus),
     BreakdownLine(key: 'earnings', label: 'Your earnings', amount: toFiniteNumber(last['earnings']), kind: LineKind.total),
   ];
 }
@@ -93,12 +91,12 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
     final inProgress = asJson(summary?['in_progress']);
     final awaiting = asJson(summary?['awaiting_transfer']);
 
-    // The voltrack page header: "Earnings", the payout cycle and commission under it.
+    // The voltrack page header: "Earnings", the payout cycle and fee under it.
     final header = PageHeader(
       title: 'Earnings',
       back: false,
       subtitle: summary != null
-          ? '${cycleLabel(summary['payout_cycle'])} payouts · ${formatPercent(summary['commission_percent'])} commission + GST'
+          ? '${cycleLabel(summary['payout_cycle'])} payouts · ${formatPercent(summary['fee_percent'])} fee, GST included'
           : 'What you earn, your payouts and payments.',
     );
     // Sales per day, oldest first, for the KPI sparklines.
@@ -271,7 +269,7 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
         ListSection(
           footer: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             PbText(
-              "Prices include GST. Payment processing and PrintBot's commission come off each order; the rest is paid to your bank. Change your payout cycle in Settings.",
+              "Prices include GST. One processing fee comes off each order; the rest is paid to your bank. Change your payout cycle in Settings.",
               variant: TextVariant.footnote,
               tone: TextTone.textTertiary,
             ),
@@ -284,7 +282,7 @@ class _EarningsScreenState extends ConsumerState<EarningsScreen> {
               iconTone: TileTone.success,
               title: 'What you receive',
               subtitle: summary != null
-                  ? '${cycleLabel(summary['payout_cycle'])} payouts · ${formatPercent(summary['commission_percent'])} commission + GST'
+                  ? '${cycleLabel(summary['payout_cycle'])} payouts · ${formatPercent(summary['fee_percent'])} fee, GST included'
                   : 'Fee breakdown and price calculator',
               onPressed: () => showFeeCalculatorSheet(context, cycle: cycle),
             ),
@@ -328,8 +326,8 @@ class _PayoutRow extends StatelessWidget {
     final paid = '${payout['status'] ?? ''}'.toLowerCase() == 'completed';
     final itemised = hasPayoutBreakdown(payout);
     final openable = itemised || asString(payout['invoice_id']) != null || asString(payout['credit_note_id']) != null;
-    final fees = (toFiniteNumber(payout['gateway_fee']) ?? 0) + (toFiniteNumber(payout['commission']) ?? 0) + (toFiniteNumber(payout['commission_gst']) ?? 0);
-    final breakdown = itemised ? '${pluralize(toFiniteNumber(payout['order_count']) ?? 0, 'order')} · ${formatPrice(payout['gross_amount'])} sales − ${formatPrice(fees)} fees' : null;
+    final fees = processingFeeOf(payout) ?? 0;
+    final breakdown = itemised ? '${pluralize(toFiniteNumber(payout['order_count']) ?? 0, 'order')} · ${formatPrice(payout['gross_amount'])} sales − ${formatPrice(fees)} fee' : null;
     final paidLine = paid
         ? [asString(payout['paid_at']) != null ? 'Paid ${formatDate(payout['paid_at'])}' : null, asString(payout['reference']) != null ? 'Ref ${payout['reference']}' : null].whereType<String>().join(' · ')
         : null;

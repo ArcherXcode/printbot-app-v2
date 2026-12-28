@@ -186,7 +186,7 @@ Map<String, Object> vendorSignupPayload(
     'bank_swift_code': v('bank_swift_code').toUpperCase(),
     'gstin': v('gstin').toUpperCase(),
     'pan_number': v('pan_number').toUpperCase(),
-    // Payout cycle in days; sets the commission on this shop's orders (changeable later in Account).
+    // Payout cycle in days; sets the processing fee on this shop's orders (changeable later in Account).
     'settlement_period': payoutCycle,
     // The API validates these as numbers (contract: latitude + longitude together).
     'latitude': double.parse(latitude.toStringAsFixed(6)),

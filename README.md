@@ -3,8 +3,8 @@
 A Flutter rewrite of the PrintBot mobile app (`../expoPrintbotApp`), against the same API, built to match it screen
 for screen: customers (find a shop, upload, choose options, pay, follow the order, legal documents), shops (order
 board, pickup codes, earnings, prices and stationery, offers) and admins (overview, shops, orders, money, coupons,
-fees, support, audit). It adds page transitions, success checks and a shake on refused forms; it also has biometric
-unlock and "Share to PrintBot" from other apps. What is ported, what was checked on the emulator and what is next:
+fees, support, audit). It adds page transitions, success checks and a shake on refused forms; it also has
+"Share to PrintBot" from other apps. What is ported, what was checked on the emulator and what is next:
 [PORTING.md](PORTING.md).
 
 PrintBot's mobile app since 20 December 2026, when it replaced the Expo app (archived in `~/printbot-archive/`).
@@ -51,7 +51,7 @@ The mock checkout script is used only in debug builds; release builds always loa
 
 ## Layout
 
-- `lib/core/`: config, theme (design tokens), API client, session and biometric unlock, router, share intake,
+- `lib/core/`: config, theme (design tokens), API client, session, router, share intake,
   formatting, `sealed/` (the end-to-end encryption library for legal documents) and `offline/` (the encrypted offline
   copy and the network state: [docs/offline.md](docs/offline.md))
 - `lib/data/`: models and endpoints

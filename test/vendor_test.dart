@@ -156,16 +156,13 @@ void main() {
   });
 
   group('fees', () {
-    const rates = FeeRates(gstPercent: 18, gatewayFeePercent: 2, commissionPercent: 4);
+    const rates = FeeRates(gstPercent: 18, feePercent: 4.7);
 
     test('a ₹100 order, worked out like the API', () {
       final e = computeEarnings(100, rates);
       expect(e.gstIncluded, 15.25);
-      expect(e.gatewayFee, 2.36);
-      expect(e.payoutAmount, 97.64);
-      expect(e.commission, 3.91);
-      expect(e.commissionGst, 0.7);
-      expect(e.vendorEarning, 93.03);
+      expect(e.processingFee, 4.7);
+      expect(e.vendorEarning, 95.3);
       expect(computeEarnings(-5, rates).vendorEarning, 0);
     });
 
@@ -193,24 +190,24 @@ void main() {
         'gst_percent': 18,
         'gateway_fee_percent': '2',
         'cycles': [
-          {'days': 7, 'commission_percent': 4},
+          {'days': 7, 'fee_percent': 4.7},
         ],
       };
-      expect(cycleRates(FeeSchedule.fromJson(schedule), 7)!.commissionPercent, 4);
+      expect(cycleRates(FeeSchedule.fromJson(schedule), 7)!.feePercent, 4.7);
       expect(cycleRates(FeeSchedule.fromJson(schedule), 1), isNull);
     });
 
     test('earnings breakdown with a shop offer and with PrintBot paying', () {
       final shopOffer = earningsLines(
         EarningsFigures.fromEarnings(computeEarnings(90, rates)),
-        const BreakdownRates(commissionPercent: 4, cycle: 7),
+        const BreakdownRates(feePercent: 4.7, cycle: 7),
         totalLabel: 'Customer paid',
         offer: const BreakdownOffer(code: 'SAVE10', fundedBy: 'shop', discount: 10, subtotal: 100),
       );
-      expect(shopOffer.map((l) => l.key), ['price', 'offer', 'total', 'gst', 'gateway', 'payout', 'commission', 'commission_gst', 'receive']);
+      expect(shopOffer.map((l) => l.key), ['price', 'offer', 'total', 'gst', 'fee', 'receive']);
       expect(shopOffer.first.amount, 100);
       expect(shopOffer[1].label, 'Your offer SAVE10');
-      expect(shopOffer.firstWhere((l) => l.key == 'commission').hint, '4% of the payout amount (weekly payouts)');
+      expect(shopOffer.firstWhere((l) => l.key == 'fee').hint, '4.7% of the price (weekly payouts). Payment charges and GST included.');
       final platform = earningsLines(
         EarningsFigures.fromOrder({'offer_discount': 20, 'vendor_earning': 70}, '80'),
         const BreakdownRates(),
@@ -234,9 +231,10 @@ void main() {
     test('payout lines: sales + offers − fees − refunds taken back', () {
       expect(payoutLines({'amount': 100}), isNull);
       final lines = payoutLines({'amount': 150, 'gross_amount': 200, 'order_count': 3, 'gateway_fee': 4.72, 'commission': 7.8, 'commission_gst': 1.4, 'adjustments': -36, 'offer_discount': 0, 'payout_cycle': 7}, resultLabel: 'Paid to you')!;
-      expect(lines.map((l) => l.key), ['sales', 'gateway', 'commission', 'commission_gst', 'adjustments', 'amount']);
+      expect(lines.map((l) => l.key), ['sales', 'fee', 'adjustments', 'amount']);
       expect(lines.first.hint, '3 orders, prices include GST');
-      expect(lines[2].hint, 'Weekly payouts');
+      expect(lines[1].hint, 'Weekly payouts. GST included.');
+      expect(lines[1].amount, 13.92);
       expect(lines.last.label, 'Paid to you');
     });
   });
@@ -345,8 +343,8 @@ void main() {
       expect(builtInKeys(null), isNull);
       final saved = [for (final item in paperSize['items']! as List) toDraft(paperSize, item as Map<String, dynamic>)];
       expect(paperSizePreview(saved, null), '10 black & white A4 pages: ₹20 (₹100 in colour).');
-      expect(paperSizePreview(saved, (price) => computeEarnings(price, const FeeRates(gstPercent: 18, gatewayFeePercent: 2, commissionPercent: 4)).vendorEarning),
-          '10 black & white A4 pages: ₹20 (₹100 in colour). You receive ₹18.61.');
+      expect(paperSizePreview(saved, (price) => computeEarnings(price, const FeeRates(gstPercent: 18, feePercent: 4.7)).vendorEarning),
+          '10 black & white A4 pages: ₹20 (₹100 in colour). You receive ₹19.06.');
       expect(paperSizePreview([saved[0].withPrice(PriceField.bw, '0')], null), isNull);
       expect(groupCopy({'group': 'binding'}).noun, 'binding');
       expect(groupCopy({'group': 'paper_size'}).canAdd, isFalse);
@@ -451,7 +449,7 @@ final _order = <String, dynamic>{
   'stationery_items': [
     {'id': 's1', 'name': 'Cobra file', 'quantity': 2, 'unit_price': 10, 'line_total': 20},
   ],
-  'earnings': {'payout_cycle': 7, 'commission_percent': 4, 'gst_included': 13.73, 'gateway_fee': 2.12, 'payout_amount': 87.88, 'commission': 3.52, 'commission_gst': 0.63, 'vendor_earning': 83.73},
+  'earnings': {'payout_cycle': 7, 'fee_percent': 4.7, 'gst_included': 13.73, 'gateway_fee': 2.12, 'payout_amount': 87.88, 'commission': 3.52, 'commission_gst': 0.63, 'vendor_earning': 83.73},
   'invoices': <Json>[],
 };
 
@@ -459,7 +457,7 @@ final _schedule = <String, dynamic>{
   'gst_percent': 18,
   'gateway_fee_percent': 2,
   'cycles': [
-    for (final (days, label, rate) in [(1, 'Daily', 6), (7, 'Weekly', 4), (15, 'Every 15 days', 3), (30, 'Monthly', 2)]) {'days': days, 'label': label, 'commission_percent': rate},
+    for (final (days, label, rate) in [(1, 'Daily', 5.2), (7, 'Weekly', 4.7), (15, 'Every 15 days', 4), (30, 'Monthly', 3)]) {'days': days, 'label': label, 'fee_percent': rate},
   ],
 };
 
@@ -522,8 +520,7 @@ final _overrides = [
       }),
   payoutSummaryProvider.overrideWith((ref) async => {
         'payout_cycle': 7,
-        'commission_percent': 4,
-        'gateway_fee_percent': 2,
+        'fee_percent': 4.7,
         'gst_percent': 18,
         'next_payout': {'amount': 932.4, 'orders': 11, 'deductions': 40, 'cycle_ends_at': '2026-12-21T18:29:59Z'},
         'later_payouts': [
@@ -742,7 +739,7 @@ void screenTests() {
       await tester.tap(find.text('What you receive'));
       await _settle(tester);
       expect(find.text('From a ₹100 order'), findsOneWidget);
-      expect(find.text('₹93.03'), findsWidgets);
+      expect(find.text('₹95.30'), findsWidgets);
       await _finish(tester);
     });
 

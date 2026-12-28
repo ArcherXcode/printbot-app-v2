@@ -21,10 +21,10 @@ anyone porting a screen are in `PORTING_RULES.md`.
 | Motion | `lib/ui/foundation.dart`, `feedback.dart`, `transitions.dart` | 150–200 ms ease-out, press scale 0.98, sheets 250 ms, no bounce. Pages slide in from the right (the outgoing page drifts and dims); modals slide up. `SuccessCheck`, `Shake`, `StaggeredIn`, toasts with haptics. Everything is instant with Reduce Motion |
 | API client | `lib/core/api/` | Same envelope, error messages and domain codes (`reason`), one refresh at a time, retry after a 401, 429 with `Retry-After` |
 | Session | `lib/core/auth/session.dart` | Access token in memory; the refresh cookie in secure storage, sent back on `/auth/*`; restore at startup; sign-out |
-| Biometric unlock | `lib/core/auth/biometrics.dart` | `local_auth`. Offered after a password sign-in; with it on, a stored session opens locked ("Welcome back, Ananya" · "Unlock with your fingerprint" · "Sign in with password instead"); another account never inherits it; nothing secret is stored |
-| Order links | `lib/core/order_link.dart` | `expoprintbotapp://order/<id>` (the Expo app's scheme, used by notifications and Live Activities) opens the order for the signed-in role: customers in the Orders tab, shops on the print ticket, admins on the admin order; it waits for sign-in or unlock and survives a cold start |
+| Staying signed in | `lib/core/auth/session.dart` | Opening the app never asks for anything: a stored session opens signed in and renews itself. The Expo app's biometric unlock was removed (28 Dec 2026, owner's decision); the security settings still ask for the password once |
+| Order links | `lib/core/order_link.dart` | `expoprintbotapp://order/<id>` (the Expo app's scheme, used by notifications and Live Activities) opens the order for the signed-in role: customers in the Orders tab, shops on the print ticket, admins on the admin order; it waits for sign-in and survives a cold start |
 | Push notifications | `lib/core/push/` | `firebase_messaging` + `flutter_local_notifications`. The Expo app's `orders` and `new-orders` channels (same names, importance, vibration), registration once per person after sign-in, foreground pushes on their channel, taps to the same screens as Expo, unregistering at sign-out, Account → Notifications. Firebase switches on only when `android/app/google-services.json` exists (as Expo); it needs a client for `cloud.printbot.app.flutter` too, for debug builds |
-| Home-screen shortcuts | `lib/core/quick_actions.dart` | `quick_actions`. Four per role, as Expo's, with "Pickup code" first while a customer's order is ready; the Expo app's adaptive `shortcut_<id>` icons; a shortcut used while locked opens after unlock |
+| Home-screen shortcuts | `lib/core/quick_actions.dart` | `quick_actions`. Four per role, as Expo's, with "Pickup code" first while a customer's order is ready; the Expo app's adaptive `shortcut_<id>` icons; a shortcut used while signed out opens after sign-in |
 | Share to PrintBot | `lib/core/share/shared_files.dart` | `receive_sharing_intent`. PDFs, Word and photos shared from other apps open "Print shared files" for a signed-in customer, with the same checks and messages as Expo (type, 50 MB, 10 files) |
 | Sign-out | `lib/features/session_cleanup.dart` | As Expo's `session-cleanup.ts`: the checkout draft, legal-document names and opened shared files go, and every cached query is dropped, so the next account starts clean |
 | Routes | `lib/core/router.dart` | go_router; one `StatefulShellRoute` per role (customer: Shops/Orders/Account; shop: Board/Earnings/Account; admin: Overview/Shops/Orders/Money/More); every role only reaches its own screens |
@@ -36,7 +36,7 @@ anyone porting a screen are in `PORTING_RULES.md`.
 
 | Expo route | Flutter | Status |
 | --- | --- | --- |
-| `(public)/gettingStarted`, `login`, `twoFactor` | `screens/public/welcome.dart`, `login.dart`, `two_factor.dart` | ✓ (sign-in also has the biometric unlock variant) |
+| `(public)/gettingStarted`, `login`, `twoFactor` | `screens/public/welcome.dart`, `login.dart`, `two_factor.dart` | ✓ |
 | `(public)/signupSelect`, `signupUser`, `signupVendor` | `signup_select.dart`, `signup_user.dart`, `signup_vendor.dart` | ✓ "Use my current location" fills the address from the platform geocoder, field for field as Expo |
 | `(public)/requestResetPassword`, `confirmResetPassword` | `request_reset.dart`, `confirm_reset.dart` | ✓ |
 | `(legal)/*` | `screens/legal/policy.dart` | ✓ |
@@ -70,7 +70,7 @@ Run end to end on the emulator against the local stack (demo database snapshotte
 customer and shop sign-up with admin approval, password reset, two-step sign-in, the order cycle (accept, print,
 ready, new pickup code, wrong then right code, collected, rating), a rejected order and its refund, admin refunds,
 coupons and a support ticket, a legal document between two secure devices, a photo order through the crop screen,
-share-to-print, biometric unlock. Six bugs were found and fixed (each with a regression test):
+share-to-print. Six bugs were found and fixed (each with a regression test):
 
 - a red error screen when a shop signed out and back in (four shop screens created a controller in `dispose`);
 - an error frame after a correct two-step code (the route lost its challenge);
@@ -93,7 +93,7 @@ Not testable with the demo data: payout holds and marking a payout paid (there a
 | expo-router | go_router | in use |
 | zustand + TanStack Query | flutter_riverpod | in use |
 | expo-secure-store | flutter_secure_storage | in use |
-| AsyncStorage | shared_preferences | in use (place, recent places, appearance, biometric preference; tokens stay in secure storage) |
+| AsyncStorage | shared_preferences | in use (place, recent places, appearance; tokens stay in secure storage) |
 | react-native-webview | webview_flutter | in use (Razorpay checkout page) |
 | expo-image-picker / expo-document-picker | image_picker / file_picker | in use |
 | expo-web-browser / Linking | url_launcher | in use |

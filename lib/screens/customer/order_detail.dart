@@ -37,27 +37,9 @@ class OrderDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<OrderDetailScreen> createState() => _OrderDetailScreenState();
 }
 
-class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> with ReloadOnResume {
-  Timer? _poll;
-
+class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> with ReloadOnResume, FollowsOrder {
   @override
-  void reloadOnResume() => ref.invalidate(orderDetailProvider(widget.orderId));
-
-  @override
-  void initState() {
-    super.initState();
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (!mounted || !screenIsLive(context)) return;
-      final order = ref.read(orderDetailProvider(widget.orderId)).value;
-      if (!isFinalOrderStatus(order?['status'])) ref.invalidate(orderDetailProvider(widget.orderId));
-    });
-  }
-
-  @override
-  void dispose() {
-    _poll?.cancel();
-    super.dispose();
-  }
+  String get followedOrderId => widget.orderId;
 
   Future<void> _refresh() async {
     ref.invalidate(sealedFileProvider);

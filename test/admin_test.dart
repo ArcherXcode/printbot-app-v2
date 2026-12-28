@@ -131,12 +131,9 @@ void main() {
 
   group('fees (lib/fees/fees.ts, FeeBreakdown.tsx)', () {
     test('earnings with the API rounding', () {
-      final e = computeEarnings(100, const FeeRates(gstPercent: 18, gatewayFeePercent: 2, commissionPercent: 5));
-      expect(e.gatewayFee, 2.36);
-      expect(e.payoutAmount, 97.64);
-      expect(e.commission, 4.88);
-      expect(e.commissionGst, 0.88);
-      expect(e.vendorEarning, 91.88);
+      final e = computeEarnings(100, const FeeRates(gstPercent: 18, feePercent: 5.2));
+      expect(e.processingFee, 5.2);
+      expect(e.vendorEarning, 94.8);
       expect(e.gstIncluded, 15.25);
     });
 
@@ -156,16 +153,16 @@ void main() {
     test("an order's earning lines with a shop's offer", () {
       final lines = earningsLines(
         EarningsFigures.fromOrder({'gst_included': 13.73, 'gateway_fee': 2.12, 'payout_amount': 87.88, 'commission': 4.39, 'commission_gst': 0.79, 'vendor_earning': 82.7}, '90.00'),
-        const BreakdownRates(commissionPercent: 5, cycle: 7),
+        const BreakdownRates(feePercent: 5, cycle: 7),
         totalLabel: 'Customer paid',
         resultLabel: 'Shop receives',
         offer: orderOffer({'coupon': {'code': 'SAVE10', 'funded_by': 'shop', 'discount': 10}, 'subtotal': 100}),
       );
-      expect(lines.map((line) => line.key), ['price', 'offer', 'total', 'gst', 'gateway', 'payout', 'commission', 'commission_gst', 'receive']);
+      expect(lines.map((line) => line.key), ['price', 'offer', 'total', 'gst', 'fee', 'receive']);
       expect(lines[1].label, 'Your offer SAVE10');
       expect(lines[3].label, 'GST inside the price');
-      expect(lines[4].hint, 'Payment gateway fee, with GST');
-      expect(lines[6].hint, '5% of the payout amount (weekly payouts)');
+      expect(lines[4].hint, '5% of the price (weekly payouts). Payment charges and GST included.');
+      expect(lines[4].amount, 7.3);
       expect(signedAmount(lines[1].amount, lines[1].kind, formatMoneyFixed), '−₹10.00');
       expect(lines.last.amount, 82.7);
     });
@@ -184,8 +181,7 @@ void main() {
       expect(text!.split('\n'), [
         'Sales: ₹1,000.00',
         'Payment processing: −₹23.60',
-        'PrintBot commission: −₹48.82',
-        'GST on commission: −₹8.79',
+        'PrintBot commission: −₹57.61',
         'Refunds taken back: −₹50.00',
         'Payout: ₹868.79',
       ]);
@@ -197,13 +193,13 @@ void main() {
         'gst_percent': 18,
         'gateway_fee_percent': 2,
         'cycles': [
-          {'days': 1, 'commission_percent': 8},
-          {'days': 30, 'commission_percent': 3.5},
+          {'days': 1, 'fee_percent': 8},
+          {'days': 30, 'fee_percent': 3.5},
         ],
         'settings': {
           'gst_percent': 18,
           'gateway_fee_percent': 2.0,
-          'commission_percent': {'7': 5},
+          'fee_percent': {'7': 5},
         },
       });
       expect(draft, {'gst': '18', 'gateway': '2', '1': '8', '7': '5', '15': '', '30': '3.5'});
@@ -425,7 +421,7 @@ class _FakeAdminApi extends AdminApi {
     'customer': {'id': 'u1', 'first_name': 'Ananya', 'last_name': 'Rao', 'phone': '+919811111111'},
     'payment': {'status': 'paid', 'amount': 240, 'razorpay_order_id': 'order_N4xYz'},
     'earnings': {
-      'commission_percent': 5,
+      'fee_percent': null,
       'payout_cycle': 7,
       'gst_included': 36.61,
       'gateway_fee': 5.66,
@@ -611,9 +607,9 @@ class _FakeAdminApi extends AdminApi {
         'gateway_fee_with_gst_percent': 2.36,
         'cycles': [
           for (final (days, label, rate) in [(1, 'Daily', 8), (7, 'Weekly', 5), (15, 'Every 15 days', 4), (30, 'Monthly', 3)])
-            {'days': days, 'label': label, 'commission_percent': rate, 'commission_with_gst_percent': rate * 1.18, 'example': {'total': 100, 'vendor_earning': 90}},
+            {'days': days, 'label': label, 'fee_percent': rate, 'example': {'total': 100, 'vendor_earning': 90}},
         ],
-        'settings': {'gst_percent': 18, 'gateway_fee_percent': 2, 'commission_percent': {'1': 8, '7': 5, '15': 4, '30': 3}},
+        'settings': {'gst_percent': 18, 'gateway_fee_percent': 2, 'fee_percent': {'1': 8, '7': 5, '15': 4, '30': 3}},
       };
 
   @override
@@ -679,7 +675,7 @@ void _screenTests() {
       '/more/audit': ['Audit log', 'Approved shop', 'Refunded order'],
       '/more/coupons': ['Coupons', 'SAVE20', 'PrintBot paid', '₹1.20L'],
       '/more/customers': ['340 customers on PrintBot.', 'Ananya Rao', 'Suspended', '1 account'],
-      '/more/fees': ['Shop fees', 'Commission by payout cycle', 'Every 15 days'],
+      '/more/fees': ['Shop fees', 'Processing fee by payout cycle', 'Every 15 days'],
       '/more/system': ['1 check needs attention', 'Database', 'Down', '1 dead letters', 'Counters'],
       '/more/tickets': ['Support tickets', 'Print was blurry', 'Print quality · #3B73B1 · high priority'],
       '/admin-order/ord-0001-3b73b1': ['Kept out of payouts', 'Let into payouts', 'PrintBot coupon SAVE20', 'Shop earning', 'Refund order'],

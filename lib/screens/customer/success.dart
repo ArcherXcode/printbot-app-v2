@@ -1,27 +1,19 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/json.dart';
-import '../../core/auth/session.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../features/orders/common.dart' show ReloadOnResume;
+import '../../features/orders/orders_data.dart' show FollowsOrder, orderDetailProvider;
 import '../../ui/ui.dart';
 import 'orders/order_format.dart' show statusSentence;
 
 /// How far the timeline card overlaps the bottom of the brand panel (§4: 24–32).
 const _overlap = 28.0;
-
-/// `GET /orders/:id` as JSON (the kit's OrderTimeline reads it directly).
-final _orderProvider = FutureProvider.autoDispose.family<Json, String>(
-  (ref, id) async => asJson(await ref.watch(apiClientProvider).get('/orders/${Uri.encodeComponent(id)}')),
-  retry: (_, _) => null,
-);
-
 
 /// After payment (expoPrintbotApp app/(private)/(checkout)/success.tsx, §2.1 "success states are cobalt"): a brand
 /// panel where a white tick settles in once, what happened and the order ref; "What happens next" — the order's live
@@ -35,29 +27,11 @@ class SuccessScreen extends ConsumerStatefulWidget {
   ConsumerState<SuccessScreen> createState() => _SuccessScreenState();
 }
 
-class _SuccessScreenState extends ConsumerState<SuccessScreen> {
-  Timer? _live;
+class _SuccessScreenState extends ConsumerState<SuccessScreen> with ReloadOnResume, FollowsOrder {
   final _createdAt = DateTime.now().toUtc().toIso8601String();
 
   @override
-  void initState() {
-    super.initState();
-    // Live while the order moves (every 10 s until it's final).
-    _live = Timer.periodic(const Duration(seconds: 10), (_) {
-      final status = normalizeStatus(ref.read(_orderProvider(widget.orderId)).value?['status']);
-      if (isFinalOrderStatus(status)) {
-        _live?.cancel();
-        return;
-      }
-      ref.invalidate(_orderProvider(widget.orderId));
-    });
-  }
-
-  @override
-  void dispose() {
-    _live?.cancel();
-    super.dispose();
-  }
+  String get followedOrderId => widget.orderId;
 
   void _goHome() => context.go('/home');
 
@@ -67,7 +41,7 @@ class _SuccessScreenState extends ConsumerState<SuccessScreen> {
     final insets = MediaQuery.viewPaddingOf(context);
     final reduced = Motion.reduced(context);
     // The shop name comes from the order, never from the link.
-    final order = ref.watch(_orderProvider(widget.orderId)).value;
+    final order = ref.watch(orderDetailProvider(widget.orderId)).value;
     final name = asString(asJson(order?['vendor'])['business_legal_name'])?.trim();
     final shop = name == null || name.isEmpty ? 'the shop' : name;
     final ref6 = orderRef(widget.orderId);

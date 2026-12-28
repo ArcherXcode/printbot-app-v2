@@ -73,7 +73,8 @@ final orderHistoryProvider = FutureProvider.autoDispose.family<PageOf<Json>, His
   retry: listRetry,
 );
 
-/// `GET /orders/:id`. The order screen refreshes it every 10 s while it's open and the order can still change.
+/// `GET /orders/:id`. A push about the order loads it again at once (core/push/push_refresh.dart); the screens that show
+/// it also follow it themselves ([FollowsOrder]).
 final orderDetailProvider = FutureProvider.autoDispose.family<Json, String>(
   (ref, id) {
     final api = ref.watch(apiClientProvider);
@@ -81,6 +82,36 @@ final orderDetailProvider = FutureProvider.autoDispose.family<Json, String>(
   },
   retry: queryRetry,
 );
+
+/// Keeps the order on a screen as it is now while it can still change: loads it again every few seconds while the screen
+/// is in front, and as soon as the app comes back to the front (from the payment app, say). Pushes do it faster still,
+/// but not everyone allows notifications.
+mixin FollowsOrder<T extends ConsumerStatefulWidget> on ReloadOnResume<T> {
+  static const every = Duration(seconds: 5);
+  Timer? _follow;
+
+  String get followedOrderId;
+
+  @override
+  void reloadOnResume() => ref.invalidate(orderDetailProvider(followedOrderId));
+
+  @override
+  void initState() {
+    super.initState();
+    _follow = Timer.periodic(every, (_) {
+      if (!mounted || !screenIsLive(context)) return;
+      final order = ref.read(orderDetailProvider(followedOrderId));
+      if (order.isLoading || isFinalOrderStatus(order.value?['status'])) return;
+      ref.invalidate(orderDetailProvider(followedOrderId));
+    });
+  }
+
+  @override
+  void dispose() {
+    _follow?.cancel();
+    super.dispose();
+  }
+}
 
 CacheSlot orderSlot(String id) => CacheSlot(CacheKind.order, id);
 CacheSlot pickupCodeSlot(String id) => CacheSlot(CacheKind.pickupCode, id);

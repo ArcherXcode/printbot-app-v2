@@ -13,8 +13,11 @@ import 'package:printbot/core/auth/jwt.dart';
 import 'package:printbot/core/auth/session.dart';
 import 'package:printbot/core/preferences.dart';
 import 'package:printbot/core/push/push_payload.dart' show opensSecureDevices;
+import 'package:printbot/core/push/push_refresh.dart' show refreshForPush;
 import 'package:printbot/core/theme/app_theme.dart';
 import 'package:printbot/data/badges.dart';
+import 'package:printbot/features/orders/orders_data.dart' show FollowsOrder;
+import 'package:printbot/screens/customer/success.dart';
 import 'package:printbot/data/status.dart';
 import 'package:printbot/ui/domain.dart' show orderStatusIcon;
 import 'package:printbot/screens/customer/notifications.dart';
@@ -456,13 +459,13 @@ Map<String, Object> _routes(RequestOptions options) {
 }
 
 /// Signs in through the fake API, then shows [path] in a small router with the area's screens.
-Future<_FakeHttp> _pumpScreen(WidgetTester tester, String path, {Brightness brightness = Brightness.light, Size size = const Size(412, 915), double textScale = 1}) async {
+Future<_FakeHttp> _pumpScreen(WidgetTester tester, String path, {Map<String, Object> Function(RequestOptions options) routes = _routes, Brightness brightness = Brightness.light, Size size = const Size(412, 915), double textScale = 1}) async {
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   FlutterSecureStorage.setMockInitialValues({});
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  final http = _FakeHttp(_routes);
+  final http = _FakeHttp(routes);
   final container = ProviderContainer(overrides: [httpAdapterProvider.overrideWithValue(http), preferencesProvider.overrideWithValue(prefs)]);
   addTearDown(container.dispose);
   await tester.runAsync(() async {
@@ -475,6 +478,7 @@ Future<_FakeHttp> _pumpScreen(WidgetTester tester, String path, {Brightness brig
       GoRoute(path: path, builder: (_, s) => PaymentDetailScreen(id: s.pathParameters['id']!, initial: s.extra as Map<String, dynamic>?, fromOrder: s.uri.queryParameters['from'] == 'order'));
   final router = GoRouter(initialLocation: path, routes: [
     GoRoute(path: '/orders', builder: (_, _) => const OrdersScreen(), routes: [order(':id'), payment('payments/:id')]),
+    GoRoute(path: '/success/:id', builder: (_, s) => SuccessScreen(orderId: s.pathParameters['id']!)),
     GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
     GoRoute(path: '/support', builder: (_, _) => const SupportScreen()),
     GoRoute(path: '/support/create', builder: (_, _) => const SupportCreateScreen()),
@@ -505,6 +509,53 @@ Future<void> _finish(WidgetTester tester) async {
 }
 
 void screenTests() {
+  group('the order after paying keeps up with the shop', () {
+    var status = 'PAID';
+    Map<String, Object> routes(RequestOptions options) => {
+          ..._routes(options),
+          'GET /orders/o-new-000009': {..._readyOrder, 'id': 'o-new-000009', 'status': status}..remove('pickup_otp'),
+        };
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    int asked(_FakeHttp http) => http.requests.where((r) => r.path == '/orders/o-new-000009').length;
+
+    for (final path in ['/success/o-new-000009', '/orders/o-new-000009']) {
+      testWidgets('$path: a push updates it at once, coming back to the app too, and it asks by itself', (tester) async {
+        status = 'PAID';
+        final http = await _pumpScreen(tester, path, routes: routes);
+        expect(find.textContaining('accepted your order'), findsNothing);
+
+        // The shop accepts: the push arrives while the screen is open.
+        status = 'ACCEPTED';
+        final container = ProviderScope.containerOf(tester.element(find.byType(ToastHost)), listen: false);
+        refreshForPush(container, 'order.accepted', 'o-new-000009');
+        await settle(tester);
+        expect(find.textContaining('accepted your order'), findsWidgets);
+
+        // Back from another app.
+        var before = asked(http);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await settle(tester);
+        expect(asked(http), greaterThan(before));
+
+        // Without notifications: within a few seconds.
+        status = 'COMPLETED';
+        await tester.pump(FollowsOrder.every);
+        await settle(tester);
+        before = asked(http);
+        await tester.pump(FollowsOrder.every * 3);
+        await settle(tester);
+        expect(asked(http), before, reason: 'a finished order is not asked for again');
+        await _finish(tester);
+      });
+    }
+  });
+
   group('screens render (fake API)', () {
     testWidgets('Orders: header, segments with counts, in progress (ready first) and past', (tester) async {
       await _pumpScreen(tester, '/orders');

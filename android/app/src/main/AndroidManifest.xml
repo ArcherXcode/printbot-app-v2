@@ -3,8 +3,6 @@
     <!-- Shops near you, only while the app is in use (no background location). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- Biometric unlock of the stored session (local_auth). -->
-    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Order updates and new-order alerts (Android 13+ asks after sign-in; lib/core/push/). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Tablets, foldables and Chromebooks: none of this hardware is required (Play would otherwise hide the app on

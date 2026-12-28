@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/api/api_error.dart';
 import '../../core/api/json.dart';
-import '../../core/auth/biometrics.dart';
 import '../../core/auth/jwt.dart';
 import '../../core/auth/session.dart';
 import '../../core/offline/network_status.dart';
@@ -142,7 +141,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final payoutCycle = toPayoutCycle(vendor?['settlement_period']);
     final fees = isVendor ? ref.watch(feesProvider).value : null;
     final runningOffers = isVendor ? (ref.watch(myOffersProvider).value ?? const <Json>[]).where((offer) => offer['status'] == 'active').length : 0;
-    final cycleCommission = fees?.cycle(payoutCycle)?.commissionPercent;
+    final cycleFee = fees?.cycle(payoutCycle)?.feePercent;
     final discovery = isCustomer ? ref.watch(discoveryStoreProvider) : null;
     final manualLocation = discovery?.manualLocation;
     final deviceAreaLabel = discovery?.deviceAreaLabel;
@@ -251,13 +250,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListSection(
             header: 'Payouts and fees',
             headerIcon: LucideIcons.landmark,
-            footer: "Prices include GST. Payment processing and PrintBot's commission come off each order; the rest is paid to your bank.",
+            footer: "Prices include GST. One processing fee comes off each order; the rest is paid to your bank.",
             children: [
               ListRow(
                 icon: LucideIcons.calendar_sync,
                 iconTone: TileTone.success,
                 title: 'Payout cycle',
-                subtitle: cycleCommission != null ? '${formatPercent(cycleCommission)} commission + GST' : null,
+                subtitle: cycleFee != null ? '${formatPercent(cycleFee)} fee, GST included' : null,
                 value: cycleLabel(payoutCycle),
                 onPressed: () => showPayoutCycleSheet(
                   context,
@@ -321,7 +320,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 }
 
 /// Settings → Account: the profile, and how the person signs in (docs/sign-in-methods.md): the password, passkeys,
-/// two-step verification with its recovery codes, a linked Google account, biometric unlock, secure devices and signing
+/// two-step verification with its recovery codes, a linked Google account, secure devices and signing
 /// out everywhere. Changing any of these asks for the password once (features/auth/security_unlock.dart). A server
 /// without the sign-in methods' routes shows only the rows it had before.
 class AccountScreen extends ConsumerStatefulWidget {
@@ -332,41 +331,6 @@ class AccountScreen extends ConsumerStatefulWidget {
 }
 
 class _AccountScreenState extends ConsumerState<AccountScreen> {
-  /// Null when this phone has no biometrics set up (the row is hidden, as in the Expo app).
-  BiometricKind? _biometrics;
-  bool _switchingBiometrics = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadBiometrics();
-  }
-
-  Future<void> _loadBiometrics() async {
-    final controller = ref.read(biometricsProvider.notifier);
-    final kind = await controller.isAvailable() ? await controller.kind() : null;
-    if (mounted) setState(() => _biometrics = kind);
-  }
-
-  /// On: asks for the fingerprint or face first. Off: asks once, then PrintBot opens without it.
-  Future<void> _toggleBiometrics(bool next) async {
-    if (!await ensureSecurityUnlocked(context, ref, passkey: true) || !mounted) return;
-    final name = _biometrics?.name ?? 'biometrics';
-    final controller = ref.read(biometricsProvider.notifier);
-    if (next) {
-      final session = ref.read(sessionProvider);
-      setState(() => _switchingBiometrics = true);
-      try {
-        if (await ref.read(securityUnlockProvider.notifier).hold(() => controller.setEnabled(true, account: session.userId, name: session.firstName))) Haptics.success();
-      } finally {
-        if (mounted) setState(() => _switchingBiometrics = false);
-      }
-      return;
-    }
-    final ok = await confirmAction(context, title: 'Turn off biometric unlock?', message: 'PrintBot will open without asking for $name.', confirmLabel: 'Turn off');
-    if (ok) await controller.setEnabled(false, account: null);
-  }
-
   Future<void> _signOutEverywhere() async {
     final ok = await confirmAction(
       context,
@@ -404,7 +368,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     required bool isVendor,
     required bool isAdmin,
     required bool twoFactorOn,
-    required bool biometricsEnabled,
     required SecureDeviceStatus? secure,
     required bool secureKnown,
   }) {
@@ -458,17 +421,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             value: methods.google.linked ? 'Linked' : 'Not linked',
             onPressed: () => showGoogleAccountSheet(context, ref),
           ),
-        if (_biometrics case final biometrics?)
-          ListRow(
-            icon: biometrics.face ? LucideIcons.scan_face : LucideIcons.fingerprint_pattern,
-            iconTone: TileTone.success,
-            title: 'Unlock with ${biometrics.name}',
-            trailing: PbSwitch(
-              semanticLabel: 'Unlock with ${biometrics.name}',
-              value: biometricsEnabled,
-              onChanged: _switchingBiometrics ? null : _toggleBiometrics,
-            ),
-          ),
         if (!isAdmin)
           ListRow(
             icon: LucideIcons.lock_keyhole,
@@ -517,7 +469,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     // Secure devices (legal documents) are for customers and shops, not admins.
     final secure = role != Role.admin ? ref.watch(secureDeviceProvider) : null;
     final secureKnown = secure != null && !secure.loading && (secure.error == null || secure.isSetUp || secure.deviceCount > 0);
-    final biometricsEnabled = ref.watch(biometricsProvider).enabled;
     // Keeps the settings unlocked while this page is open, and locks them when the app is left.
     ref.watch(securityUnlockProvider);
     final contact = asString(profile['email']) ?? asString(sessionUser['email']) ?? asString(profile['phone']) ?? asString(sessionUser['phone']) ?? '';
@@ -573,7 +524,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           isVendor: isVendor,
           isAdmin: role == Role.admin,
           twoFactorOn: twoFactorOn,
-          biometricsEnabled: biometricsEnabled,
           secure: secure,
           secureKnown: secureKnown,
         ),

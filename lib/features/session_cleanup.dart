@@ -140,7 +140,7 @@ class _SessionCleanupState extends ConsumerState<SessionCleanup> with WidgetsBin
   @override
   Widget build(BuildContext context) {
     ref.listen(sessionProvider.select((s) => s.status), (previous, next) {
-      final wasIn = previous == SessionStatus.signedIn || previous == SessionStatus.locked;
+      final wasIn = previous == SessionStatus.signedIn;
       if (wasIn && next == SessionStatus.signedOut) _signedOut();
       if (next == SessionStatus.signedIn) _signedIn(restored: previous != SessionStatus.signedOut);
     });

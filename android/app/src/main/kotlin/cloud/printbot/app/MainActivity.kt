@@ -14,7 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileNotFoundException
 
-// A FragmentActivity: local_auth's biometric prompt needs one.
+// A FragmentActivity: plugins that show Android's own sheets expect one.
 class MainActivity : FlutterFragmentActivity() {
     /** Shared files the app wasn't allowed to read, until Flutter takes the count (lib/core/share/shared_files.dart). */
     private var unreadableFiles = 0

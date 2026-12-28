@@ -588,12 +588,10 @@ void main() {
 
 const _schedule = FeeSchedule(
   gstPercent: 18,
-  gatewayFeePercent: 2,
-  gatewayFeeWithGstPercent: 2.36,
   cycles: [
-    FeeCycle(days: 1, label: 'Daily', commissionPercent: 6, exampleTotal: 100, exampleVendorEarning: 91.11),
-    FeeCycle(days: 7, label: 'Weekly', commissionPercent: 4, exampleTotal: 100, exampleVendorEarning: 93.03),
-    FeeCycle(days: 15, label: 'Every 15 days', commissionPercent: 3, exampleTotal: 100, exampleVendorEarning: 93.98),
-    FeeCycle(days: 30, label: 'Monthly', commissionPercent: 2, exampleTotal: 100, exampleVendorEarning: 94.94),
+    FeeCycle(days: 1, label: 'Daily', feePercent: 5.2, exampleTotal: 100, exampleVendorEarning: 94.8),
+    FeeCycle(days: 7, label: 'Weekly', feePercent: 4.7, exampleTotal: 100, exampleVendorEarning: 95.3),
+    FeeCycle(days: 15, label: 'Every 15 days', feePercent: 4, exampleTotal: 100, exampleVendorEarning: 96),
+    FeeCycle(days: 30, label: 'Monthly', feePercent: 3, exampleTotal: 100, exampleVendorEarning: 97),
   ],
 );

@@ -85,8 +85,8 @@ void main() {
       expect(find.text('admin order a1'), findsOneWidget);
     });
 
-    testWidgets('a link that arrives signed out or locked waits until someone is in', (tester) async {
-      final (_, container, fake) = await pump(tester, SessionState.locked('Ananya'));
+    testWidgets('a link that arrives signed out waits until someone is in', (tester) async {
+      final (_, container, fake) = await pump(tester, const SessionState.signedOut());
       container.read(orderLinkProvider.notifier).set('late1');
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('start'), findsOneWidget);

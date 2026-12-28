@@ -7,14 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:local_auth/local_auth.dart';
-import 'package:local_auth_android/local_auth_android.dart';
-import 'package:printbot/core/auth/biometrics.dart';
 import 'package:printbot/core/auth/session.dart';
 import 'package:printbot/core/preferences.dart';
 import 'package:printbot/core/theme/app_theme.dart';
 import 'package:printbot/screens/customer/account.dart';
-import 'package:printbot/ui/ui.dart' show PbSwitch, ToastHost;
+import 'package:printbot/ui/ui.dart' show ToastHost;
 import 'package:printbot/screens/customer/account/account_data.dart';
 import 'package:printbot/screens/customer/account/account_sheets.dart' show validShopTime;
 import 'package:printbot/screens/customer/account/theme_mode.dart';
@@ -26,17 +23,14 @@ void main() {
   accountScreenTests();
 
   group('shop fees (expoPrintbotApp lib/fees/fees.ts, same maths as the API)', () {
-    const rates = FeeRates(gstPercent: 18, gatewayFeePercent: 2, commissionPercent: 4);
+    const rates = FeeRates(gstPercent: 18, feePercent: 4.7);
 
     test('a ₹100 order on weekly payouts', () {
       final earnings = computeEarnings(100, rates);
       expect(earnings.total, 100);
       expect(earnings.gstIncluded, 15.25);
-      expect(earnings.gatewayFee, 2.36);
-      expect(earnings.payoutAmount, 97.64);
-      expect(earnings.commission, 3.91);
-      expect(earnings.commissionGst, 0.7);
-      expect(earnings.vendorEarning, 93.03);
+      expect(earnings.processingFee, 4.7);
+      expect(earnings.vendorEarning, 95.3);
     });
 
     test('nothing for a negative or broken price', () {
@@ -74,31 +68,27 @@ void main() {
         'gst_percent': 18,
         'gateway_fee_percent': 2,
         'cycles': [
-          {'days': 7, 'label': 'Weekly', 'commission_percent': 4, 'example': {'total': 100, 'vendor_earning': 93.03}},
+          {'days': 7, 'label': 'Weekly', 'fee_percent': 4.7, 'example': {'total': 100, 'vendor_earning': 95.3}},
         ],
       });
       final weekly = cycleRates(fees, 7)!;
-      expect([weekly.gstPercent, weekly.gatewayFeePercent, weekly.commissionPercent], [18, 2, 4]);
+      expect([weekly.gstPercent, weekly.feePercent], [18, 4.7]);
       expect(cycleRates(fees, 1), isNull);
-      expect(cycleSummary(fees, 7), '4% commission + GST · you receive ₹93.03 from a ₹100 order');
+      expect(cycleSummary(fees, 7), '4.7% fee, GST included · you receive ₹95.30 from a ₹100 order');
       expect(cycleSummary(null, 7), isNull);
     });
 
     test('the breakdown, step by step', () {
-      final lines = earningsLines(EarningsFigures.fromEarnings(computeEarnings(100, rates)), const BreakdownRates(gstPercent: 18, gatewayFeePercent: 2, commissionPercent: 4, cycle: 7));
+      final lines = earningsLines(EarningsFigures.fromEarnings(computeEarnings(100, rates)), const BreakdownRates(gstPercent: 18, feePercent: 4.7, cycle: 7));
       expect(lines.map((l) => l.label), [
         'Customer pays',
         'GST inside the price (18%)',
-        'Payment processing',
-        'Payout amount',
-        'PrintBot commission',
-        'GST on commission',
+        'Processing fee',
         'You receive',
       ]);
-      expect(lines[2].hint, '2% of the order + 18% GST, charged by the payment gateway');
-      expect(lines[4].hint, '4% of the payout amount (weekly payouts)');
-      expect(signedAmount(lines[2].amount, lines[2].kind, formatPrice), '−₹2.36');
-      expect(signedAmount(lines.last.amount, lines.last.kind, formatPrice), '₹93.03');
+      expect(lines[2].hint, '4.7% of the price (weekly payouts). Payment charges and GST included.');
+      expect(signedAmount(lines[2].amount, lines[2].kind, formatPrice), '−₹4.70');
+      expect(signedAmount(lines.last.amount, lines.last.kind, formatPrice), '₹95.30');
       expect(signedAmount(null, LineKind.amount, formatPrice), '—');
     });
   });
@@ -167,34 +157,6 @@ void main() {
 // Account, rendered for each role against an API faked at the HTTP layer.
 // ---------------------------------------------------------------------------------------------------------------
 
-/// A phone with a fingerprint sensor; [allow] says whether the person passes the prompt.
-class _FakeAuth extends LocalAuthentication {
-  bool allow = true;
-  final prompts = <String>[];
-
-  @override
-  Future<bool> isDeviceSupported() async => true;
-
-  @override
-  Future<bool> get canCheckBiometrics async => true;
-
-  @override
-  Future<List<BiometricType>> getAvailableBiometrics() async => [BiometricType.fingerprint];
-
-  @override
-  Future<bool> authenticate({
-    required String localizedReason,
-    Iterable<Object> authMessages = const [],
-    bool biometricOnly = false,
-    bool sensitiveTransaction = true,
-    bool persistAcrossBackgrounding = false,
-  }) async {
-    // What the sheet shows: on Android the title (the reason is an invisible placeholder there).
-    prompts.add(authMessages.whereType<AndroidAuthMessages>().firstOrNull?.signInTitle ?? localizedReason);
-    return allow;
-  }
-}
-
 class _FakeHttp implements HttpClientAdapter {
   _FakeHttp(this.role, this.routes);
   final String role;
@@ -225,10 +187,10 @@ const _fees = {
   'gst_percent': 18,
   'gateway_fee_percent': 2,
   'cycles': [
-    {'days': 1, 'label': 'Daily', 'commission_percent': 6, 'example': {'total': 100, 'vendor_earning': 91.09}},
-    {'days': 7, 'label': 'Weekly', 'commission_percent': 4, 'example': {'total': 100, 'vendor_earning': 93.03}},
-    {'days': 15, 'label': 'Every 15 days', 'commission_percent': 3, 'example': {'total': 100, 'vendor_earning': 94.18}},
-    {'days': 30, 'label': 'Monthly', 'commission_percent': 2, 'example': {'total': 100, 'vendor_earning': 95.33}},
+    {'days': 1, 'label': 'Daily', 'fee_percent': 5.2, 'example': {'total': 100, 'vendor_earning': 94.8}},
+    {'days': 7, 'label': 'Weekly', 'fee_percent': 4.7, 'example': {'total': 100, 'vendor_earning': 95.3}},
+    {'days': 15, 'label': 'Every 15 days', 'fee_percent': 4, 'example': {'total': 100, 'vendor_earning': 96}},
+    {'days': 30, 'label': 'Monthly', 'fee_percent': 3, 'example': {'total': 100, 'vendor_earning': 97}},
   ],
 };
 
@@ -355,41 +317,6 @@ void accountScreenTests() {
       await _finish(tester);
     });
 
-    testWidgets('biometric unlock: shown when the phone has it, asks before turning on, confirms before turning off', (tester) async {
-      final original = BiometricsController.auth;
-      final auth = _FakeAuth();
-      BiometricsController.auth = auth;
-      addTearDown(() => BiometricsController.auth = original);
-      final (container, _) = await _pumpAccount(tester, 'USER');
-      await tester.scrollUntilVisible(find.text('Unlock with your fingerprint'), 200, scrollable: _scrollable());
-
-      auth.allow = false;
-      await tester.tap(find.byType(PbSwitch).last);
-      await _settle(tester);
-      expect(auth.prompts, isEmpty, reason: 'the password first');
-      await _unlock(tester);
-      expect(auth.prompts, ['Unlock with your fingerprint']);
-      expect(container.read(biometricsProvider).enabled, isFalse, reason: 'cancelled at the prompt');
-
-      auth.allow = true;
-      await tester.tap(find.byType(PbSwitch).last);
-      await _settle(tester);
-      final state = container.read(biometricsProvider);
-      expect(state.enabled, isTrue);
-      expect(state.account, 'u1');
-      expect(state.lockedName, 'Ananya');
-
-      await tester.tap(find.byType(PbSwitch).last);
-      await _settle(tester);
-      expect(find.text('Turn off biometric unlock?'), findsOneWidget);
-      expect(find.text('PrintBot will open without asking for your fingerprint.'), findsOneWidget);
-      await tester.tap(find.text('Turn off'));
-      await _settle(tester);
-      expect(container.read(biometricsProvider).enabled, isFalse);
-      expect(find.text('Unlock with your fingerprint'), findsOneWidget);
-      await _finish(tester);
-    });
-
     testWidgets('customer: a refused password change says why and stays open', (tester) async {
       final (_, http) = await _pumpAccount(tester, 'USER');
       await tester.scrollUntilVisible(find.text('Change password'), 200, scrollable: _scrollable());
@@ -427,11 +354,11 @@ void accountScreenTests() {
       expect(find.text('Legal documents'), findsOneWidget);
       expect(find.text('Approved'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('What you receive'), 200, scrollable: _scrollable());
-      expect(find.text('4% commission + GST'), findsOneWidget);
+      expect(find.text('4.7% fee, GST included'), findsOneWidget);
       await tester.tap(find.text('What you receive'));
       await _settle(tester);
       expect(find.text('From a ₹100 order'), findsOneWidget);
-      expect(find.text('₹93.03'), findsWidgets);
+      expect(find.text('₹95.30'), findsWidgets);
       await tester.tap(find.text('Done'));
       await _settle(tester);
       await tester.ensureVisible(find.text('Payout cycle'));
@@ -455,7 +382,7 @@ void accountScreenTests() {
       expect(find.text('Secure devices'), findsNothing);
       expect(find.text('Help and support'), findsNothing);
       expect(find.text('Delete account'), findsNothing);
-      expect(find.textContaining('Unlock with'), findsNothing, reason: 'no biometrics on this phone');
+      expect(find.textContaining('Unlock with'), findsNothing, reason: 'the app never locks itself');
       await tester.scrollUntilVisible(find.text('Edit profile'), -200, scrollable: _scrollable());
       await tester.tap(find.text('Edit profile'));
       await _settle(tester);

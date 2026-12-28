@@ -432,7 +432,7 @@ class _EarningSection extends StatelessWidget {
       header: 'Your earning',
       lines: earningsLines(
         EarningsFigures.fromOrder(earnings, order['total_price']),
-        BreakdownRates(commissionPercent: asDouble(earnings['commission_percent']), cycle: asInt(earnings['payout_cycle'])),
+        BreakdownRates(feePercent: asDouble(earnings['fee_percent']), cycle: asInt(earnings['payout_cycle'])),
         totalLabel: order['coupon'] is Map ? 'Customer paid' : 'Order total',
         offer: orderOffer(order),
       ),

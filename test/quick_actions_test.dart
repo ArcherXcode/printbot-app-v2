@@ -115,8 +115,8 @@ void main() {
       expect(bridge.menus.last.first.localizedSubtitle, 'Copy Corner · ready to collect');
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-    testWidgets('a shortcut used while locked waits for unlock, then opens', (tester) async {
-      final (_, _, fake) = await pump(tester, SessionState.locked('Vikram'));
+    testWidgets('a shortcut used while signed out waits for sign-in, then opens', (tester) async {
+      final (_, _, fake) = await pump(tester, const SessionState.signedOut());
       bridge.handler!('verify');
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('start'), findsOneWidget);

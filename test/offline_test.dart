@@ -243,7 +243,7 @@ Json _shopTicket() => {
         {'id': 'i1', 'file_id': 'f1', 'type': 'document', 'original_name': 'Notes.pdf', 'page_count': 4, 'file_available': true, 'settings': {'page_size': 'A4', 'color': 'bw', 'copies': 1}},
       ],
       'stationery_items': <Json>[],
-      'earnings': {'payout_cycle': 7, 'commission_percent': 4, 'vendor_earning': 80.1},
+      'earnings': {'payout_cycle': 7, 'fee_percent': 4.7, 'vendor_earning': 80.1},
       'invoices': <Json>[],
     };
 

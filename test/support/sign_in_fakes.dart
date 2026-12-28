@@ -7,9 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:local_auth/local_auth.dart';
 import 'package:printbot/core/api/json.dart';
-import 'package:printbot/core/auth/biometrics.dart';
 import 'package:printbot/core/auth/session.dart';
 import 'package:printbot/core/preferences.dart';
 import 'package:printbot/core/theme/app_theme.dart';
@@ -214,10 +212,6 @@ class SignInApp {
   }) async {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
-    // A phone without biometrics (local_auth's channel never answers under the test's fake time).
-    final auth = BiometricsController.auth;
-    BiometricsController.auth = NoBiometrics();
-    addTearDown(() => BiometricsController.auth = auth);
     final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(overrides: [
       httpAdapterProvider.overrideWithValue(api),
@@ -288,16 +282,4 @@ Future<void> expectStoreChecks(WidgetTester tester) async {
   await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
   await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
   await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-}
-
-/// A phone with no fingerprint or face unlock: sign-ins don't offer biometric unlock.
-class NoBiometrics extends LocalAuthentication {
-  @override
-  Future<bool> isDeviceSupported() async => false;
-
-  @override
-  Future<bool> get canCheckBiometrics async => false;
-
-  @override
-  Future<List<BiometricType>> getAvailableBiometrics() async => const [];
 }

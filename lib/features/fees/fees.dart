@@ -1,11 +1,9 @@
-/// Shop fees, worked out exactly like the API (expoPrintbotApp lib/fees/fees.ts, nestPrintbotBackend
-/// `libs/orders/src/fees.ts`), the public fee schedule (`GET /fees`) and money breakdowns in words
+/// Shop fees, worked out exactly like the API (nestPrintbotBackend rust/crates/pb-money/src/fees.rs), the public fee schedule (`GET /fees`) and money breakdowns in words
 /// (components/fees/FeeBreakdown.tsx). Used by shop sign-up, Account, the shop's Earnings, prices and order ticket, and
 /// admin.
 ///
-/// Prices include GST; customers pay exactly that price. From each order: the payment processing fee (gateway % of the
-/// total, plus GST on it) comes off first, what's left is the payout amount, PrintBot's commission is a % of the payout
-/// amount (set by the payout cycle) plus GST on it, and the rest is the shop's. Rates always come from the server:
+/// Prices include GST; customers pay exactly that price. One processing fee comes off each order, a % of its total set by
+/// the payout cycle, with payment charges and all GST inside; the rest is the shop's. Rates always come from the server:
 /// nothing here hard-codes a rate.
 library;
 
@@ -59,36 +57,21 @@ double roundPaise(num value) => ((value + 2.220446049250313e-16) * 100 + 0.5).fl
 
 /// The rates a calculation needs (from `GET /fees` or `GET /admin/fees`).
 class FeeRates {
-  const FeeRates({required this.gstPercent, required this.gatewayFeePercent, required this.commissionPercent});
-  final double gstPercent, gatewayFeePercent;
+  const FeeRates({required this.gstPercent, required this.feePercent});
+  final double gstPercent;
 
-  /// Commission before GST for one payout cycle.
-  final double commissionPercent;
+  /// The whole fee of one payout cycle, a % of the order total, GST included.
+  final double feePercent;
 }
 
-/// One price worked through the fees.
+/// One price worked through the fee.
 class Earnings {
-  const Earnings({
-    required this.total,
-    required this.gstIncluded,
-    required this.gatewayFee,
-    required this.payoutAmount,
-    required this.commission,
-    required this.commissionGst,
-    required this.vendorEarning,
-  });
-
+  const Earnings({required this.total, required this.gstIncluded, required this.processingFee, required this.vendorEarning});
   final double total;
 
   /// GST already inside the price.
   final double gstIncluded;
-
-  /// Payment processing fee including GST.
-  final double gatewayFee;
-
-  /// Total minus the processing fee: what the commission is charged on.
-  final double payoutAmount;
-  final double commission, commissionGst;
+  final double processingFee;
 
   /// What the shop receives.
   final double vendorEarning;
@@ -97,19 +80,17 @@ class Earnings {
 Earnings computeEarnings(num price, FeeRates rates) {
   final gst = rates.gstPercent / 100;
   final total = roundPaise(price.isFinite && price > 0 ? price : 0);
-  final gatewayFee = roundPaise(total * (rates.gatewayFeePercent / 100) * (1 + gst));
-  final payoutAmount = roundPaise(total - gatewayFee);
-  final commission = roundPaise(payoutAmount * (rates.commissionPercent / 100));
-  final commissionGst = roundPaise(commission * gst);
-  return Earnings(
-    total: total,
-    gstIncluded: roundPaise(total - total / (1 + gst)),
-    gatewayFee: gatewayFee,
-    payoutAmount: payoutAmount,
-    commission: commission,
-    commissionGst: commissionGst,
-    vendorEarning: roundPaise(payoutAmount - commission - commissionGst),
-  );
+  final worked = roundPaise(total * rates.feePercent / 100);
+  final fee = worked > total ? total : worked;
+  return Earnings(total: total, gstIncluded: roundPaise(total - total / (1 + gst)), processingFee: fee, vendorEarning: roundPaise(total - fee));
+}
+
+/// The one fee of an order, a payout or a period; its parts together where a saved copy has no total yet.
+double? processingFeeOf(Json json) {
+  final fee = toFiniteNumber(json['processing_fee']);
+  if (fee != null) return fee;
+  final parts = [for (final key in const ['gateway_fee', 'commission', 'commission_gst']) toFiniteNumber(json[key])];
+  return parts.every((part) => part == null) ? null : roundPaise(parts.fold<double>(0, (sum, part) => sum + (part ?? 0)));
 }
 
 /// `4%` / `2.36%` / `0.5%`; "—" when it isn't a number.
@@ -139,32 +120,30 @@ double? readPercent(String text, num max) {
 
 /// One payout cycle in `GET /fees`, with the API's worked example (a ₹100 order).
 class FeeCycle {
-  const FeeCycle({required this.days, required this.label, required this.commissionPercent, this.exampleTotal, this.exampleVendorEarning});
+  const FeeCycle({required this.days, required this.label, required this.feePercent, this.exampleTotal, this.exampleVendorEarning});
   final int days;
   final String label;
 
-  /// PrintBot's commission before GST, as a % of the payout amount.
-  final double commissionPercent;
+  /// The whole fee, a % of the order total, GST included.
+  final double feePercent;
   final double? exampleTotal, exampleVendorEarning;
 }
 
 /// `GET /fees` (public): every rate shops pay, with a ₹100 example per payout cycle.
 class FeeSchedule {
-  const FeeSchedule({required this.gstPercent, required this.gatewayFeePercent, required this.gatewayFeeWithGstPercent, required this.cycles});
-  final double gstPercent, gatewayFeePercent, gatewayFeeWithGstPercent;
+  const FeeSchedule({required this.gstPercent, required this.cycles});
+  final double gstPercent;
   final List<FeeCycle> cycles;
 
   factory FeeSchedule.fromJson(Json json) => FeeSchedule(
         gstPercent: toFiniteNumber(json['gst_percent']) ?? 0,
-        gatewayFeePercent: toFiniteNumber(json['gateway_fee_percent']) ?? 0,
-        gatewayFeeWithGstPercent: toFiniteNumber(json['gateway_fee_with_gst_percent']) ?? 0,
         cycles: [
           for (final cycle in asJsonList(json['cycles']))
             if (isPayoutCycle(cycle['days']))
               FeeCycle(
                 days: toPayoutCycle(cycle['days']),
                 label: asString(cycle['label']) ?? cycleLabel(cycle['days']),
-                commissionPercent: toFiniteNumber(cycle['commission_percent']) ?? 0,
+                feePercent: toFiniteNumber(cycle['fee_percent']) ?? 0,
                 exampleTotal: toFiniteNumber(asJson(cycle['example'])['total']),
                 exampleVendorEarning: toFiniteNumber(asJson(cycle['example'])['vendor_earning']),
               ),
@@ -183,14 +162,14 @@ class FeeSchedule {
 FeeRates? cycleRates(FeeSchedule? fees, int cycle) {
   final entry = fees?.cycle(cycle);
   if (fees == null || entry == null) return null;
-  return FeeRates(gstPercent: fees.gstPercent, gatewayFeePercent: fees.gatewayFeePercent, commissionPercent: entry.commissionPercent);
+  return FeeRates(gstPercent: fees.gstPercent, feePercent: entry.feePercent);
 }
 
-/// "4% commission + GST · you receive ₹93.03 from a ₹100 order", from the API's worked example.
+/// "4.7% fee, GST included · you receive ₹95.30 from a ₹100 order", from the API's worked example.
 String? cycleSummary(FeeSchedule? fees, int cycle) {
   final entry = fees?.cycle(cycle);
   if (entry == null) return null;
-  return '${formatPercent(entry.commissionPercent)} commission + GST · you receive ${formatMoney(entry.exampleVendorEarning)} from a ${formatMoney(entry.exampleTotal)} order';
+  return '${formatPercent(entry.feePercent)} fee, GST included · you receive ${formatMoney(entry.exampleVendorEarning)} from a ${formatMoney(entry.exampleTotal)} order';
 }
 
 /// The public fee schedule (sign-up, calculator, payout cycle choice, the shop's prices), loaded while a screen shows it
@@ -231,8 +210,8 @@ String signedAmount(double? amount, LineKind kind, MoneyFormat format) {
 
 /// Rates used to explain a breakdown in words; any of them may be unknown.
 class BreakdownRates {
-  const BreakdownRates({this.gstPercent, this.gatewayFeePercent, this.commissionPercent, this.cycle});
-  final double? gstPercent, gatewayFeePercent, commissionPercent;
+  const BreakdownRates({this.gstPercent, this.feePercent, this.cycle});
+  final double? gstPercent, feePercent;
   final int? cycle;
 }
 
@@ -253,32 +232,37 @@ BreakdownOffer? orderOffer(Json order) {
 
 /// The money fields a breakdown reads, from a calculation or an order's `earnings` (where any may be missing).
 class EarningsFigures {
-  const EarningsFigures({this.total, this.gstIncluded, this.gatewayFee, this.payoutAmount, this.commission, this.commissionGst, this.vendorEarning, this.offerDiscount = 0});
+  const EarningsFigures({this.total, this.gstIncluded, this.processingFee, this.vendorEarning, this.offerDiscount = 0, this.parts = const []});
 
-  factory EarningsFigures.fromEarnings(Earnings e) => EarningsFigures(
-        total: e.total,
-        gstIncluded: e.gstIncluded,
-        gatewayFee: e.gatewayFee,
-        payoutAmount: e.payoutAmount,
-        commission: e.commission,
-        commissionGst: e.commissionGst,
-        vendorEarning: e.vendorEarning,
-      );
+  factory EarningsFigures.fromEarnings(Earnings e) => EarningsFigures(total: e.total, gstIncluded: e.gstIncluded, processingFee: e.processingFee, vendorEarning: e.vendorEarning);
 
   /// `earnings` on `GET /orders/:id`, with the order's total.
   factory EarningsFigures.fromOrder(Json earnings, Object? total) => EarningsFigures(
         total: toFiniteNumber(total),
         gstIncluded: toFiniteNumber(earnings['gst_included']),
-        gatewayFee: toFiniteNumber(earnings['gateway_fee']),
-        payoutAmount: toFiniteNumber(earnings['payout_amount']),
-        commission: toFiniteNumber(earnings['commission']),
-        commissionGst: toFiniteNumber(earnings['commission_gst']),
+        processingFee: processingFeeOf(earnings),
         vendorEarning: toFiniteNumber(earnings['vendor_earning']),
         offerDiscount: toFiniteNumber(earnings['offer_discount']) ?? 0,
+        parts: feeParts(earnings),
       );
 
-  final double? total, gstIncluded, gatewayFee, payoutAmount, commission, commissionGst, vendorEarning;
+  final double? total, gstIncluded, processingFee, vendorEarning;
   final double offerDiscount;
+
+  /// The two fees inside [processingFee], for admins ([feeParts]).
+  final List<BreakdownLine> parts;
+}
+
+/// Razorpay's fee and PrintBot's commission, apart: what admins and the books see. Shops see the two as one fee.
+List<BreakdownLine> feeParts(Json row) {
+  final gateway = toFiniteNumber(row['gateway_fee']);
+  final commission = toFiniteNumber(row['commission']);
+  if (gateway == null || commission == null) return const [];
+  final gst = toFiniteNumber(row['commission_gst']) ?? 0;
+  return [
+    BreakdownLine(key: 'gateway_fee', label: 'Payment processing', hint: "Razorpay's fee, with GST", amount: gateway, kind: LineKind.minus),
+    BreakdownLine(key: 'commission', label: 'PrintBot commission', hint: 'With ${formatMoneyFixed(gst)} GST', amount: commission + gst, kind: LineKind.minus),
+  ];
 }
 
 /// Price → what the shop receives, step by step (calculator and order ticket). The GST inside the price is shown for
@@ -294,11 +278,11 @@ List<BreakdownLine> earningsLines(
   String? shopOfferLabel,
   String? priceLabel,
   BreakdownOffer? offer,
+  bool admin = false,
 }) {
   final total = earnings.total;
   final gst = rates.gstPercent;
-  final gateway = rates.gatewayFeePercent;
-  final commission = rates.commissionPercent;
+  final fee = rates.feePercent;
   final paidByPrintBot = earnings.offerDiscount;
   final shopOffer = offer != null && offer.fundedBy == 'shop' && offer.discount > 0 ? offer : null;
   return [
@@ -322,24 +306,13 @@ List<BreakdownLine> earningsLines(
       amount: earnings.gstIncluded,
       kind: LineKind.info,
     ),
-    BreakdownLine(
-      key: 'gateway',
-      label: 'Payment processing',
-      hint: gateway != null ? '${formatPercent(gateway)} of the order${gst != null ? ' + ${formatPercent(gst)} GST' : ' + GST'}, charged by the payment gateway' : 'Payment gateway fee, with GST',
-      amount: earnings.gatewayFee,
+    if (admin && earnings.parts.isNotEmpty) ...earnings.parts else BreakdownLine(
+      key: 'fee',
+      label: 'Processing fee',
+      hint: '${fee != null ? '${formatPercent(fee)} of the price${rates.cycle != null && rates.cycle != 0 ? ' (${cycleLabel(rates.cycle).toLowerCase()} payouts)' : ''}. ' : ''}Payment charges and GST included.',
+      amount: earnings.processingFee,
       kind: LineKind.minus,
     ),
-    BreakdownLine(key: 'payout', label: 'Payout amount', hint: "What's left after payment processing", amount: earnings.payoutAmount),
-    BreakdownLine(
-      key: 'commission',
-      label: 'PrintBot commission',
-      hint: commission != null
-          ? '${formatPercent(commission)} of the payout amount${rates.cycle != null && rates.cycle != 0 ? ' (${cycleLabel(rates.cycle).toLowerCase()} payouts)' : ''}'
-          : 'A share of the payout amount, set by your payout cycle',
-      amount: earnings.commission,
-      kind: LineKind.minus,
-    ),
-    BreakdownLine(key: 'commission_gst', label: 'GST on commission', hint: gst != null ? '${formatPercent(gst)} of the commission' : null, amount: earnings.commissionGst, kind: LineKind.minus),
     BreakdownLine(key: 'receive', label: resultLabel ?? 'You receive', amount: earnings.vendorEarning, kind: LineKind.total),
   ];
 }
@@ -377,7 +350,7 @@ List<BreakdownLine> earningsLines(
 bool hasPayoutBreakdown(Json payout) => toFiniteNumber(payout['gross_amount']) != null;
 
 /// Sales + PrintBot's offers − fees (− refunds taken back) = the payout. Null for older payouts without a breakdown.
-List<BreakdownLine>? payoutLines(Json payout, {String? resultLabel}) {
+List<BreakdownLine>? payoutLines(Json payout, {String? resultLabel, bool admin = false}) {
   final gross = toFiniteNumber(payout['gross_amount']);
   if (gross == null) return null;
   final orders = toFiniteNumber(payout['order_count']);
@@ -387,9 +360,7 @@ List<BreakdownLine>? payoutLines(Json payout, {String? resultLabel}) {
   return [
     BreakdownLine(key: 'sales', label: 'Sales', hint: orders != null ? '${pluralize(orders, 'order')}, prices include GST' : null, amount: gross),
     if (offers > 0) BreakdownLine(key: 'offers', label: 'Paid by PrintBot offers', hint: "PrintBot's part of orders placed with its coupons", amount: offers, kind: LineKind.plus),
-    BreakdownLine(key: 'gateway', label: 'Payment processing', hint: 'With GST', amount: toFiniteNumber(payout['gateway_fee']), kind: LineKind.minus),
-    BreakdownLine(key: 'commission', label: 'PrintBot commission', hint: cycle != null && cycle != 0 ? '${cycleLabel(cycle)} payouts' : null, amount: toFiniteNumber(payout['commission']), kind: LineKind.minus),
-    BreakdownLine(key: 'commission_gst', label: 'GST on commission', amount: toFiniteNumber(payout['commission_gst']), kind: LineKind.minus),
+    if (admin && feeParts(payout).isNotEmpty) ...feeParts(payout) else BreakdownLine(key: 'fee', label: 'Processing fee', hint: '${cycle != null && cycle != 0 ? '${cycleLabel(cycle)} payouts. ' : ''}GST included.', amount: processingFeeOf(payout), kind: LineKind.minus),
     if (adjustments < 0) BreakdownLine(key: 'adjustments', label: 'Refunds taken back', hint: 'Orders refunded after they were paid out', amount: adjustments, kind: LineKind.minus),
     BreakdownLine(key: 'amount', label: resultLabel ?? 'Payout', amount: toFiniteNumber(payout['amount']), kind: LineKind.total),
   ];
@@ -397,7 +368,7 @@ List<BreakdownLine>? payoutLines(Json payout, {String? resultLabel}) {
 
 /// One line per step of a payout breakdown (admin action sheets).
 String? payoutSummaryText(Json payout, MoneyFormat format) {
-  final lines = payoutLines(payout);
+  final lines = payoutLines(payout, admin: true);
   if (lines == null) return null;
   return lines.map((line) => '${line.label}: ${signedAmount(line.amount, line.kind, format)}').join('\n');
 }

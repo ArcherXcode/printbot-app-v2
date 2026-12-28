@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_error.dart';
-import '../../core/auth/biometrics.dart';
 import '../../core/auth/session.dart';
 import '../../core/theme/tokens.dart';
 import '../../features/auth/google_sign_in.dart';
@@ -26,42 +25,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
   String? _usernameError, _passwordError, _formError;
-  bool _busy = false, _unlocking = false, _autoPrompted = false;
+  bool _busy = false;
   int _shake = 0;
-  BiometricKind? _kind;
-
-  @override
-  void initState() {
-    super.initState();
-    ref.read(biometricsProvider.notifier).kind().then((kind) {
-      if (mounted) setState(() => _kind = kind);
-    });
-  }
-
-  /// Biometric unlock of the stored session (the Expo login's `canUnlock` branch).
-  Future<void> _unlock() async {
-    if (_unlocking) return;
-    setState(() {
-      _unlocking = true;
-      _formError = null;
-    });
-    try {
-      final message = await ref.read(sessionProvider.notifier).unlock();
-      if (!mounted) return;
-      if (message == null) {
-        Haptics.success();
-      } else if (message.isNotEmpty) {
-        setState(() {
-          _formError = message;
-          _shake++;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _formError = 'Biometric unlock failed. Please sign in with your password.');
-    } finally {
-      if (mounted) setState(() => _unlocking = false);
-    }
-  }
 
   @override
   void dispose() {
@@ -106,24 +71,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  /// Email or username, password, Sign in; then a passkey or Google, when the server offers them.
   @override
-  Widget build(BuildContext context) {
-    final session = ref.watch(sessionProvider);
-    final locked = session.status == SessionStatus.locked;
-    if (locked && !_autoPrompted) {
-      // Biometric unlock is on: offer it once at once (cancel leaves the form); its button stays under Sign in.
-      _autoPrompted = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
-    }
-    return _passwordForm(context, locked: locked, name: locked ? session.firstName : '');
-  }
-
-  /// Email or username, password, Sign in; with biometric unlock on (`locked`: a stored session waits behind it) the
-  /// unlock button follows, and the header greets the account; then a passkey or Google, when the server offers them.
-  Widget _passwordForm(BuildContext context, {required bool locked, required String name}) => AuthScaffold(
-        title: locked ? (name.isNotEmpty ? 'Welcome back, $name' : 'Welcome back') : 'Sign in',
+  Widget build(BuildContext context) => AuthScaffold(
+        title: 'Sign in',
         agreeing: 'By signing in',
-        subtitle: locked ? 'Sign in to continue to PrintBot.' : 'Welcome back to PrintBot.',
+        subtitle: 'Welcome back to PrintBot.',
         footer: [
           Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
             const PbText('New to PrintBot?', variant: TextVariant.callout, tone: TextTone.textSecondary),
@@ -175,18 +128,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
-          if (locked)
-            WhileNotTyping(
-              child: PbButton(
-                label: _kind != null ? 'Unlock with ${_kind!.name}' : 'Unlock',
-                icon: _kind?.face ?? false ? LucideIcons.scan_face : LucideIcons.fingerprint_pattern,
-                variant: ButtonVariant.secondary,
-                size: ButtonSize.lg,
-                fullWidth: true,
-                loading: _unlocking,
-                onPressed: _busy ? null : _unlock,
-              ),
-            ),
           if (alternativeSignInShown(ref))
             WhileNotTyping(
               child: AlternativeSignIn(

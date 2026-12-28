@@ -9,20 +9,16 @@ import '../api/json.dart';
 import '../offline/cache_policy.dart';
 import '../offline/network_status.dart';
 import '../offline/offline_store.dart';
-import 'biometrics.dart';
 import 'jwt.dart';
 import 'token_store.dart';
 
-/// `locked`: a stored session that waits for biometric unlock (expoPrintbotApp auth store `isLocked`); the app shows the
-/// unlock screen and nothing else until it is passed.
-enum SessionStatus { restoring, locked, signedOut, signedIn }
+enum SessionStatus { restoring, signedOut, signedIn }
 
 class SessionState {
   const SessionState({required this.status, this.accessToken, this.role, this.user = const {}, this.offline = false});
 
   const SessionState.restoring() : this(status: SessionStatus.restoring);
   const SessionState.signedOut() : this(status: SessionStatus.signedOut);
-  SessionState.locked(String? firstName) : this(status: SessionStatus.locked, user: {'first_name': ?firstName});
 
   final SessionStatus status;
   final String? accessToken;
@@ -157,8 +153,8 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
   /// token's time again (a year; an older server's refresh token: 30 days), so whoever keeps using PrintBot stays signed in; only signing out, or PrintBot
   /// refusing the token (it ran out, the password changed, signed out everywhere), ends it. No cookie or a refused one
   /// means signed out (and any saved copy is deleted). Offline, a customer or shop with a saved copy opens on it (`offline`);
-  /// otherwise (an admin, nothing saved) it lands on sign-in, keeping the cookie for the next try. With biometric unlock
-  /// on, the session stays locked until it is passed (`unlock`).
+  /// otherwise (an admin, nothing saved) it lands on sign-in, keeping the cookie for the next try. Opening
+  /// the app never asks for anything: no fingerprint, no password.
   Future<void> restore() async {
     _waiting = false;
     final refresh = await ref.read(tokenStoreProvider).readRefreshToken();
@@ -166,11 +162,6 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
       state = const SessionState.signedOut();
       // A copy left behind (the app stopped during a sign-out) goes too; a sign-in waits for this.
       unawaited(_offline.wipe());
-      return;
-    }
-    final biometrics = ref.read(biometricsProvider);
-    if (biometrics.enabled) {
-      state = SessionState.locked(biometrics.lockedName);
       return;
     }
     await _refreshStored();
@@ -290,8 +281,6 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
     final me = await _profile();
     await _keepOffline(me);
     await _api.adoptAppToken();
-    // The biometric offer comes before the account's home opens (the Expo app keeps the sign-in screen up meanwhile).
-    await ref.read(biometricsProvider.notifier).afterSignIn(account: asString(me['id']) ?? JwtClaims.tryParse(token)?.subject, firstName: asString(me['first_name']) ?? '');
     await ref.read(signInMomentProvider).greet?.call(asString(me['first_name']) ?? '');
     state = state.copyWith(status: SessionStatus.signedIn, user: me);
     return SignedIn(recoveryCodesRemaining: asInt(data['recovery_codes_remaining']));
@@ -323,35 +312,6 @@ class SessionController extends Notifier<SessionState> implements SessionHooks {
   void patchVendor(Json changes) {
     if (state.status != SessionStatus.signedIn) return;
     state = state.copyWith(user: {...state.user, 'vendor': {...state.vendor, ...changes}});
-  }
-
-  /// Biometric unlock (expoPrintbotApp `unlockWithBiometrics`): on success the refresh cookie is exchanged for a fresh
-  /// access token. Returns null when unlocked, or the message to show; a refused refresh clears the session.
-  Future<String?> unlock() async {
-    if (state.status != SessionStatus.locked) return null;
-    final ok = await ref.read(biometricsProvider.notifier).authenticate('Unlock PrintBot', cancelLabel: 'Use password');
-    if (!ok) return '';
-    try {
-      await _api.refreshSession();
-      await _loadProfile();
-      return null;
-    } on ApiError catch (error) {
-      // A refused refresh (or one the client already ended) means the stored session is gone.
-      if (error.status == 401 || state.status == SessionStatus.signedOut) {
-        await clearLocal();
-        return 'Your session has expired. Please sign in with your password.';
-      }
-      // Offline: the saved copy, behind the same biometric check.
-      if (error.status != 401 && await _openOffline()) return null;
-      return error.message;
-    }
-  }
-
-  /// "Sign in with password instead" (expoPrintbotApp `clearSession`): forgets the stored session on this phone.
-  Future<void> clearLocal() async {
-    await ref.read(tokenStoreProvider).clear();
-    await _offline.wipe();
-    state = const SessionState.signedOut();
   }
 
   /// Ends the session on the server (best effort) and here.

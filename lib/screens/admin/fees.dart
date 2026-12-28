@@ -16,10 +16,10 @@ import '../../features/fees/fees.dart';
 const _previewTotal = 100;
 
 /// Upper limits of each rate in the edit form.
-const feeLimits = (gst: 28, gateway: 10, commission: 50);
+const feeLimits = (gst: 28, gateway: 10, fee: 50);
 
 /// Admin → Shop fees (expoPrintbotApp app/(private)/(tabs)/(admin-more)/fees.tsx): the current GST, payment
-/// processing and per-cycle commission, each with what a shop receives from a ₹100 order; "Edit" changes them
+/// charge and the one processing fee per cycle, each with what a shop receives from a ₹100 order; "Edit" changes them
 /// (`PUT /admin/fees`, audit log `fees.update`). New rates apply to orders placed afterwards.
 class AdminFeesScreen extends ConsumerWidget {
   const AdminFeesScreen({super.key});
@@ -35,7 +35,7 @@ class AdminFeesScreen extends ConsumerWidget {
       icon: LucideIcons.percent,
       eyebrow: 'Platform',
       title: 'Shop fees',
-      subtitle: 'Processing and commission, plus GST.',
+      subtitle: 'One processing fee, GST included.',
       overlap: false,
       children: [
         if (fees != null) BrandChipRow(children: [BrandChip(icon: LucideIcons.pencil, label: 'Edit rates', semanticLabel: 'Edit shop fees', onPressed: edit)]),
@@ -62,14 +62,14 @@ class AdminFeesScreen extends ConsumerWidget {
           index: 0,
           child: ListSection(
             header: 'Rates',
-            footer: "Shop prices include GST. From each order, payment processing comes off first; the commission is charged on what's left.",
+            footer: "Shop prices include GST. Shops see one processing fee; Razorpay's charge is part of it.",
             children: [
               ListRow(icon: LucideIcons.percent, iconTone: TileTone.neutral, title: 'GST', subtitle: 'Included in shop prices, and charged on both fees', value: formatPercent(fees['gst_percent'])),
               ListRow(
                 icon: LucideIcons.credit_card,
                 iconTone: TileTone.neutral,
-                title: 'Payment processing',
-                subtitle: 'Of the order total · ${formatPercent(fees['gateway_fee_with_gst_percent'])} with GST',
+                title: "Razorpay's charge",
+                subtitle: 'Of the order total · ${formatPercent(fees['gateway_fee_with_gst_percent'])} with GST, inside the fee',
                 value: formatPercent(fees['gateway_fee_percent']),
               ),
             ],
@@ -78,9 +78,9 @@ class AdminFeesScreen extends ConsumerWidget {
         StaggeredIn(
           index: 1,
           child: ListSection(
-            header: 'Commission by payout cycle',
+            header: 'Processing fee by payout cycle',
             footer:
-                'Commission is a share of the payout amount (order total minus payment processing), plus GST. Each row shows what a shop receives from a ${formatMoneyFixed(_previewTotal)} order.',
+                'The fee is a share of the order total, everything and all GST included. Each row shows what a shop receives from a ${formatMoneyFixed(_previewTotal)} order.',
             children: [
               for (final cycle in cycles)
                 Builder(builder: (context) {
@@ -88,10 +88,10 @@ class AdminFeesScreen extends ConsumerWidget {
                   final label = '${cycle['label'] ?? ''}';
                   return ListRow(
                     title: label,
-                    subtitle: '${formatPercent(cycle['commission_with_gst_percent'])} with GST · shop receives ${formatMoneyFixed(example['vendor_earning'])}',
-                    value: formatPercent(cycle['commission_percent']),
+                    subtitle: 'GST included · shop receives ${formatMoneyFixed(example['vendor_earning'])}',
+                    value: formatPercent(cycle['fee_percent']),
                     semanticLabel:
-                        '$label: ${formatPercent(cycle['commission_percent'])} commission, shop receives ${formatMoneyFixed(example['vendor_earning'])} from ${formatMoneyFixed(example['total'])}',
+                        '$label: ${formatPercent(cycle['fee_percent'])} fee, shop receives ${formatMoneyFixed(example['vendor_earning'])} from ${formatMoneyFixed(example['total'])}',
                   );
                 }),
             ],
@@ -125,17 +125,17 @@ class AdminFeesScreen extends ConsumerWidget {
   }
 }
 
-/// The form's text per field: `gst`, `gateway`, and the commission of each cycle ("1", "7", "15", "30").
+/// The form's text per field: `gst`, `gateway`, and the fee of each cycle ("1", "7", "15", "30").
 Map<String, String> feeDraftFrom(Json? fees) {
   String text(Object? value) => value == null ? '' : (value is num ? jsNumber(value) : '$value');
   final settings = asJson(fees?['settings']);
-  final commission = asJson(settings['commission_percent']);
+  final rates = asJson(settings['fee_percent']);
   final cycles = asJsonList(fees?['cycles']);
-  Object? cycleRate(int days) => cycles.where((cycle) => toFiniteNumber(cycle['days']) == days).map((cycle) => cycle['commission_percent']).firstOrNull;
+  Object? cycleRate(int days) => cycles.where((cycle) => toFiniteNumber(cycle['days']) == days).map((cycle) => cycle['fee_percent']).firstOrNull;
   return {
     'gst': text(settings['gst_percent'] ?? fees?['gst_percent']),
     'gateway': text(settings['gateway_fee_percent'] ?? fees?['gateway_fee_percent']),
-    for (final days in payoutCycles) '$days': text(commission['$days'] ?? cycleRate(days)),
+    for (final days in payoutCycles) '$days': text(rates['$days'] ?? cycleRate(days)),
   };
 }
 
@@ -174,8 +174,8 @@ class _FeesModel extends ChangeNotifier {
   String text(String key) => fields[key]!.text;
   double? get gst => readPercent(text('gst'), feeLimits.gst);
   double? get gateway => readPercent(text('gateway'), feeLimits.gateway);
-  double? commission(int days) => readPercent(text('$days'), feeLimits.commission);
-  bool get valid => gst != null && gateway != null && payoutCycles.every((days) => commission(days) != null);
+  double? fee(int days) => readPercent(text('$days'), feeLimits.fee);
+  bool get valid => gst != null && gateway != null && payoutCycles.every((days) => fee(days) != null);
   bool get changed => fields.keys.any((key) => readPercent(text(key), 100) != readPercent(original[key] ?? '', 100));
 
   @override
@@ -197,7 +197,15 @@ Future<void> showEditFeesSheet(BuildContext context, WidgetRef ref, Json? fees) 
     final gateway = model.gateway;
     if (!model.valid || gst == null || gateway == null) {
       model.update(() {
-        model.error = 'Use numbers like 2 or 2.5: GST up to ${feeLimits.gst}%, payment processing up to ${feeLimits.gateway}%, commission up to ${feeLimits.commission}%.';
+        model.error = "Use numbers like 2 or 2.5: GST up to ${feeLimits.gst}%, Razorpay's charge up to ${feeLimits.gateway}%, fees up to ${feeLimits.fee}%.";
+        model.shake++;
+      });
+      return;
+    }
+    final least = roundPaise(gateway * (1 + gst / 100));
+    if (payoutCycles.any((days) => model.fee(days)! < least)) {
+      model.update(() {
+        model.error = 'Every fee must be at least ${formatPercent(least)}, what Razorpay charges with GST.';
         model.shake++;
       });
       return;
@@ -214,7 +222,7 @@ Future<void> showEditFeesSheet(BuildContext context, WidgetRef ref, Json? fees) 
       await adminMutation(ref, (api) => api.updateFees({
             'gateway_fee_percent': gateway,
             'gst_percent': gst,
-            'commission_percent': {for (final days in payoutCycles) '$days': model.commission(days) ?? 0},
+            'fee_percent': {for (final days in payoutCycles) '$days': model.fee(days) ?? 0},
             'expected': ?model.expected,
           }));
       Toasts.success('Shop fees updated', description: 'They apply to new orders.');
@@ -281,7 +289,6 @@ class _EditFeesBodyState extends State<_EditFeesBody> {
       listenable: model,
       builder: (context, _) {
         final gst = model.gst;
-        final gateway = model.gateway;
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
           Shake(
             trigger: model.shake,
@@ -292,14 +299,14 @@ class _EditFeesBodyState extends State<_EditFeesBody> {
                 const PbBanner(tone: BannerTone.info, text: 'Changes apply to orders placed from now on. Orders already placed keep their fees.'),
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
                   Semantics(header: true, child: const PbText('Rates (%)', variant: TextVariant.headline)),
-                  _pair(_field('gateway', 'Payment processing', feeLimits.gateway), _field('gst', 'GST', feeLimits.gst)),
-                  const PbText('Payment processing is a % of the order total, before GST. Only change GST when the tax rate changes.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
+                  _pair(_field('gateway', "Razorpay's charge", feeLimits.gateway), _field('gst', 'GST', feeLimits.gst)),
+                  const PbText("Razorpay's charge is a % of the order total, before GST, and part of the fee below. Only change GST when the tax rate changes.", variant: TextVariant.footnote, tone: TextTone.textTertiary),
                 ], 12)),
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
-                  Semantics(header: true, child: const PbText('Commission by payout cycle (%)', variant: TextVariant.headline)),
-                  _pair(_field('1', cycleLabel(1), feeLimits.commission), _field('7', cycleLabel(7), feeLimits.commission)),
-                  _pair(_field('15', cycleLabel(15), feeLimits.commission), _field('30', cycleLabel(30), feeLimits.commission)),
-                  const PbText('A % of the payout amount (order total minus payment processing), before GST. Shorter cycles usually cost more.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
+                  Semantics(header: true, child: const PbText('Processing fee by payout cycle (%)', variant: TextVariant.headline)),
+                  _pair(_field('1', cycleLabel(1), feeLimits.fee), _field('7', cycleLabel(7), feeLimits.fee)),
+                  _pair(_field('15', cycleLabel(15), feeLimits.fee), _field('30', cycleLabel(30), feeLimits.fee)),
+                  const PbText('A % of the order total, everything and all GST included. Shorter cycles usually cost more.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
                 ], 12)),
               ], 16)),
             ),
@@ -307,11 +314,11 @@ class _EditFeesBodyState extends State<_EditFeesBody> {
           ListSection(header: 'Preview: a ${formatMoneyFixed(_previewTotal)} order', footer: 'What the shop receives on each cycle with these rates.', children: [
             for (final days in payoutCycles)
               Builder(builder: (context) {
-                final rate = model.commission(days);
-                final preview = gst != null && gateway != null && rate != null ? computeEarnings(_previewTotal, FeeRates(gstPercent: gst, gatewayFeePercent: gateway, commissionPercent: rate)) : null;
+                final rate = model.fee(days);
+                final preview = gst != null && rate != null ? computeEarnings(_previewTotal, FeeRates(gstPercent: gst, feePercent: rate)) : null;
                 return ListRow(
                   title: cycleLabel(days),
-                  subtitle: preview != null ? 'Fees ${formatMoneyFixed(preview.gatewayFee + preview.commission + preview.commissionGst)} · GST inside ${formatMoneyFixed(preview.gstIncluded)}' : 'Check the rates above',
+                  subtitle: preview != null ? 'Fee ${formatMoneyFixed(preview.processingFee)} · GST inside ${formatMoneyFixed(preview.gstIncluded)}' : 'Check the rates above',
                   value: preview != null ? formatMoneyFixed(preview.vendorEarning) : '—',
                 );
               }),

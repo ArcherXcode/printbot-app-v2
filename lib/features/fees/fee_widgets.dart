@@ -96,8 +96,7 @@ class _TotalRow extends StatelessWidget {
 }
 
 /// Fee explainer and price calculator for shops (expoPrintbotApp components/fees/FeeCalculatorSheet.tsx): type a price
-/// (GST included), pick a payout cycle, and see GST inside → payment processing → payout amount → commission → GST on
-/// commission → "You receive". Rates come from `GET /fees`; the maths matches the API to the paisa. Each opening starts
+/// (GST included), pick a payout cycle, and see GST inside → processing fee → "You receive". Rates come from `GET /fees`; the maths matches the API to the paisa. Each opening starts
 /// from the shop's own [cycle]. Opened from sign-up, Account, Earnings and the shop's prices.
 Future<void> showFeeCalculatorSheet(BuildContext context, {int? cycle}) => showPbSheet<void>(
       context,
@@ -136,7 +135,7 @@ class _FeeCalculatorState extends ConsumerState<_FeeCalculator> {
 
     final Widget result;
     if (feesQuery.isLoading && fees == null) {
-      result = const SkeletonRows(key: ValueKey('loading'), count: 5);
+      result = const SkeletonRows(key: ValueKey('loading'), count: 4);
     } else if (fees == null) {
       result = PbBanner(
         key: const ValueKey('error'),
@@ -152,7 +151,7 @@ class _FeeCalculatorState extends ConsumerState<_FeeCalculator> {
           header: 'From a ${formatMoney(earnings.total)} order',
           lines: earningsLines(
             EarningsFigures.fromEarnings(earnings),
-            BreakdownRates(gstPercent: fees.gstPercent, gatewayFeePercent: fees.gatewayFeePercent, commissionPercent: rates.commissionPercent, cycle: _cycle),
+            BreakdownRates(gstPercent: fees.gstPercent, feePercent: rates.feePercent, cycle: _cycle),
           ),
           footer: 'Rates can change. Every order keeps the rates from when it was placed.',
         ),
@@ -162,10 +161,10 @@ class _FeeCalculatorState extends ConsumerState<_FeeCalculator> {
           children: [
             for (final entry in fees.cycles)
               Builder(builder: (context) {
-                final other = computeEarnings(earnings.total, FeeRates(gstPercent: fees.gstPercent, gatewayFeePercent: fees.gatewayFeePercent, commissionPercent: entry.commissionPercent));
+                final other = computeEarnings(earnings.total, FeeRates(gstPercent: fees.gstPercent, feePercent: entry.feePercent));
                 return ListRow(
                   title: entry.label,
-                  subtitle: '${formatPercent(entry.commissionPercent)} commission + GST',
+                  subtitle: '${formatPercent(entry.feePercent)} fee, GST included',
                   value: formatMoney(other.vendorEarning),
                   selected: entry.days == _cycle,
                   onPressed: () => setState(() => _cycle = entry.days),
@@ -215,7 +214,7 @@ class _FeeCalculatorState extends ConsumerState<_FeeCalculator> {
   }
 }
 
-/// The four payout cycles as a choice list: name, commission and what a ₹100 order pays the shop on that cycle (rates
+/// The four payout cycles as a choice list: name, fee and what a ₹100 order pays the shop on that cycle (rates
 /// from `GET /fees`). expoPrintbotApp components/fees/PayoutCycles.tsx `PayoutCycleOptions`: shop sign-up and the
 /// payout-cycle sheet. [inset] false is RN's `variant="plain"` (no side gutter).
 class PayoutCycleOptions extends ConsumerWidget {
@@ -296,7 +295,7 @@ Future<void> showPayoutCycleSheet(BuildContext context, {required int current, r
     title: 'Payout cycle',
     listenable: form,
     builder: (context) => Consumer(builder: (context, ref, _) {
-      final commission = ref.watch(feesProvider).value?.cycle(form.choice)?.commissionPercent;
+      final fee = ref.watch(feesProvider).value?.cycle(form.choice)?.feePercent;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
         Padding(
           padding: context.gutter,
@@ -305,7 +304,7 @@ Future<void> showPayoutCycleSheet(BuildContext context, {required int current, r
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
               if (form.error != null) PbBanner(tone: BannerTone.danger, text: form.error!),
               PbText(
-                'We pay you ${cycleSentence(form.choice)} for the orders collected in that time${commission != null ? ', with a ${formatPercent(commission)} commission (+ GST)' : ''}. Shorter cycles cost more.',
+                'We pay you ${cycleSentence(form.choice)} for the orders collected in that time${fee != null ? ', with a ${formatPercent(fee)} processing fee (GST included)' : ''}. Shorter cycles cost more.',
                 variant: TextVariant.callout,
                 tone: TextTone.textSecondary,
               ),

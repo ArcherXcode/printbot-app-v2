@@ -484,7 +484,7 @@ class _PayoutRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final badge = payoutBadge(payout['status'], payout['payout_status']);
     final gross = toFiniteNumber(payout['gross_amount']);
-    final fees = (toFiniteNumber(payout['gateway_fee']) ?? 0) + (toFiniteNumber(payout['commission']) ?? 0) + (toFiniteNumber(payout['commission_gst']) ?? 0);
+    final fees = processingFeeOf(payout) ?? 0;
     final adjustments = toFiniteNumber(payout['adjustments']) ?? 0;
     final offers = toFiniteNumber(payout['offer_discount']) ?? 0;
     final held = payoutHeld(payout);

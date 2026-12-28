@@ -30,8 +30,6 @@
 	<string>PrintBot uses the camera only when you choose to take a photo to print, such as a document or a passport photo.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>PrintBot opens your photo library only when you choose photos to print.</string>
-	<key>NSFaceIDUsageDescription</key>
-	<string>Unlock PrintBot with Face ID instead of typing your password.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

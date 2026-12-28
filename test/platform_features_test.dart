@@ -7,8 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:local_auth/local_auth.dart';
-import 'package:printbot/core/auth/biometrics.dart';
 import 'package:printbot/core/auth/jwt.dart';
 import 'package:printbot/core/auth/session.dart';
 import 'package:printbot/core/preferences.dart';
@@ -18,29 +16,7 @@ import 'package:printbot/ui/feedback.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The phone's biometric prompt, faked.
-class FakeLocalAuth implements LocalAuthentication {
-  bool succeed = true;
-  int prompts = 0;
-  List<BiometricType> types = [BiometricType.fingerprint];
-
-  @override
-  Future<bool> authenticate({required String localizedReason, Iterable<dynamic> authMessages = const [], bool biometricOnly = false, bool sensitiveTransaction = true, bool persistAcrossBackgrounding = false}) async {
-    prompts++;
-    return succeed;
-  }
-
-  @override
-  Future<bool> get canCheckBiometrics async => true;
-  @override
-  Future<bool> isDeviceSupported() async => true;
-  @override
-  Future<List<BiometricType>> getAvailableBiometrics() async => types;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-/// The API, faked: refresh and profile for unlock.
+/// The API, faked: refresh and profile.
 class FakeApi implements HttpClientAdapter {
   int refreshStatus = 200;
 
@@ -231,16 +207,13 @@ void main() {
     });
   });
 
-  group('biometric unlock', () {
-    late FakeLocalAuth auth;
+  group('opening the app', () {
     late FakeApi api;
 
-    Future<ProviderContainer> start({Map<String, Object> prefs = const {}, Map<String, String> secure = const {}}) async {
+    Future<ProviderContainer> start({Map<String, Object> prefs = const {}, Map<String, String> secure = const {}, int refreshStatus = 200}) async {
       SharedPreferences.setMockInitialValues(Map.of(prefs));
       FlutterSecureStorage.setMockInitialValues(Map.of(secure));
-      auth = FakeLocalAuth();
-      api = FakeApi();
-      BiometricsController.auth = auth;
+      api = FakeApi()..refreshStatus = refreshStatus;
       final container = ProviderContainer(overrides: [
         preferencesProvider.overrideWithValue(await SharedPreferences.getInstance()),
         httpAdapterProvider.overrideWithValue(api),
@@ -254,64 +227,24 @@ void main() {
     }
 
     const stored = {'printbot.refresh_token': 'r1'};
-    const enabled = {'printbot.biometrics_enabled': true, 'printbot.biometrics_account': 'u1', 'printbot.biometrics_name': 'Ananya'};
 
-    test('a stored session with unlock on opens locked, with the name, and nothing is refreshed yet', () async {
-      final c = await start(prefs: enabled, secure: stored);
-      expect(c.read(sessionProvider).status, SessionStatus.locked);
-      expect(c.read(sessionProvider).firstName, 'Ananya');
-      expect(auth.prompts, 0);
-    });
-
-    test('unlock asks for the fingerprint, then refreshes the session', () async {
-      final c = await start(prefs: enabled, secure: stored);
-      expect(await c.read(sessionProvider.notifier).unlock(), isNull);
-      expect(auth.prompts, 1);
-      expect(c.read(sessionProvider).status, SessionStatus.signedIn);
-    });
-
-    test('a cancelled prompt stays locked without a message', () async {
-      final c = await start(prefs: enabled, secure: stored);
-      auth.succeed = false;
-      expect(await c.read(sessionProvider.notifier).unlock(), '');
-      expect(c.read(sessionProvider).status, SessionStatus.locked);
-    });
-
-    test('a refused refresh ends the session and says to use the password', () async {
-      final c = await start(prefs: enabled, secure: stored);
-      api.refreshStatus = 401;
-      expect(await c.read(sessionProvider.notifier).unlock(), 'Your session has expired. Please sign in with your password.');
-      expect(c.read(sessionProvider).status, SessionStatus.signedOut);
-    });
-
-    test('clearLocal forgets the stored session', () async {
-      final c = await start(prefs: enabled, secure: stored);
-      await c.read(sessionProvider.notifier).clearLocal();
-      expect(c.read(sessionProvider).status, SessionStatus.signedOut);
-      expect(await c.read(tokenStoreProvider).readRefreshToken(), anyOf(isNull, isEmpty));
-    });
-
-    test('without unlock on, a stored session restores straight away', () async {
+    test('a stored session opens signed in, straight away', () async {
       final c = await start(secure: stored);
       expect(c.read(sessionProvider).status, SessionStatus.signedIn);
     });
 
-    test('another account signing in never inherits unlock', () async {
-      final c = await start(prefs: enabled);
-      await c.read(biometricsProvider.notifier).afterSignIn(account: 'someone-else', firstName: 'Rohan');
-      expect(c.read(biometricsProvider).enabled, isFalse);
+    test('fingerprint unlock switched on in an older version of the app is not asked for any more', () async {
+      final c = await start(
+        prefs: {'printbot.biometrics_enabled': true, 'printbot.biometrics_account': 'u1', 'printbot.biometrics_name': 'Ananya'},
+        secure: stored,
+      );
+      expect(c.read(sessionProvider).status, SessionStatus.signedIn);
     });
 
-    test('turning it on in Account asks first; cancelling leaves it off', () async {
-      final c = await start();
-      auth.succeed = false;
-      expect(await c.read(biometricsProvider.notifier).setEnabled(true, account: 'u1', name: 'Ananya'), isFalse);
-      expect(c.read(biometricsProvider).enabled, isFalse);
-      auth.succeed = true;
-      expect(await c.read(biometricsProvider.notifier).setEnabled(true, account: 'u1', name: 'Ananya'), isTrue);
-      expect(c.read(biometricsProvider).enabled, isTrue);
-      expect((await SharedPreferences.getInstance()).getBool('printbot.biometrics_enabled'), isTrue);
-      expect((await c.read(biometricsProvider.notifier).kind()).name, 'your fingerprint');
+    test('only a session PrintBot refuses (signed out everywhere, password changed) asks to sign in', () async {
+      final c = await start(secure: stored, refreshStatus: 401);
+      expect(c.read(sessionProvider).status, SessionStatus.signedOut);
+      expect(await c.read(tokenStoreProvider).readRefreshToken(), anyOf(isNull, isEmpty));
     });
   });
 }

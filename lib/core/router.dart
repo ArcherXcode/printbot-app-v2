@@ -155,11 +155,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       switch (session.status) {
         case SessionStatus.restoring:
           return path == '/splash' ? null : '/splash';
-        case SessionStatus.locked:
-          // The sign-in screen shows the password form under biometric unlock: its links (forgot password, create an
-          // account) and the two-step code after a password sign-in stay reachable.
-          if (path == '/login' || (_publicPaths.contains(path) && path != '/welcome')) return null;
-          return '/login';
         case SessionStatus.signedOut:
           if (_publicPaths.contains(path)) return null;
           return ref.read(welcomeSeenProvider) ? '/login' : '/welcome';
