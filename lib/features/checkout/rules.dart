@@ -339,7 +339,8 @@ List<String> describeSettings(DraftFile file, String? serviceType, CheckoutCatal
     parts.add(size?.label ?? s.photoSize?.replaceAll('_', ' ') ?? 'Photo');
     final finish = _optionLabel<PhotoFinishOption>(catalog?.photoFinishes, (o) => o.key, (o) => o.label, s.photoFinish);
     if (finish != null) parts.add(finish);
-    parts.add(copies == 1 ? '1 copy' : '$copies copies');
+    final inSets = (size?.photosPerCopy ?? 1) > 1;
+    parts.add(inSets ? (copies == 1 ? '1 sheet' : '$copies sheets') : (copies == 1 ? '1 copy' : '$copies copies'));
     if (size != null) parts.add('${size.photosPerCopy * copies} ${size.photosPerCopy * copies == 1 ? 'photo' : 'photos'}');
   } else {
     if (s.pageSize != null) parts.add(s.pageSize!);

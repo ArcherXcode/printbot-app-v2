@@ -186,6 +186,8 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
     final p = context.pb;
     final notes = widget.file.settings.notes ?? '';
     final photoSize = widget.catalog.photoSizes.where((s) => s.key == settings.photoSize).firstOrNull;
+    // Passport, stamp and visa photos are sold by the full sheet; larger prints one by one.
+    final inSets = isPhotos && (photoSize?.photosPerCopy ?? 1) > 1;
     return Container(
       decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border, width: 0.6))),
       padding: const EdgeInsets.all(16),
@@ -196,12 +198,12 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const PbText('Copies', variant: TextVariant.subheadStrong),
-                PbText(isPhotos ? 'Each copy is one sheet of photos' : 'Each copy prints all chosen pages', variant: TextVariant.caption, tone: TextTone.textSecondary),
+                PbText(inSets ? 'Sheets' : 'Copies', variant: TextVariant.subheadStrong),
+                PbText(inSets ? 'Minimum ${photoSize!.photosPerCopy} photos: one full sheet' : isPhotos ? 'Each copy is one photo' : 'Each copy prints all chosen pages', variant: TextVariant.caption, tone: TextTone.textSecondary),
               ]),
             ),
             const SizedBox(width: 12),
-            PbStepper(label: 'copies', value: copies, min: 1, max: maxCopies, onChanged: (value) => _update((s) => s.copyWith(copies: value))),
+            PbStepper(label: inSets ? 'sheets' : 'copies', value: copies, min: 1, max: maxCopies, onChanged: (value) => _update((s) => s.copyWith(copies: value))),
           ]),
         ),
         if (isPhotos && photoSize != null)
@@ -210,7 +212,7 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
             child: AnimatedSwitcher(
               duration: Motion.of(context, Motion.press),
               child: PbText(
-                'You get ${pluralize(photoSize.photosPerCopy * copies, 'photo')} ($copies × ${photoSize.photosPerCopy}).',
+                'You get ${pluralize(photoSize.photosPerCopy * copies, 'photo')}${inSets ? ' on ${pluralize(copies, 'sheet')} of ${photoSize.photosPerCopy}' : ''}.',
                 key: ValueKey('$copies-${photoSize.key}'),
                 variant: TextVariant.footnote,
                 tone: TextTone.textSecondary,
@@ -410,6 +412,8 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
 
   List<Widget> _photoOptions(PrintSettings settings) {
     final catalog = widget.catalog;
+    final sets = catalog.photoSizes.any((size) => size.key == settings.photoSize && size.photosPerCopy > 1);
+    final unit = sets ? 'sheet' : 'copy';
     return [
       _Section(
         label: 'Photo size',
@@ -422,7 +426,7 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
                 onChange: (next) => _update((s) => s.copyWith(photoSize: next)),
                 choices: [
                   for (final size in catalog.photoSizes)
-                    Choice(value: size.key, label: size.label, hint: '1 copy = ${size.photosPerCopy} photo${size.photosPerCopy == 1 ? '' : 's'} · ${formatMoney(size.pricePerCopy)}'),
+                    Choice(value: size.key, label: size.label, hint: '${size.photosPerCopy == 1 ? '1 photo' : 'Sheet of ${size.photosPerCopy} photos'} · ${formatMoney(size.pricePerCopy)}'),
                 ],
               ),
       ),
@@ -434,7 +438,7 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
             value: settings.photoFinish,
             onChange: (next) => _update((s) => s.copyWith(photoFinish: next)),
             choices: [
-              for (final finish in catalog.photoFinishes) Choice(value: finish.key, label: finish.label, hint: finish.pricePerCopy > 0 ? '+${formatMoney(finish.pricePerCopy)}/copy' : 'Included'),
+              for (final finish in catalog.photoFinishes) Choice(value: finish.key, label: finish.label, hint: finish.pricePerCopy > 0 ? '+${formatMoney(finish.pricePerCopy)}/$unit' : 'Included'),
             ],
           ),
         ),

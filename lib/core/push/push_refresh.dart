@@ -55,8 +55,8 @@ void refreshForPush(ProviderContainer container, String? type, String? orderId) 
     container.invalidate(supportTicketsProvider);
     container.invalidate(supportTicketProvider);
   }
-  // A live chat reply: Help's "Chat with us" shows the unread count.
-  if (isChatReply(type)) container.invalidate(chatOverviewProvider);
+  // A live chat reply: Help's "Chat with us" shows the unread count. Solving a request also ends its chat.
+  if (isChatReply(type) || isSupportUpdate(type)) container.invalidate(chatOverviewProvider);
   // Orders took stock: the shop's stationery list is out of date (["vendor", "catalog", "stationery"]).
   if (isStockAlert(type)) container.invalidate(vendor.myStationeryProvider);
 }

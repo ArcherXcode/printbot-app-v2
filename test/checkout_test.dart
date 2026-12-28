@@ -187,7 +187,7 @@ void main() {
       final file = uploadedFile('a').copyWith(settings: const PrintSettings(pageSize: 'A4', color: 'color', copies: 2, pageSelection: '1-3', sides: 'double', bindingType: 'staple', paperType: 'bond_paper', notes: 'Staple'));
       expect(describeSettings(file, 'NORMAL_PRINT', c), ['A4', 'Colour', 'Pages 1–3 · 3 of 12 pages', '2 copies', 'Both sides', 'Staple', 'Bond', 'Note added']);
       final photo = uploadedFile('p', kind: DraftFileKind.image).copyWith(settings: const PrintSettings(photoSize: 'passport_photo', photoFinish: 'glossy', copies: 2));
-      expect(describeSettings(photo, 'PASSPORT_PHOTOS', c), ['Passport (35×45 mm)', 'Glossy', '2 copies', '16 photos']);
+      expect(describeSettings(photo, 'PASSPORT_PHOTOS', c), ['Passport (35×45 mm)', 'Glossy', '2 sheets', '16 photos']);
     });
 
     test('a file blocks the order until it is uploaded and its pages exist', () {
@@ -666,11 +666,11 @@ void main() {
           ],
         });
 
-    Future<void> show(WidgetTester tester, Widget screen, {List<DraftFile>? files, List<SharedFile> shared = const [], PbDesign? design}) async {
+    Future<void> show(WidgetTester tester, Widget screen, {List<DraftFile>? files, List<SharedFile> shared = const [], PbDesign? design, String serviceType = 'NORMAL_PRINT'}) async {
       final draft = CheckoutState(
         draftId: '1',
         vendor: const DraftVendor(id: 'v1', name: 'Sharma Xerox'),
-        serviceType: 'NORMAL_PRINT',
+        serviceType: serviceType,
         files: files ?? [uploadedFile('a', expiresAt: future)],
       );
       SharedPreferences.setMockInitialValues({CheckoutController.storageKey: jsonEncode(draft.toJson())});
@@ -727,6 +727,19 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
       }
       expect(find.text('Change settings'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Options: passport photos are ordered by the full sheet', (tester) async {
+      tester.view.physicalSize = const Size(1080, 4200);
+      addTearDown(tester.view.reset);
+      final photo = uploadedFile('p', kind: DraftFileKind.image).copyWith(settings: const PrintSettings(photoSize: 'passport_photo', photoFinish: 'glossy', copies: 1));
+      await show(tester, const OptionsScreen(), files: [photo], serviceType: 'PASSPORT_PHOTOS');
+      expect(find.textContaining('Sheet of 8 photos · '), findsOneWidget);
+      expect(find.text('Sheets'), findsOneWidget);
+      expect(find.text('Copies'), findsNothing);
+      expect(find.text('Minimum 8 photos: one full sheet'), findsOneWidget);
+      expect(find.text('You get 8 photos on 1 sheet of 8.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

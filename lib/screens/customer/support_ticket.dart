@@ -109,6 +109,8 @@ class _SupportTicketScreenState extends ConsumerState<SupportTicketScreen> with 
       await updateSupportTicketStatus(ref.read(apiClientProvider), widget.ticketId, next);
       Toasts.success(done);
       ref.invalidate(supportTicketsProvider);
+      // A solved request's chat ends with it.
+      ref.invalidate(chatOverviewProvider);
       ref.invalidate(supportTicketProvider(widget.ticketId));
     } on ApiError catch (error) {
       Toasts.error("Couldn't change this conversation", description: error.message);

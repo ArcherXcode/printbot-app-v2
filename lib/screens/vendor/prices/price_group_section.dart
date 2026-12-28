@@ -154,7 +154,7 @@ class _PriceRow extends StatelessWidget {
     final p = context.pb;
     final name = item.isNew ? customerLabel(optionKeyFromLabel(item.label)) : (item.label.isNotEmpty ? item.label : customerLabel(item.key));
     final photos = item.photosPerCopy != null ? num.tryParse(item.photosPerCopy!) : null;
-    final subtitle = item.isNew ? 'New · not saved yet' : (photos != null && photos != 0 ? '${pluralize(photos, 'photo')} per copy' : null);
+    final subtitle = item.isNew ? 'New · not saved yet' : (photos != null && photos != 0 ? (photos == 1 ? '1 photo' : 'Sheet of ${pluralize(photos, 'photo')}') : null);
     final rowErrors = <String>[];
     for (final message in [errors['${item.uid}:label'], errors['${item.uid}:photos'], for (final field in fields) errors['${item.uid}:${field.api}']]) {
       if (message != null && message.isNotEmpty && !rowErrors.contains(message)) rowErrors.add(message);
