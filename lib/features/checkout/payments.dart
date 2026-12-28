@@ -7,13 +7,16 @@ import '../../core/api/json.dart';
 /// What the Review screen showed: the payment is created for that total and with the coupon that quote applied, and
 /// the server refuses it if either has changed since (COUPON_* or PRICE_CHANGED).
 class ReviewedPrice {
-  const ReviewedPrice({required this.total, required this.couponCode});
+  const ReviewedPrice({required this.total, required this.couponCode, this.acceptClosed = false});
 
   /// The total on the Pay button (rupees).
   final double total;
 
   /// The code the Review quote applied; null without one.
   final String? couponCode;
+
+  /// Review said the shop is closed, and the customer pays all the same.
+  final bool acceptClosed;
 }
 
 ({DateTime at, ReviewedPrice price})? _armed;

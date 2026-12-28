@@ -49,7 +49,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     super.dispose();
   }
 
-  /// The server refuses a payment while the shop is closed (SHOP_CLOSED): ask again every 30 s until it opens.
+  /// Asked again every 30 s while the shop is closed, so the notice goes when it opens.
   void _pollShop(String vendorId, bool closed) {
     if (closed && _shopPoll == null) {
       _shopPoll = Timer.periodic(const Duration(seconds: 30), (_) => ref.invalidate(checkoutVendorProvider(vendorId)));
@@ -67,14 +67,14 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     }
   }
 
-  Future<void> _pay(double total, String? couponCode) async {
+  Future<void> _pay(double total, String? couponCode, {required bool closed}) async {
     // A double tap must not open two payments.
     if (_opening) return;
     // Never queued: paying offline is refused now.
     if (refuseOffline(ref.read(networkStatusProvider), 'Paying', result: 'Nothing was charged.')) return;
     _opening = true;
     // Pay for exactly what this quote shows: its total and the coupon it applied.
-    armPayIntent(ReviewedPrice(total: total, couponCode: couponCode));
+    armPayIntent(ReviewedPrice(total: total, couponCode: couponCode, acceptClosed: closed));
     await context.push('/checkout/pay');
     _opening = false;
   }
@@ -110,9 +110,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
 
     final address = shop != null ? joinAddress([shop.json['address_line_1'], shop.json['address_line_2'], shop.json['city']]) : '';
     final eta = formatTurnaround(shop?.json['estimated_wait_minutes']);
-    final openState = vendorOpenState(shop?.json['is_open'], shop?.json['is_open_now']);
-    final closed = shop != null && openState != OpenTone.open;
-    final opens = openState == OpenTone.closedNow ? formatShopTime(shop?.openingTime)?.toLowerCase() : null;
+    final closed = shop != null && !shop.openNow;
+    final closedNotice = closedShopNotice(shop?.opensAt);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _pollShop(vendor.id, closed);
     });
@@ -122,9 +121,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         ? "You're offline. Paying needs an internet connection."
         : unresolved != null
         ? 'You can pay once we know about your earlier payment.'
-        : closed
-            ? 'You can pay once the shop opens${opens != null ? ' at $opens' : ''}.'
-            : error != null
+        : error != null
                 ? null
                 : payload == null
                     ? (stationeryOnly ? 'Add at least one item to pay.' : 'Finish uploading your files to pay.')
@@ -148,7 +145,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             size: ButtonSize.lg,
             fullWidth: true,
             loading: payload != null && updating && error == null,
-            onPressed: !online || !draftQuote.canPay || unresolved != null || closed ? null : () => _pay(quote!.total, quote.coupon?.code),
+            onPressed: !online || !draftQuote.canPay || unresolved != null ? null : () => _pay(quote!.total, quote.coupon?.code, closed: closed),
           ),
         ],
       ),
@@ -168,8 +165,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             PbBanner(
               inset: true,
               tone: BannerTone.warning,
-              title: opens != null ? 'Closed now · Opens $opens' : 'This shop is closed right now',
-              text: 'Your order stays here. You can pay once the shop opens.',
+              title: closedNotice.title,
+              text: closedNotice.text,
             ),
           if (serviceType == 'LEGAL_DOCUMENTS') EncryptedBanner(shopName: vendor.name),
 

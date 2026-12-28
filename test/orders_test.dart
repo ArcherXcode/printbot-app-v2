@@ -85,6 +85,11 @@ void main() {
 
     test('status sentences with and without an ETA', () {
       expect(statusSentence(order('PAID', {'queue': {'orders_ahead': 2, 'estimated_wait_minutes': 12}})), 'Waiting for Sharma Xerox to accept your order. Usually ready in about 12 min.');
+      final waiting = {'closed_when_placed': true, 'shop_opened_at': null, 'vendor': {'business_legal_name': 'Sharma Xerox', 'is_open_now': false, 'opens_at': '9:00 am'}};
+      expect(statusSentence(order('PAID', waiting)), 'Sharma Xerox is closed. It opens at 9:00 am and checks your order in its first hour.');
+      expect(progressSentence(order('PAID', waiting)), contains('full refund'));
+      expect(statusSentence(order('PAID', {...waiting, 'vendor': {'business_legal_name': 'Sharma Xerox', 'is_open_now': false, 'opens_at': null}})), 'Sharma Xerox is closed. It checks your order once it opens again.');
+      expect(statusSentence(order('PAID', {...waiting, 'shop_opened_at': '2026-12-29T03:30:00.000Z'})), 'Waiting for Sharma Xerox to accept your order.');
       expect(statusSentence(order('ACCEPTED')), 'Sharma Xerox accepted your order and will start printing soon.');
       expect(statusSentence(order('ACCEPTED', {'queue': {'estimated_wait_minutes': 100}})), 'Sharma Xerox accepted your order — ready in about 1.7 h.');
       expect(statusSentence(order('PRINTING')), 'The shop is printing your order.');

@@ -28,6 +28,16 @@ Future<bool> sendEmail(String? address) async {
   }
 }
 
+/// The website's how-to video, with its steps, in a browser view over the app. False when nothing can open it.
+Future<bool> openHowToVideo({required bool forShops}) async {
+  final page = Uri.parse('https://www.printbot.cloud/videos/${forShops ? 'print-shops' : 'customers'}');
+  try {
+    return await launchUrl(page, mode: LaunchMode.inAppBrowserView) || await launchUrl(page, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Turn-by-turn directions in the maps app (Android `geo:`, iOS `maps://`), else Google Maps in the browser.
 Future<bool> openDirections(Object? latitude, Object? longitude, String label) async {
   final lat = toFiniteNumber(latitude), lng = toFiniteNumber(longitude);

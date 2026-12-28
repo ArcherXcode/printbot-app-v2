@@ -42,5 +42,11 @@ abstract final class AppConfig {
   }
 
   static const Duration requestTimeout = Duration(seconds: 30);
-  static const Duration uploadTimeout = Duration(minutes: 5);
+
+  /// The largest file the server takes (its MAX_UPLOAD_MB).
+  static const int maxUploadMb = 150;
+  static const int maxUploadBytes = maxUploadMb * 1024 * 1024;
+
+  /// For one whole file: 150 MB at about 1 Mbit/s.
+  static const Duration uploadTimeout = Duration(minutes: 20);
 }

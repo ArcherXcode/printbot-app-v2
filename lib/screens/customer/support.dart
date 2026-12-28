@@ -60,6 +60,10 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
       if (!await sendEmail(supportEmail) && context.mounted) notify(context, 'No email app found', 'Write to $supportEmail.');
     }
 
+    Future<void> video() async {
+      if (!await openHowToVideo(forShops: isShop) && context.mounted) notify(context, "Can't open the video", 'Watch it at www.printbot.cloud/videos.');
+    }
+
     final Widget list;
     if (query.isLoading && !query.hasValue) {
       list = const SkeletonRows(key: ValueKey('loading'), count: 3, withLeading: true);
@@ -111,6 +115,15 @@ class _SupportScreenState extends ConsumerState<SupportScreen> with ReloadOnResu
         // The chat that is open, if any (a new one starts from a support request).
         if (chatOn) const ActiveChatCard(),
         SmoothSwitcher(child: list),
+        ListSection(children: [
+          ListRow(
+            icon: LucideIcons.circle_play,
+            iconTone: TileTone.brand,
+            title: isShop ? 'Watch how to run your shop' : 'Watch how to print',
+            subtitle: 'A short video with every step',
+            onPressed: video,
+          ),
+        ]),
         ListSection(header: 'Email us', footer: hours == null ? supportHours : '$hours IST, except national holidays', children: [
           ListRow(icon: LucideIcons.mail, iconTone: TileTone.brand, title: supportEmail, onPressed: email, chevron: false, tint: true, semanticLabel: 'Email $supportEmail'),
         ]),

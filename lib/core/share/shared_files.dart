@@ -10,10 +10,10 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import '../../ui/feedback.dart';
 import '../auth/jwt.dart';
 import '../auth/session.dart';
+import '../config.dart';
 
 const _docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const maxSharedFiles = 10;
-const _maxUploadBytes = 50 * 1024 * 1024;
 
 /// A file another app shared to PrintBot (WhatsApp, Mail, Gmail, Files, Photos), waiting for a shop
 /// (expoPrintbotApp lib/share/sharedFiles.ts). The share plugin copies it to the app's cache, so [path] is a real file.
@@ -36,7 +36,7 @@ class SharedFile {
   return null;
 }
 
-/// Keeps what PrintBot can print (PDF, Word .docx, photos up to 50 MB, at most 10) and says why the rest was left out.
+/// Keeps what PrintBot can print (PDF, Word .docx, photos up to 150 MB, at most 10) and says why the rest was left out.
 /// [sizeOf] is the file size (null when unknown).
 ({List<SharedFile> files, List<String> skipped}) classifySharedFiles(List<({String path, String? mimeType})> input, {int? Function(String path)? sizeOf}) {
   final files = <SharedFile>[];
@@ -50,8 +50,8 @@ class SharedFile {
       continue;
     }
     final size = sizeOf?.call(item.path);
-    if (size != null && size > _maxUploadBytes) {
-      skipped.add('$name: larger than 50 MB');
+    if (size != null && size > AppConfig.maxUploadBytes) {
+      skipped.add('$name: larger than ${AppConfig.maxUploadMb} MB');
       continue;
     }
     if (files.length >= maxSharedFiles) {

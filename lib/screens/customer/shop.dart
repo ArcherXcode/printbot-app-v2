@@ -10,6 +10,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/models.dart';
 import '../../features/checkout/checkout_state.dart';
+import '../../features/checkout/rules.dart' show closedShopNotice;
 import '../../features/discovery/discovery_data.dart';
 import '../../features/discovery/shops.dart';
 import '../../features/offline/offline.dart';
@@ -175,8 +176,9 @@ class _ShopBody extends ConsumerWidget {
     final address = joinAddress([v['address_line_1'], v['address_line_2'], v['city']]);
     final hours = formatShopHours(asString(v['opening_time']), asString(v['closing_time']));
     final statusPill = isOpen ? 'Open' : (opening != null ? 'Closed' : open.label);
-    // Closed all the same with all-day hours: the shop paused orders, so there's no opening time to give.
-    final hoursLine = isOpen ? hours : (opening != null && hours != 'All day' ? 'Opens ${opening.toLowerCase()}' : null);
+    // Switched off by the shop: there's no opening time to give.
+    final opens = vendor.opensAt;
+    final hoursLine = isOpen ? hours : (opens != null ? 'Opens $opens' : null);
     final rated = ratingCount > 0 && rating != null;
     final ready = eta != null && isOpen ? '~$eta' : null;
 
@@ -234,8 +236,8 @@ class _ShopBody extends ConsumerWidget {
           PbBanner(
             inset: true,
             tone: BannerTone.warning,
-            title: hoursLine != null ? 'Closed now · $hoursLine' : 'Closed right now',
-            text: 'You can get your order ready now, and pay once the shop opens.',
+            title: closedShopNotice(vendor.opensAt).title,
+            text: closedShopNotice(vendor.opensAt).text,
           ),
       ], 12)),
       // The offers strip (a design file may hide it: `sections.shop.offers`).

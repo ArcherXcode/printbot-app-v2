@@ -347,7 +347,7 @@ void accountScreenTests() {
     testWidgets('shop: shop rows, offers running, legal documents, payout cycle and calculator', (tester) async {
       await _pumpSettings(tester, 'VENDOR');
       expect(find.text('Your account, shop and payouts.'), findsOneWidget);
-      expect(find.text('Open for orders'), findsOneWidget);
+      expect(find.text('Shop open'), findsOneWidget);
       expect(find.text('09:00–21:00'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Status'), 200, scrollable: _scrollable());
       expect(find.text('1 running'), findsOneWidget);

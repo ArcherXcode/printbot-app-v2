@@ -28,6 +28,10 @@ typedef NotificationKind = ({IconData icon, TileTone tone, String? title});
 /// titles the server sends, so the list reads like the notification the person received.
 const Map<String, NotificationKind> _kinds = {
   'order.new': (icon: LucideIcons.shopping_bag, tone: TileTone.brand, title: 'New order received'),
+  'order.new_closed': (icon: LucideIcons.shopping_bag, tone: TileTone.neutral, title: "New order while you're closed"),
+  'order.opening': (icon: LucideIcons.shopping_bag, tone: TileTone.warning, title: 'Orders from while you were closed'),
+  'order.opening_reminder': (icon: LucideIcons.clock, tone: TileTone.warning, title: 'Orders still waiting for you'),
+  'order.shop_open': (icon: LucideIcons.store, tone: TileTone.success, title: 'The shop is open'),
   'payment.success': (icon: LucideIcons.credit_card, tone: TileTone.success, title: 'Payment received'),
   'order.accepted': (icon: LucideIcons.clipboard_check, tone: TileTone.brand, title: 'Order accepted'),
   'order.printing': (icon: LucideIcons.printer, tone: TileTone.brand, title: 'Printing started'),

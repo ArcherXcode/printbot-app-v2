@@ -23,8 +23,21 @@ String _shopName(Json order) {
   return name == null || name.isEmpty ? 'The shop' : name;
 }
 
+/// Paid while the shop was closed, and it hasn't opened since.
+bool waitsForOpening(Json order) =>
+    normalizeStatus(order['status']) == 'PAID' &&
+    asBool(order['closed_when_placed']) == true &&
+    order['shop_opened_at'] == null &&
+    asBool(asJson(order['vendor'])['is_open_now']) == false;
+
 /// `statusSentence`: the plain sentence for the top of the order screen.
 String statusSentence(Json order) {
+  if (waitsForOpening(order)) {
+    final opens = asString(asJson(order['vendor'])['opens_at']);
+    return opens != null
+        ? '${_shopName(order)} is closed. It opens at $opens and checks your order in its first hour.'
+        : '${_shopName(order)} is closed. It checks your order once it opens again.';
+  }
   final eta = formatEta(orderEtaMinutes(order));
   final shop = _shopName(order);
   switch (normalizeStatus(order['status'])) {
@@ -56,6 +69,7 @@ String statusSentence(Json order) {
 String? progressSentence(Json order) {
   final status = normalizeStatus(order['status']);
   if (!const ['PAID', 'ACCEPTED', 'PRINTING'].contains(status)) return null;
+  if (waitsForOpening(order)) return "${statusSentence(order)} You get a full refund if it rejects it, or if it isn't ready within 24 hours of paying.";
   String? queue;
   if (order['queue'] is Map && status != 'PRINTING') {
     final ahead = asInt(asJson(order['queue'])['orders_ahead']) ?? 0;

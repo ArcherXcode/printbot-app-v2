@@ -142,7 +142,7 @@ ShopRowData toShopRow(Json item, [Coords? origin]) {
     isOpen: open.tone == OpenTone.open,
     opensAt: open.tone == OpenTone.open
         ? null
-        : (opening != null && !isAllDayHours(asString(item['opening_time']), asString(item['closing_time'])) ? 'Opens $opening' : 'Closed'),
+        : (open.tone == OpenTone.closedNow && opening != null && !isAllDayHours(asString(item['opening_time']), asString(item['closing_time'])) ? 'Opens $opening' : 'Closed'),
     rating: toFiniteNumber(item['rating']),
     ratingCount: toFiniteNumber(item['rating_count'])?.round() ?? 0,
     distance: formatDistance(distanceKm),

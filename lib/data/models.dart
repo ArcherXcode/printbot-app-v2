@@ -1,4 +1,5 @@
 import '../core/api/json.dart';
+import '../features/checkout/rules.dart' show formatShopTime;
 
 /// Service types, as the API names them (expoPrintbotApp lib/assetHooksApis/cataloge/api.ts `ServiceType`).
 enum ServiceType {
@@ -35,6 +36,8 @@ class Vendor {
   /// "Open now" · "Closed now" (switched on, outside hours) · "Closed".
   String get openLabel => openNow ? 'Open now' : (switchedOn ? 'Closed now' : 'Closed');
   String? get openingTime => asString(json['opening_time']);
+  /// While the shop is closed: when it opens ("9:00 am"). Null when it's open, or switched off (nobody knows then).
+  String? get opensAt => !openNow && switchedOn ? formatShopTime(openingTime)?.toLowerCase() : null;
   String? get closingTime => asString(json['closing_time']);
   double? get rating => asDouble(json['rating']);
   int get ratingCount => asInt(json['rating_count']) ?? 0;

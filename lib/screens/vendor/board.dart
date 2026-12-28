@@ -136,7 +136,7 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
       await ref.read(vendorApiProvider).updateBusiness({'is_open': next});
       Toasts.success(
         next ? 'Shop is open' : 'Shop is closed',
-        description: !next ? 'New orders are paused.' : (opensAt != null ? 'Customers can order from $opensAt.' : 'Customers can order now.'),
+        description: !next ? shopClosedNote : (opensAt != null ? 'Your opening hours start at $opensAt.' : 'Customers can order now.'),
       );
       await ref.read(sessionProvider.notifier).refreshProfile().catchError((_) {});
     } catch (error) {
@@ -191,6 +191,7 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
     final noPrices = status == 'approved' && vendorId != null && ref.watch(shopHasPricesProvider(vendorId)).value == false;
     final shopName = (asString(vendor?['business_legal_name']) ?? '').trim().isNotEmpty ? asString(vendor?['business_legal_name'])!.trim() : 'Your shop';
     final visible = byColumn[_column]!;
+    final placedClosed = byColumn['PAID']!.where((order) => asBool(order['closed_when_placed']) == true).length;
 
     final openState = !isOpen ? 'Closed' : (opensAt != null ? 'Outside opening hours' : 'Open for orders');
     // The voltrack page header: "Orders", whether the shop takes orders as a tag, the shop's name.
@@ -208,10 +209,10 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
         isOpen: isOpen,
         title: openState,
         text: !isOpen
-            ? "Customers can't place new orders."
+            ? shopClosedNote
             : noPrices
                 ? 'Set your prices to get orders.'
-                : (opensAt != null ? 'Customers can order from $opensAt.' : 'Customers can order now.'),
+                : (opensAt != null ? 'You open at $opensAt. Customers can already order.' : 'Customers can order now.'),
         onChanged: _updatingShop || vendor == null ? null : (next) => _toggleOpen(next, opensAt),
       ),
       Padding(
@@ -256,7 +257,7 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
               icon: _emptyIcon[_column],
               tone: _column == 'READY' ? TileTone.success : TileTone.brand,
               title: boardEmptyText[_column]!,
-              message: _column == 'PAID' ? (!isOpen ? 'The shop is closed.' : (opensAt != null ? 'Customers can order from $opensAt.' : 'New orders appear here with a sound.')) : null,
+              message: _column == 'PAID' ? (!isOpen || opensAt != null ? 'Orders placed while you are closed wait here.' : 'New orders appear here with a sound.') : null,
             );
     } else {
       list = AnimatedItems(
@@ -327,6 +328,13 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
             actionLabel: 'Set prices',
             onAction: () => context.push('/prices'),
           ),
+        if (placedClosed > 0)
+          PbBanner(
+            inset: true,
+            tone: BannerTone.warning,
+            title: placedClosed == 1 ? '1 order came in while you were closed' : '$placedClosed orders came in while you were closed',
+            text: 'Check the files and accept or reject ${placedClosed == 1 ? 'it' : 'them'} in your first hour after opening. The customer gets a full refund if you reject.',
+          ),
         offlineNotice(ref, const [vendorBoardSlot], note: shopOfflineNote),
         if (failed && orders.isEmpty)
           PbBanner(inset: true, tone: BannerTone.danger, text: "Couldn't load orders. Check your connection.", actionLabel: 'Try again', onAction: () => ref.invalidate(openVendorOrdersProvider)),
@@ -373,7 +381,7 @@ class _OpenRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            PbSwitch(semanticLabel: 'Open for orders', value: isOpen, onChanged: onChanged),
+            PbSwitch(semanticLabel: 'Shop open', value: isOpen, onChanged: onChanged),
           ]),
         ),
       );

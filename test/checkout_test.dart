@@ -666,7 +666,7 @@ void main() {
           ],
         });
 
-    Future<void> show(WidgetTester tester, Widget screen, {List<DraftFile>? files, List<SharedFile> shared = const [], PbDesign? design, String serviceType = 'NORMAL_PRINT'}) async {
+    Future<void> show(WidgetTester tester, Widget screen, {List<DraftFile>? files, List<SharedFile> shared = const [], PbDesign? design, String serviceType = 'NORMAL_PRINT', Json shop = const {}}) async {
       final draft = CheckoutState(
         draftId: '1',
         vendor: const DraftVendor(id: 'v1', name: 'Sharma Xerox'),
@@ -681,7 +681,7 @@ void main() {
           preferencesProvider.overrideWithValue(prefs),
           quoteFetcherProvider.overrideWithValue((vendorId, payload) async => answer(payload)),
           checkoutCatalogProvider.overrideWith((ref, id) async => catalog()),
-          checkoutVendorProvider.overrideWith((ref, id) async => Vendor({'id': 'v1', 'business_legal_name': 'Sharma Xerox', 'is_open': true, 'is_open_now': true, 'estimated_wait_minutes': 15, 'address_line_1': 'MG Road'})),
+          checkoutVendorProvider.overrideWith((ref, id) async => Vendor({'id': 'v1', 'business_legal_name': 'Sharma Xerox', 'is_open': true, 'is_open_now': true, 'estimated_wait_minutes': 15, 'address_line_1': 'MG Road', ...shop})),
         ],
         child: MaterialApp(theme: buildTheme(Brightness.light, design), home: Consumer(builder: (context, ref, _) {
           if (shared.isNotEmpty && ref.read(sharedFilesProvider).files.isEmpty) {
@@ -788,6 +788,19 @@ void main() {
       expect(find.text('Offers'), findsOneWidget);
       expect(find.text('WELCOME50'), findsOneWidget);
       expect(find.text('Usually ready in about 15 min'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Review while the shop is closed: it says so, and the customer can still pay', (tester) async {
+      await show(tester, const ReviewScreen(), shop: {'is_open_now': false, 'opening_time': '09:00:00', 'closing_time': '21:00:00'});
+      expect(find.text('Closed now · Opens at 9:00 am'), findsOneWidget);
+      expect(find.textContaining('first hour after opening'), findsOneWidget);
+      expect(tester.widget<PbButton>(find.ancestor(of: find.text('Pay ₹100'), matching: find.byType(PbButton))).onPressed, isNotNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, const ReviewScreen(), shop: {'is_open': false, 'is_open_now': false, 'opening_time': '09:00:00', 'closing_time': '21:00:00'});
+      expect(find.text("Closed, and we don't know when it opens"), findsOneWidget);
+      expect(find.textContaining('9:00 am'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

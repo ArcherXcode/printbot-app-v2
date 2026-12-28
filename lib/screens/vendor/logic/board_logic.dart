@@ -34,6 +34,9 @@ bool canReject(Object? status) {
 }
 
 /// The board's segments, in order.
+/// What closing the shop does (the Open/Closed switch).
+const shopClosedNote = "Customers see that you're closed. They can still order, and you check those orders when you open.";
+
 const boardColumns = [('PAID', 'New'), ('ACCEPTED', 'Accepted'), ('PRINTING', 'Printing'), ('READY', 'Ready')];
 
 String columnLabel(String column) => boardColumns.firstWhere((c) => c.$1 == column, orElse: () => (column, column)).$2;

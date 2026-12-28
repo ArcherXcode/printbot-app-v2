@@ -628,7 +628,7 @@ Future<void> showShopDetailsSheet(BuildContext context, WidgetRef ref, Json vend
               PbTextField(label: 'Opens at', icon: LucideIcons.clock, controller: form.opening, placeholder: '09:00', keyboardType: TextInputType.datetime),
               PbTextField(label: 'Closes at', icon: LucideIcons.clock, controller: form.closing, placeholder: '21:00', keyboardType: TextInputType.datetime),
             ),
-            const PbText('Customers can’t order outside these hours. Use “Open for orders” for breaks.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
+            const PbText('Outside these hours customers see that you’re closed. They can still order, and you accept or reject those orders in your first hour. Use “Shop open” for breaks.', variant: TextVariant.footnote, tone: TextTone.textTertiary),
           ]),
         ),
       ], 24)),

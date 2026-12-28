@@ -100,7 +100,7 @@ void main() {
         (path: '/cache/logo.svg', mimeType: 'image/svg+xml'),
         (path: '/cache/readme.txt', mimeType: 'text/plain'),
         (path: '/cache/huge.pdf', mimeType: 'application/pdf'),
-      ], sizeOf: (path) => path.endsWith('huge.pdf') ? 60 * 1024 * 1024 : 1000);
+      ], sizeOf: (path) => path.endsWith('huge.pdf') ? 150 * 1024 * 1024 + 1 : (path.endsWith('lease.docx') ? 150 * 1024 * 1024 : 1000));
       expect(result.files.map((f) => (f.name, f.isImage, f.mimeType)), [
         ('Notes week 1.pdf', false, 'application/pdf'),
         ('lease.docx', false, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
@@ -109,7 +109,7 @@ void main() {
       expect(result.skipped, [
         'logo.svg: PrintBot prints PDF, Word (.docx) and photos',
         'readme.txt: PrintBot prints PDF, Word (.docx) and photos',
-        'huge.pdf: larger than 50 MB',
+        'huge.pdf: larger than 150 MB',
       ]);
     });
 

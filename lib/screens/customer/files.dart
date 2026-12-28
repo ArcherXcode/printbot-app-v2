@@ -5,6 +5,7 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config.dart';
 import '../../core/format.dart';
 import '../../core/share/shared_files.dart';
 import '../../core/theme/app_theme.dart';
@@ -206,7 +207,7 @@ class _FilesScreenState extends ConsumerState<FilesScreen> {
       if (acceptsDocuments && !photoPrints) 'PDF',
       if (acceptsDocuments && !photoPrints) 'Word (.docx)',
       if (acceptsImages) photoPrints ? 'Any photo from your phone' : 'Photos',
-      if (acceptsDocuments && !photoPrints) 'Up to 50 MB each',
+      if (acceptsDocuments && !photoPrints) 'Up to ${AppConfig.maxUploadMb} MB each',
     ];
 
     final pages = files.fold<int>(0, (sum, f) => sum + (f.kind == DraftFileKind.document ? f.uploaded?.pageCount ?? 0 : 0));

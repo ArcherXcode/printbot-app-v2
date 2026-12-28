@@ -5,12 +5,12 @@ import 'package:uuid/uuid.dart';
 
 import 'draft.dart';
 import 'photo.dart';
+import '../../core/config.dart';
 import '../../core/share/shared_files.dart';
 
 /// expoPrintbotApp lib/checkout/pickers.ts: documents from the system picker, photos from the photo picker or the
 /// camera, as draft files ready to upload.
 
-const maxUploadBytes = 50 * 1024 * 1024;
 const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const documentMimeTypes = ['application/pdf', docxMime];
 
@@ -82,8 +82,8 @@ Future<PickResult> pickDocuments(PrintSettings settings) async {
       continue;
     }
     final size = asset.lengthSync() ?? await asset.length();
-    if (size != null && size > maxUploadBytes) {
-      skipped.add('${asset.name}: larger than 50 MB');
+    if (size != null && size > AppConfig.maxUploadBytes) {
+      skipped.add('${asset.name}: larger than ${AppConfig.maxUploadMb} MB');
       continue;
     }
     files.add(_draft(kind: DraftFileKind.document, name: asset.name, mimeType: mime, path: asset.path ?? asset.xFile.path, size: size, settings: settings));

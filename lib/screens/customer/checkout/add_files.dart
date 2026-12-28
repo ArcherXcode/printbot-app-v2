@@ -25,7 +25,7 @@ class DropZone extends StatelessWidget {
   /// The first action is the screen's primary; the rest sit side by side under it.
   final List<AddAction> actions;
 
-  /// "PDF", "Word (.docx)", "Up to 50 MB" …
+  /// "PDF", "Word (.docx)", "Up to 150 MB" …
   final List<String> formats;
   final bool disabled;
 
@@ -99,7 +99,7 @@ class DropZone extends StatelessWidget {
   }
 }
 
-/// Accepted formats as small pills ("PDF", "Word (.docx)", "Up to 50 MB").
+/// Accepted formats as small pills ("PDF", "Word (.docx)", "Up to 150 MB").
 class FormatList extends StatelessWidget {
   const FormatList({super.key, required this.formats, this.center = true});
   final List<String> formats;

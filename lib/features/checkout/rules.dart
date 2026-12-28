@@ -429,6 +429,20 @@ OpenTone vendorOpenState(Object? isOpen, Object? isOpenNow) {
   return manualOpen ? OpenTone.closedNow : OpenTone.closed;
 }
 
+/// What a customer must know before ordering from a closed shop. [opens]: "9:00 am", null when it's switched off.
+({String title, String text}) closedShopNotice(String? opens) {
+  const refund = "You get a full refund if it rejects the order, or if the order isn't ready within 24 hours of paying.";
+  return opens != null
+      ? (
+          title: 'Closed now · Opens at $opens',
+          text: 'You can still order and pay now. The shop checks your order in its first hour after opening, then prints it. $refund',
+        )
+      : (
+          title: "Closed, and we don't know when it opens",
+          text: 'You can still order and pay now. The shop checks your order once it opens again. $refund',
+        );
+}
+
 /// "15 min" / "1.5 h" (callers add "about" or "ready in").
 String? formatTurnaround(Object? minutes) {
   final value = asDouble(minutes);
@@ -477,7 +491,7 @@ String? formatShopHours(String? opening, String? closing) {
 }
 
 /// Whether it's within a shop's opening hours (India time) at [now]. No hours, or the same time twice, means all day;
-/// closing before opening means overnight. The server has the same rule and refuses payments outside it.
+/// closing before opening means overnight. The server has the same rule: outside them a customer can pay only knowing that.
 bool isWithinShopHours(String? opening, String? closing, {DateTime? now}) {
   if (opening == null || closing == null || opening.isEmpty || closing.isEmpty || opening == closing) return true;
   final ist = (now ?? DateTime.now()).toUtc().add(const Duration(minutes: 330));
@@ -487,7 +501,7 @@ bool isWithinShopHours(String? opening, String? closing, {DateTime? now}) {
   return from.compareTo(to) < 0 ? time.compareTo(from) >= 0 && time.compareTo(to) <= 0 : time.compareTo(from) >= 0 || time.compareTo(to) <= 0;
 }
 
-/// Outside a shop's opening hours: the time customers can order from ("9:00 am"). Null inside them.
+/// Outside a shop's opening hours: the time it opens ("9:00 am"). Null inside them.
 String? shopOpensAt(Json? shop, {DateTime? now}) {
   if (shop == null) return null;
   final opening = asString(shop['opening_time']), closing = asString(shop['closing_time']);

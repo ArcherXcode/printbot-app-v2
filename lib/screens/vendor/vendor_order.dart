@@ -327,6 +327,13 @@ class _TicketBodyState extends ConsumerState<_TicketBody> {
         ], 12)),
       ),
       offlineNotice(ref, [vendorOrderSlot(asString(order['id']) ?? '')]),
+      if (status == 'PAID' && asBool(order['closed_when_placed']) == true)
+        const PbBanner(
+          inset: true,
+          tone: BannerTone.warning,
+          title: 'Placed while you were closed',
+          text: 'Check the files, then accept or reject it in your first hour after opening. The customer gets a full refund if you reject.',
+        ),
       if (status == 'UNCOLLECTED')
         PbBanner(
           inset: true,

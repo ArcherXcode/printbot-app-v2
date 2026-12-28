@@ -33,6 +33,7 @@ import 'account/sign_in_security.dart';
 import '../secure/legal/devices.dart' show SecureDeviceStatus, secureDeviceProvider;
 import '../secure/legal_service_row.dart';
 import '../vendor/data/vendor_api.dart' show myOffersProvider;
+import '../vendor/logic/board_logic.dart' show shopClosedNote;
 import 'account/hide_bars.dart';
 import 'account/theme_mode.dart';
 import 'discovery/location_picker_sheet.dart';
@@ -76,7 +77,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref.refresh(meProvider.future).catchError((_) => <String, dynamic>{});
       Toasts.success(
         next ? 'Shop is open' : 'Shop is closed',
-        description: !next ? 'New orders are paused.' : (opensAt != null ? 'Customers can order from $opensAt.' : 'Customers can order now.'),
+        description: !next ? shopClosedNote : (opensAt != null ? 'Your opening hours start at $opensAt.' : 'Customers can order now.'),
       );
     } catch (error) {
       session.patchVendor({'is_open': !next});
@@ -214,12 +215,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
 
         if (isVendor && vendor != null)
-          ListSection(header: 'Shop', headerIcon: LucideIcons.store, footer: 'Customers can’t order outside your opening hours. Turn off “Open for orders” for breaks.', children: [
+          ListSection(header: 'Shop', headerIcon: LucideIcons.store, footer: 'Outside your opening hours customers see that you’re closed. They can still order, and you check those orders when you open. Turn off “Shop open” for breaks.', children: [
             ListRow(
               icon: LucideIcons.power,
               iconTone: shopOpen ? TileTone.success : TileTone.neutral,
-              title: 'Open for orders',
-              trailing: PbSwitch(semanticLabel: 'Open for orders', value: shopOpen, onChanged: _updatingShop ? null : (next) => _toggleShopOpen(next, vendor)),
+              title: 'Shop open',
+              trailing: PbSwitch(semanticLabel: 'Shop open', value: shopOpen, onChanged: _updatingShop ? null : (next) => _toggleShopOpen(next, vendor)),
             ),
             ListRow(icon: LucideIcons.clock, iconTone: TileTone.brand, title: 'Hours', value: shopHoursLabel(vendor), onPressed: () => showShopDetailsSheet(context, ref, vendor)),
             ListRow(icon: LucideIcons.store, iconTone: TileTone.brand, title: 'Shop name', value: asString(vendor['business_legal_name'])),

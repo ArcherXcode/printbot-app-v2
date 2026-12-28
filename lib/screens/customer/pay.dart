@@ -260,7 +260,7 @@ class _PayScreenState extends ConsumerState<PayScreen> {
 
     // The coupon and total Review showed: if either changed since, the server refuses (COUPON_* or PRICE_CHANGED)
     // rather than charging a price the customer didn't see.
-    final order = {...payload, 'vendor_id': state.vendor!.id, 'coupon_code': ?price.couponCode, 'expected_total': price.total};
+    final order = {...payload, 'vendor_id': state.vendor!.id, 'coupon_code': ?price.couponCode, 'expected_total': price.total, if (price.acceptClosed) 'accept_closed': true};
     final signature = jsonEncode(order);
     final latest = ref.read(checkoutProvider).pendingPayment;
     final reusable = latest != null && latest.signature == signature && DateTime.now().millisecondsSinceEpoch - latest.startedAt < _reusePayment.inMilliseconds ? latest : null;
@@ -440,7 +440,7 @@ class _PayScreenState extends ConsumerState<PayScreen> {
           body: changed == 'price' ? 'Your order now costs a different amount from the total you reviewed.' : message,
           note: changed == 'coupon'
               ? 'No payment was started. Go back to see your order\'s price without it, or choose another offer.'
-              : (changed == 'closed' ? 'No payment was started. Your order stays here until the shop opens.' : 'No payment was started. Go back to see the new total, then pay.'),
+              : (changed == 'closed' ? 'No payment was started. Go back if you still want to order for when it opens.' : 'No payment was started. Go back to see the new total, then pay.'),
           children: [
             PbButton(label: 'Back to review', size: ButtonSize.lg, fullWidth: true, onPressed: _back),
             help,

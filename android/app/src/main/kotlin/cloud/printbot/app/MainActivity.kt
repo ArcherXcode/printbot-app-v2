@@ -220,10 +220,10 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    /** One byte over what PrintBot prints (50 MB) is enough for Flutter to say the file is too large. */
+    /** One byte over what PrintBot prints (150 MB, AppConfig.maxUploadMb) is enough for Flutter to say the file is too large. */
     private fun copyLimited(source: InputStream, target: OutputStream) {
         val buffer = ByteArray(64 * 1024)
-        var left = 50L * 1024 * 1024 + 1
+        var left = 150L * 1024 * 1024 + 1
         while (left > 0) {
             val read = source.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
             if (read < 0) return
