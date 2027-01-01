@@ -9,6 +9,7 @@ import 'chat_api.dart';
 import 'chat_connection.dart';
 import 'chat_models.dart';
 import 'chat_thread.dart';
+import '../device/device_model.dart' show playNotificationSound;
 
 /// What the chat screen shows: the conversation on screen ([auto]: the active one), the start or away form ([fresh]),
 /// or a past chat opened from the list ([history], read-only).
@@ -579,7 +580,11 @@ class ChatSession extends ChangeNotifier implements ChatConnectionListener {
       if (conversation != null) current = shown.mergedWith(conversation);
       if (message.sender != 'user') {
         _clearTyping(notify: false);
-        if (added) lastIncoming = message;
+        if (added) {
+          lastIncoming = message;
+          // The chat is open here, so no push comes for it.
+          playNotificationSound().ignore();
+        }
       }
       _afterChange();
     } else if (shown == null && mode == ChatMode.auto && conversation != null && !conversation.resolved) {

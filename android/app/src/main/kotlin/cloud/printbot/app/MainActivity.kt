@@ -3,6 +3,9 @@ package cloud.printbot.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +30,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var shareChannel: MethodChannel? = null
     private var deviceChannel: MethodChannel? = null
     private var updateChannel: MethodChannel? = null
+    private var printChannel: MethodChannel? = null
+    private var sound: Ringtone? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // An activity Android re-creates gets the same share again: it is made safe again, but not reported twice.
@@ -63,12 +68,36 @@ class MainActivity : FlutterFragmentActivity() {
                         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         result.success(null)
                     }
+                    "notificationSound" -> {
+                        playNotificationSound()
+                        result.success(null)
+                    }
                     "copySecret" -> result.success(copySecret(call.arguments as? String))
                     else -> result.notImplemented()
                 }
             }
         }
         updateChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL).also { it.setMethodCallHandler(AppUpdates(this)) }
+        // Pickup labels for shops (lib/core/print/printer.dart).
+        printChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRINT_CHANNEL).also { it.setMethodCallHandler(PdfPrinter(this)) }
+    }
+
+    /** The person's own notification sound, at the notification volume: silent when the phone is. */
+    private fun playNotificationSound() {
+        try {
+            val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_NOTIFICATION) ?: return
+            sound?.stop()
+            sound = RingtoneManager.getRingtone(applicationContext, uri)?.apply {
+                audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                play()
+            }
+        } catch (error: RuntimeException) {
+            // A sound file that is gone or can't be read.
+            Log.w(TAG, "Couldn't play the notification sound", error)
+        }
     }
 
     private fun copySecret(text: String?): Boolean {
@@ -98,6 +127,8 @@ class MainActivity : FlutterFragmentActivity() {
         deviceChannel = null
         updateChannel?.setMethodCallHandler(null)
         updateChannel = null
+        printChannel?.setMethodCallHandler(null)
+        printChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -254,5 +285,6 @@ class MainActivity : FlutterFragmentActivity() {
         const val SHARE_CHANNEL = "cloud.printbot.app/share"
         const val DEVICE_CHANNEL = "cloud.printbot.app/device"
         const val UPDATE_CHANNEL = "cloud.printbot.app/update"
+        const val PRINT_CHANNEL = "cloud.printbot.app/print"
     }
 }

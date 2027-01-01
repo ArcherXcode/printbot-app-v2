@@ -39,7 +39,7 @@ replaces it and is saved; a 403/404 for something saved deletes it.
 | Profile (`GET /users/me`; a shop's profile without bank or tax details) | customers, shops | 1 |
 | Order lists (`GET /orders/history`, unsearched) and Home's orders in progress | customers | 20 lists |
 | Order details: status, items (names, pages, settings), prices, shop, timeline, refund, review | customers | 100 orders |
-| Pickup code of a ready order (`code`, `valid_until`), kept apart from the order | customers | while ready and valid |
+| Pickup code of a ready order (`code`, `valid_until`), kept apart from the order; never on a shop's phone | customers | while ready and valid |
 | Notifications (`GET /notifications/history`) | customers, shops | 3 lists |
 | Support requests list (`GET /support/tickets`) | customers, shops | 1 |
 | Nearby shops (first page per service filter) and shops opened (detail and price list) | customers | 8 lists, 40 shops |

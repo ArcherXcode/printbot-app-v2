@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +7,7 @@ import '../../../core/offline/network_status.dart';
 import '../../../features/offline/offline.dart' show refuseOffline;
 import '../../../ui/ui.dart';
 import '../data/vendor_api.dart';
+import '../labels/label_printing.dart';
 import '../logic/board_logic.dart';
 import '../logic/vendor_format.dart';
 import '../../../features/orders/common.dart';
@@ -47,6 +50,7 @@ class VendorActions extends ChangeNotifier {
         case VendorAction.ready:
           await api.markReady(orderId);
           Toasts.success('$ref is ready. The customer was notified.');
+          unawaited(printLabelAfterReady(_container, orderId));
         case VendorAction.verify:
           break;
       }

@@ -28,11 +28,13 @@ import '../../features/device/contact.dart';
 import '../../ui/ui.dart';
 import 'account/account_data.dart';
 import 'account/account_sheets.dart';
+import 'account/emails_row.dart';
 import 'account/notifications_row.dart';
 import 'account/sign_in_security.dart';
 import '../secure/legal/devices.dart' show SecureDeviceStatus, secureDeviceProvider;
 import '../secure/legal_service_row.dart';
 import '../vendor/data/vendor_api.dart' show myOffersProvider;
+import '../vendor/labels/pickup_labels.dart' show PickupLabelsRow;
 import '../vendor/logic/board_logic.dart' show shopClosedNote;
 import 'account/hide_bars.dart';
 import 'account/theme_mode.dart';
@@ -234,6 +236,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onPressed: () => context.push('/offers'),
             ),
             if (vendorStatus == 'approved') const LegalServiceRow(),
+            if (vendorStatus == 'approved') const PickupLabelsRow(),
             ListRow(
               icon: LucideIcons.badge_check,
               iconTone: vendorStatus == 'approved' ? TileTone.success : (vendorStatus == 'pending' ? TileTone.warning : TileTone.danger),
@@ -281,6 +284,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ListSection(header: 'Preferences', headerIcon: LucideIcons.sliders_horizontal, children: [
           if (isCustomer) ListRow(icon: LucideIcons.map_pin, iconTone: TileTone.brand, title: 'Location', value: locationLabel, onPressed: () => _locationSheet(manualLocation?.label ?? deviceAreaLabel)),
           const NotificationsRow(),
+          const EmailsRow(),
           ListRow(icon: LucideIcons.sun_moon, iconTone: TileTone.brand, title: 'Appearance', value: appearance.label, onPressed: _appearanceSheet),
         ]),
 

@@ -8,11 +8,13 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/session.dart';
 import '../../core/offline/network_status.dart';
+import '../../core/push/push.dart' show pushPermissionProvider;
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../ui/ui.dart';
 import 'data/vendor_api.dart';
 import 'logic/board_logic.dart';
+import 'labels/label_printing.dart';
 import 'logic/vendor_format.dart';
 import 'vendor_order.dart';
 import 'widgets/animated_items.dart';
@@ -20,6 +22,7 @@ import 'widgets/reject_sheet.dart';
 import 'widgets/screen_focus.dart';
 import 'widgets/vendor_actions.dart';
 import 'widgets/verify_code_sheet.dart';
+import '../../features/device/device_model.dart' show playNotificationSound;
 import '../../features/offline/offline.dart';
 import '../../features/orders/common.dart';
 import '../../features/orders/notifications_bell.dart';
@@ -76,6 +79,8 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
         Haptics.success();
         final first = fresh.first;
         Toasts.info('New order ${orderRef(first['id'])} · ${formatPrice(first['total_price'])}');
+        // Its push makes the sound, unless this phone doesn't show PrintBot's notifications.
+        if (ref.read(pushPermissionProvider).value?.granted == false) playNotificationSound().ignore();
         setState(() => _highlighted = {for (final order in fresh) '${order['id']}'});
         _highlightTimer?.cancel();
         _highlightTimer = Timer(const Duration(seconds: 6), () {
@@ -192,6 +197,9 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
     final shopName = (asString(vendor?['business_legal_name']) ?? '').trim().isNotEmpty ? asString(vendor?['business_legal_name'])!.trim() : 'Your shop';
     final visible = byColumn[_column]!;
     final placedClosed = byColumn['PAID']!.where((order) => asBool(order['closed_when_placed']) == true).length;
+
+    // Shops with a label printer: packages still without their sticker.
+    final withoutLabel = online && (ref.watch(labelSettingsProvider).value?.enabled ?? false) ? ordersWithoutLabel(byColumn['READY']!) : const <String>[];
 
     final openState = !isOpen ? 'Closed' : (opensAt != null ? 'Outside opening hours' : 'Open for orders');
     // The voltrack page header: "Orders", whether the shop takes orders as a tag, the shop's name.
@@ -335,6 +343,16 @@ class _VendorBoardScreenState extends ConsumerState<VendorBoardScreen> {
             title: placedClosed == 1 ? '1 order came in while you were closed' : '$placedClosed orders came in while you were closed',
             text: 'Check the files and accept or reject ${placedClosed == 1 ? 'it' : 'them'} in your first hour after opening. The customer gets a full refund if you reject.',
           ),
+        if (_column == 'READY' && withoutLabel.isNotEmpty)
+          PbBanner(
+            inset: true,
+            tone: BannerTone.info,
+            icon: LucideIcons.tag,
+            title: withoutLabel.length == 1 ? '1 ready order has no pickup label' : '${withoutLabel.length} ready orders have no pickup label',
+            text: 'Stick it on the package, so you find it when the customer says the code.',
+            actionLabel: withoutLabel.length == 1 ? 'Print label' : 'Print labels',
+            onAction: () => printLabels(ProviderScope.containerOf(context, listen: false), withoutLabel.take(50).toList()),
+          ),
         offlineNotice(ref, const [vendorBoardSlot], note: shopOfflineNote),
         if (failed && orders.isEmpty)
           PbBanner(inset: true, tone: BannerTone.danger, text: "Couldn't load orders. Check your connection.", actionLabel: 'Try again', onAction: () => ref.invalidate(openVendorOrdersProvider)),
@@ -414,7 +432,7 @@ class BoardRow extends StatelessWidget {
       status: order['status'],
       audience: Audience.vendor,
       time: time.text,
-      timeTone: switch (time.tone) { DeadlineTone.danger => TextTone.dangerText, DeadlineTone.warning => TextTone.warningText, DeadlineTone.neutral => TextTone.textTertiary },
+      timeTone: asString(order['pickup_otp']) != null ? TextTone.text : switch (time.tone) { DeadlineTone.danger => TextTone.dangerText, DeadlineTone.warning => TextTone.warningText, DeadlineTone.neutral => TextTone.textTertiary },
       highlighted: highlighted,
       selected: selected,
       onPressed: onOpen,

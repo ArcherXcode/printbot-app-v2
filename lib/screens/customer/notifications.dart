@@ -36,6 +36,7 @@ const Map<String, NotificationKind> _kinds = {
   'order.accepted': (icon: LucideIcons.clipboard_check, tone: TileTone.brand, title: 'Order accepted'),
   'order.printing': (icon: LucideIcons.printer, tone: TileTone.brand, title: 'Printing started'),
   'order.ready': (icon: LucideIcons.package_check, tone: TileTone.success, title: 'Ready for pickup'),
+  'order.code_changed': (icon: LucideIcons.tag, tone: TileTone.warning, title: 'Pickup code changed'),
   'order.completed': (icon: LucideIcons.check_check, tone: TileTone.neutral, title: 'Order collected'),
   'order.pickup_reminder': (icon: LucideIcons.hourglass, tone: TileTone.warning, title: 'Your order is waiting'),
   'order.uncollected': (icon: LucideIcons.package_x, tone: TileTone.warning, title: 'Order not collected'),

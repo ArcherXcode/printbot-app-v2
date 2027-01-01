@@ -15,6 +15,16 @@ Future<String> deviceModelName() async {
   return 'My phone';
 }
 
+/// The phone's notification sound, for news that comes without a notification (a message in the open chat). Silent when
+/// the phone is.
+Future<void> playNotificationSound() async {
+  try {
+    await deviceChannel.invokeMethod<void>('notificationSound');
+  } catch (_) {
+    // No channel (iOS for now, tests).
+  }
+}
+
 /// Copies a secret (recovery codes): Android 13+ doesn't show it in its clipboard preview.
 Future<void> copySecret(String text) async {
   try {

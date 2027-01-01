@@ -8,6 +8,7 @@ import 'package:flutter_lucide/flutter_lucide.dart';
 import '../../../core/api/json.dart';
 import '../../../data/status.dart';
 import 'vendor_format.dart';
+import '../labels/label.dart' show spacedCode;
 
 enum VendorAction { accept, start, ready, verify }
 
@@ -33,7 +34,6 @@ bool canReject(Object? status) {
   return value == 'PAID' || value == 'ACCEPTED';
 }
 
-/// The board's segments, in order.
 /// What closing the shop does (the Open/Closed switch).
 const shopClosedNote = "Customers see that you're closed. They can still order, and you check those orders when you open.";
 
@@ -77,11 +77,14 @@ String boardRowWhat(Json order) {
   ].whereType<String>().join(' · ');
 }
 
-/// What the row says about time: waiting for pickup (READY), past the deadline, or the time left.
+/// What the row says about time: its pickup code (READY), to tell the packages apart, past the deadline, or the time left.
 ({String text, DeadlineTone tone}) boardRowTime(Json order, DateTime now) {
   // The 24 h deadline is "ready by"; once READY it is met, so the row stops counting down.
   final deadline = normalizeStatus(order['status']) == 'READY' ? null : orderDeadline(order);
-  if (deadline == null) return (text: 'Waiting for pickup', tone: DeadlineTone.neutral);
+  if (deadline == null) {
+    final code = asString(order['pickup_otp']);
+    return (text: code == null ? 'Waiting for pickup' : 'Code ${spacedCode(code)}', tone: DeadlineTone.neutral);
+  }
   final left = deadline.difference(now);
   final text = left <= Duration.zero ? 'Past the 24 h deadline' : '${formatDuration(left)} left';
   return (text: text, tone: deadlineTone(left));

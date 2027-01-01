@@ -11,6 +11,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../ui/ui.dart';
 import '../data/vendor_api.dart';
+import '../labels/label.dart' show spacedCode;
 import '../logic/vendor_format.dart';
 
 const _codeLength = 6;
@@ -42,7 +43,7 @@ class _VerifyCodeSheetState extends ConsumerState<VerifyCodeSheet> {
   String? _error;
   bool _pending = false;
   int _shake = 0;
-  ({String ref, String? customerName, int? items})? _verified;
+  ({String ref, String code, String? customerName, int? items})? _verified;
 
   String get _code => _input.text;
 
@@ -101,12 +102,12 @@ class _VerifyCodeSheetState extends ConsumerState<VerifyCodeSheet> {
       if (widget.orderId != null) {
         await api.verifyOrderOtp(widget.orderId!, value);
         invalidateVendorOrder(container, widget.orderId!);
-        _done((ref: orderRef(widget.orderId), customerName: asString(_order?['customer_name']), items: null));
+        _done((ref: orderRef(widget.orderId), code: value, customerName: asString(_order?['customer_name']), items: null));
       } else {
         final data = await api.verifyPickupCode(value);
         final id = asString(data['order_id']);
         if (id != null) invalidateVendorOrder(container, id);
-        _done((ref: asString(data['order_ref']) ?? orderRef(id), customerName: asString(data['customer_name']), items: asInt(data['item_count'])));
+        _done((ref: asString(data['order_ref']) ?? orderRef(id), code: value, customerName: asString(data['customer_name']), items: asInt(data['item_count'])));
       }
     } on ApiError catch (error) {
       if (mounted) _onError(error);
@@ -117,7 +118,7 @@ class _VerifyCodeSheetState extends ConsumerState<VerifyCodeSheet> {
     }
   }
 
-  void _done(({String ref, String? customerName, int? items}) verified) {
+  void _done(({String ref, String code, String? customerName, int? items}) verified) {
     if (!mounted) return;
     Haptics.success();
     FocusManager.instance.primaryFocus?.unfocus();
@@ -141,7 +142,7 @@ class _VerifyCodeSheetState extends ConsumerState<VerifyCodeSheet> {
     );
   }
 
-  Widget _success(BuildContext context, ({String ref, String? customerName, int? items}) verified) {
+  Widget _success(BuildContext context, ({String ref, String code, String? customerName, int? items}) verified) {
     final p = context.pb;
     final who = verified.customerName != null ? "${firstName(verified.customerName)}'s order" : 'The order';
     final items = verified.items != null && verified.items != 0 ? ' (${verified.items} ${verified.items == 1 ? 'item' : 'items'})' : '';
@@ -166,6 +167,13 @@ class _VerifyCodeSheetState extends ConsumerState<VerifyCodeSheet> {
                 ),
                 const SizedBox(height: 12),
                 PbText('Hand over ${verified.ref}', variant: TextVariant.title1, align: TextAlign.center),
+                const SizedBox(height: 6),
+                // The sticker on the package says the same.
+                Semantics(
+                  label: 'Code ${verified.code.split('').join(' ')}',
+                  excludeSemantics: true,
+                  child: Text(spacedCode(verified.code), style: TextStyle(fontFamily: 'monospace', fontSize: 30, height: 36 / 30, fontWeight: FontWeight.w700, color: p.text)),
+                ),
               ],
             ),
           ),

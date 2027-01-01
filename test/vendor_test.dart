@@ -1,18 +1,27 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:printbot/core/api/api_client.dart';
 import 'package:printbot/core/api/api_error.dart';
 import 'package:printbot/core/api/json.dart';
 import 'package:printbot/core/auth/token_store.dart';
 import 'package:printbot/core/auth/jwt.dart';
 import 'package:printbot/core/auth/session.dart';
+import 'package:printbot/core/preferences.dart';
+import 'package:printbot/core/print/printer.dart';
 import 'package:printbot/core/theme/app_theme.dart';
 import 'package:printbot/screens/vendor/board.dart';
 import 'package:printbot/screens/vendor/data/vendor_api.dart';
 import 'package:printbot/screens/vendor/earnings.dart';
+import 'package:printbot/screens/vendor/labels/label.dart';
+import 'package:printbot/screens/vendor/labels/label_printing.dart';
+import 'package:printbot/screens/vendor/labels/pickup_labels.dart';
 import 'package:printbot/screens/vendor/offers.dart';
 import 'package:printbot/screens/vendor/prices.dart';
 import 'package:printbot/screens/vendor/stationery.dart';
@@ -31,6 +40,11 @@ import 'package:printbot/screens/vendor/logic/vendor_format.dart';
 import 'support/design_fakes.dart';
 
 void main() {
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    _preferences = await SharedPreferences.getInstance();
+  });
+
   group('board', () {
     test('one next action per status, reject only before printing', () {
       expect(nextAction('PAID')!.action, VendorAction.accept);
@@ -93,6 +107,7 @@ void main() {
       expect(late.tone, DeadlineTone.danger);
       expect(boardRowTime({'status': 'PAID', 'created_at': created(const Duration(hours: 25))}, now).text, 'Past the 24 h deadline');
       expect(boardRowTime({'status': 'READY', 'created_at': created(const Duration(hours: 30))}, now).text, 'Waiting for pickup');
+      expect(boardRowTime({'status': 'READY', 'pickup_otp': '048213'}, now).text, 'Code 048 213');
     });
   });
 
@@ -492,6 +507,26 @@ class _FakeVendorApi extends VendorApi {
   @override
   Future<void> accept(String id) async => calls.add('accept $id');
 
+  LabelSettings labels = const LabelSettings();
+
+  @override
+  Future<LabelSettings> labelSettings() async => labels;
+
+  @override
+  Future<LabelSettings> saveLabelSettings(LabelSettings settings) async {
+    calls.add('labels ${settings.enabled} ${settings.widthMm}x${settings.heightMm}');
+    return labels = settings;
+  }
+
+  @override
+  Future<Json> order(String id) async => {..._order, 'id': id, 'status': 'READY', 'pickup_otp': '048213'};
+
+  @override
+  Future<void> markReady(String id) async => calls.add('ready $id');
+
+  @override
+  Future<void> markLabelsPrinted(List<String> orderIds) async => calls.add('labelled ${orderIds.join(',')}');
+
   @override
   Future<void> updateGroup(String group, List<Json> payload) async => calls.add('prices $group ${payload.length}');
 
@@ -503,6 +538,7 @@ class _FakeVendorApi extends VendorApi {
 }
 
 final _api = _FakeVendorApi();
+late final SharedPreferences _preferences;
 
 final _overrides = [
   vendorApiProvider.overrideWithValue(_api),
@@ -510,7 +546,8 @@ final _overrides = [
   openVendorOrdersProvider.overrideWith((ref) async => _boardOrders ?? _openOrders),
   notificationHistoryProvider.overrideWith((ref, limit) async => const PageOf(items: [{'id': 'n1', 'read_at': null}], page: 1, limit: 20, total: 1)),
   shopHasPricesProvider.overrideWith((ref, id) async => false),
-  vendorOrderProvider.overrideWith((ref, id) async => _orderStatus == null ? _order : {..._order, 'status': _orderStatus}),
+  vendorOrderProvider.overrideWith((ref, id) async => _orderStatus == null ? _order : {..._order, 'status': _orderStatus, if (_orderStatus == 'READY') 'pickup_otp': '048213'}),
+  preferencesProvider.overrideWithValue(_preferences),
   vendorDashboardProvider.overrideWith((ref) async => {
         'summary': {'today_revenue': 1240, 'today_orders': 18, 'queue_waiting': 3, 'queue_processing': 2, 'new_orders_count': 3},
         'graphs': {
@@ -599,6 +636,7 @@ Future<void> _pump(WidgetTester tester, String path, {Brightness brightness = Br
     GoRoute(path: '/vendor-order/:id', builder: (_, s) => VendorOrderScreen(orderId: s.pathParameters['id']!)),
     GoRoute(path: '/offers', builder: (_, _) => const OffersScreen()),
     GoRoute(path: '/prices', builder: (_, _) => const PricesScreen()),
+    GoRoute(path: '/pickup-labels', builder: (_, _) => const PickupLabelsScreen()),
     GoRoute(path: '/stationery', builder: (_, _) => const StationeryScreen()),
     for (final other in ['/notifications', '/past-orders', '/order-file/:id'])
       GoRoute(path: other, builder: (_, s) => Scaffold(body: Text('route ${s.uri}'))),
@@ -794,6 +832,137 @@ void screenTests() {
       await tester.scrollUntilVisible(find.text('Notes.docx'), 300, scrollable: scrollable);
       expect(find.text('Open'), findsNothing);
       expect(find.text(checkBeforeAcceptNote), findsNothing);
+      await _finish(tester);
+    });
+
+    testWidgets('pickup labels: the code on the board and the ticket, set up, printed and marked', (tester) async {
+      _orderStatus = 'READY';
+      _boardOrders = [
+        {..._order, 'id': 'order-0000-dddddd', 'status': 'READY', 'pickup_otp': '048213', 'customer_name': 'Kabir'},
+      ];
+      final printed = <Map<Object?, Object?>>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(printChannel, (call) async {
+        printed.add(call.arguments as Map);
+        return true;
+      });
+      addTearDown(() {
+        _orderStatus = null;
+        _boardOrders = null;
+        _api.labels = const LabelSettings();
+        Toasts.queue.value = const [];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(printChannel, null);
+      });
+
+      // Without a label printer: the code is there, no reminder.
+      await _pump(tester, '/board');
+      await tester.tap(find.textContaining('Ready').first);
+      await _settle(tester);
+      expect(find.text('Code 048 213'), findsOneWidget);
+      expect(find.textContaining('no pickup label'), findsNothing);
+      await _finish(tester);
+
+      await _pump(tester, '/vendor-order/order-0000-aaaaaa');
+      expect(find.text('048 213'), findsOneWidget);
+      expect(find.text('Print label'), findsNothing);
+      await tester.tap(find.text('Have a label printer? Print it on a sticker'));
+      await _settle(tester);
+      // The switch shows the sizes; a size is saved at once; another size needs sensible numbers.
+      await tester.tap(find.byType(PbSwitch));
+      await _settle(tester);
+      expect(_api.calls.last, 'labels true 50.0x25.0');
+      await tester.tap(find.text('62 × 29 mm'));
+      await _settle(tester);
+      expect(_api.calls.last, 'labels true 62.0x29.0');
+      await tester.ensureVisible(find.text('Another size'));
+      await tester.tap(find.text('Another size'));
+      await _settle(tester);
+      await tester.enterText(find.byType(TextField).first, '5');
+      await tester.ensureVisible(find.text('Save size'));
+      await tester.tap(find.text('Save size'));
+      await _settle(tester);
+      expect(find.text('Width 25–210 mm, height 15–300 mm.'), findsOneWidget);
+      expect(_api.calls.last, 'labels true 62.0x29.0');
+      await tester.enterText(find.byType(TextField).first, '60,5');
+      await tester.tap(find.text('Save size'));
+      await _settle(tester);
+      expect(_api.calls.last, 'labels true 60.5x29.0');
+      await _finish(tester);
+
+      // With one: the board counts the packages without a sticker and prints them.
+      await _pump(tester, '/board');
+      await tester.tap(find.textContaining('Ready').first);
+      await _settle(tester);
+      expect(find.text('1 ready order has no pickup label'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Print label'));
+        for (var i = 0; i < 100 && !_api.calls.last.startsWith('labelled'); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+          await tester.pump();
+        }
+      });
+      expect(_api.calls.last, 'labelled order-0000-dddddd');
+      expect(printed.single['name'], 'PrintBot label #DDDDDD');
+      await _settle(tester);
+      expect(find.text('Label for #DDDDDD sent to the printer'), findsOneWidget);
+      await _finish(tester);
+    });
+
+    testWidgets('sharing a label hands over a picture with a name, and marks it once it went somewhere', (tester) async {
+      _api.labels = const LabelSettings(enabled: true);
+      final folder = Directory.systemTemp.createTempSync('labels');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      const share = MethodChannel('dev.fluttercommunity.plus/share');
+      var answer = 'com.printer.app/.Share';
+      final shared = <String>[];
+      messenger.setMockMethodCallHandler(paths, (_) async => folder.path);
+      messenger.setMockMethodCallHandler(share, (call) async {
+        final path = ((call.arguments as Map)['paths'] as List).single as String;
+        shared.add(path.split('/').last);
+        expect(File(path).lengthSync(), greaterThan(1000));
+        return answer;
+      });
+      addTearDown(() {
+        _api.labels = const LabelSettings();
+        Toasts.queue.value = const [];
+        messenger.setMockMethodCallHandler(paths, null);
+        messenger.setMockMethodCallHandler(share, null);
+        folder.deleteSync(recursive: true);
+      });
+      await _pump(tester, '/pickup-labels');
+      final container = ProviderScope.containerOf(tester.element(find.byType(PickupLabelsScreen)));
+      _api.calls.clear();
+      await tester.runAsync(() => shareLabel(container, 'order-0000-dddddd'));
+      expect(shared, ['label-DDDDDD.png']);
+      expect(_api.calls, ['labelled order-0000-dddddd']);
+      // Closed without choosing an app: still without its label. Nothing is left behind.
+      answer = '';
+      await tester.runAsync(() => shareLabel(container, 'order-0000-dddddd'));
+      expect(_api.calls, hasLength(1));
+      expect(folder.listSync(), isEmpty);
+      await _finish(tester);
+    });
+
+    testWidgets('closing the print screen leaves the order without a label; a printer that fails says so', (tester) async {
+      _api.labels = const LabelSettings(enabled: true);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      addTearDown(() {
+        _api.labels = const LabelSettings();
+        messenger.setMockMethodCallHandler(printChannel, null);
+        // Shown in real time (runAsync): still there for the next test otherwise.
+        Toasts.queue.value = const [];
+      });
+      await _pump(tester, '/pickup-labels');
+      final container = ProviderScope.containerOf(tester.element(find.byType(PickupLabelsScreen)));
+      _api.calls.clear();
+      messenger.setMockMethodCallHandler(printChannel, (_) async => false);
+      await tester.runAsync(() => printLabels(container, ['order-0000-dddddd']));
+      expect(_api.calls, isEmpty);
+      messenger.setMockMethodCallHandler(printChannel, (_) async => throw PlatformException(code: 'PRINT_FAILED'));
+      await tester.runAsync(() => printLabels(container, ['order-0000-dddddd']));
+      await _settle(tester);
+      expect(_api.calls, isEmpty);
+      expect(find.text("The label didn't print"), findsOneWidget);
       await _finish(tester);
     });
 

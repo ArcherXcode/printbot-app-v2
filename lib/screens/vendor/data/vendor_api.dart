@@ -15,6 +15,7 @@ import '../../../core/auth/session.dart';
 import '../../../core/config.dart';
 import '../../../core/offline/cache_policy.dart';
 import '../../../core/offline/read_through.dart';
+import '../labels/label.dart' show LabelSettings;
 
 String _id(String value) => Uri.encodeComponent(value);
 
@@ -53,6 +54,14 @@ class VendorApi {
 
   /// `POST /vendor/orders/verify-pickup`: the server finds the shop's READY order this code belongs to.
   Future<Json> verifyPickupCode(String otp) async => asJson(await _client.post('/vendor/orders/verify-pickup', {'otp': otp}));
+
+  // ---- pickup labels (backend docs/printing-api.md) ----
+
+  Future<LabelSettings> labelSettings() async => LabelSettings.fromJson(asJson(asJson(await _client.get('/vendor/print-settings'))['label']));
+  Future<LabelSettings> saveLabelSettings(LabelSettings settings) async => LabelSettings.fromJson(asJson(await _client.put('/vendor/print-settings/label', settings.toJson())));
+
+  /// These orders have their label: an order remembers it until the customer gets a new code.
+  Future<void> markLabelsPrinted(List<String> orderIds) => _client.post('/vendor/orders/labels-printed', {'order_ids': orderIds});
 
   // ---- the shop (contract v2 §8) ----
 

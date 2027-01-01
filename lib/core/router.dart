@@ -55,6 +55,7 @@ import '../screens/secure/secure_devices.dart';
 import '../screens/shell.dart';
 import '../screens/vendor/board.dart';
 import '../screens/vendor/earnings.dart';
+import '../screens/vendor/labels/pickup_labels.dart';
 import '../screens/vendor/offers.dart';
 import '../screens/vendor/order_file.dart';
 import '../screens/vendor/past_orders.dart';
@@ -100,7 +101,7 @@ GoRoute _payment(String path) => _subPage(
 bool _allowed(String path, Role? role) {
   bool starts(List<String> prefixes) => prefixes.any((p) => path == p || path.startsWith('$p/'));
   const customer = ['/home', '/orders', '/payments', '/settings', '/shop', '/checkout', '/share'];
-  const vendor = ['/board', '/earnings', '/shop-settings', '/vendor-order', '/order-file', '/past-orders', '/offers', '/prices', '/stationery'];
+  const vendor = ['/board', '/earnings', '/shop-settings', '/vendor-order', '/order-file', '/past-orders', '/offers', '/prices', '/stationery', '/pickup-labels'];
   const admin = ['/overview', '/shops', '/all-orders', '/money', '/more', '/admin-order', '/admin-shop', '/admin-customer', '/admin-ticket'];
   if (starts(customer)) return role == Role.user;
   if (starts(vendor)) return role == Role.vendor;
@@ -258,6 +259,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       _route('/offers', (_) => const OffersScreen()),
       _route('/prices', (_) => const PricesScreen()),
       _route('/stationery', (_) => const StationeryScreen()),
+      _route('/pickup-labels', (_) => const PickupLabelsScreen()),
       _route('/secure-devices', (_) => const SecureDevicesScreen()),
       _route('/document-editor', (_) => const DocumentEditorScreen()),
       _route('/sealed/:id', (s) => SealedScreen(fileId: s.pathParameters['id']!)),

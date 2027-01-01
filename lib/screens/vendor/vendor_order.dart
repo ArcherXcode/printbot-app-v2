@@ -18,6 +18,8 @@ import '../../features/orders/invoices.dart';
 import '../../ui/ui.dart';
 import 'data/shop_files.dart' show shopCanOpenFiles;
 import 'data/vendor_api.dart';
+import 'labels/label.dart' show spacedCode;
+import 'labels/label_printing.dart';
 import 'logic/board_logic.dart';
 import 'order_file.dart' show checkBeforeAcceptNote, printOnComputerNote;
 import 'logic/vendor_format.dart';
@@ -326,6 +328,7 @@ class _TicketBodyState extends ConsumerState<_TicketBody> {
           if (offer != null) _InfoStrip(icon: LucideIcons.ticket_percent, bg: p.successSubtle, fg: p.successText, tone: TextTone.successText, text: offer),
         ], 12)),
       ),
+      if (status == 'READY' && asString(order['pickup_otp']) != null) _PickupCodeCard(order: order),
       offlineNotice(ref, [vendorOrderSlot(asString(order['id']) ?? '')]),
       if (status == 'PAID' && asBool(order['closed_when_placed']) == true)
         const PbBanner(
@@ -389,6 +392,78 @@ class _TicketBodyState extends ConsumerState<_TicketBody> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final (index, child) in spaced(shown, 24).indexed) index.isEven ? StaggeredIn(index: index ~/ 2, child: child) : child,
     ]);
+  }
+}
+
+/// A ready order's pickup code, to find its package and to check what the customer says, and the label to stick on it.
+class _PickupCodeCard extends ConsumerStatefulWidget {
+  const _PickupCodeCard({required this.order});
+  final Json order;
+
+  @override
+  ConsumerState<_PickupCodeCard> createState() => _PickupCodeCardState();
+}
+
+class _PickupCodeCardState extends ConsumerState<_PickupCodeCard> {
+  bool _printing = false;
+
+  Future<void> _print() async {
+    setState(() => _printing = true);
+    await printLabels(ProviderScope.containerOf(context, listen: false), ['${widget.order['id']}']);
+    if (mounted) setState(() => _printing = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final code = asString(widget.order['pickup_otp'])!;
+    final printed = formatDateTimeOf(widget.order['label_printed_at']);
+    final labels = ref.watch(labelSettingsProvider).value;
+    final online = isOnline(ref);
+    return PbCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const PbText('Pickup code', variant: TextVariant.caption, tone: TextTone.textTertiary),
+          const SizedBox(height: 2),
+          Semantics(
+            label: 'Pickup code ${code.split('').join(' ')}',
+            excludeSemantics: true,
+            child: Text(
+              spacedCode(code),
+              style: TextStyle(fontFamily: 'monospace', fontSize: 32, height: 38 / 32, fontWeight: FontWeight.w700, color: context.pb.text),
+              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const PbText("Let the customer say their code first, then hand over the package with the same one. Don't read it out.", variant: TextVariant.footnote, tone: TextTone.textSecondary),
+        ]),
+        if (labels != null && labels.enabled) ...[
+          Row(children: [
+            Expanded(
+              child: PbButton(
+                label: printed != null ? 'Print again' : 'Print label',
+                icon: LucideIcons.printer,
+                variant: printed != null ? ButtonVariant.secondary : ButtonVariant.tinted,
+                fullWidth: true,
+                loading: _printing,
+                onPressed: online ? _print : null,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: PbButton(
+                label: 'Share label',
+                icon: LucideIcons.share_2,
+                variant: ButtonVariant.secondary,
+                fullWidth: true,
+                onPressed: online ? () => shareLabel(ProviderScope.containerOf(context, listen: false), '${widget.order['id']}') : null,
+              ),
+            ),
+          ]),
+          if (printed != null) PbText('Label printed $printed', variant: TextVariant.footnote, tone: TextTone.textTertiary),
+        ] else if (labels != null)
+          PbButton(label: 'Have a label printer? Print it on a sticker', variant: ButtonVariant.plain, icon: LucideIcons.tag, onPressed: () => context.push('/pickup-labels')),
+      ], 12)),
+    );
   }
 }
 
