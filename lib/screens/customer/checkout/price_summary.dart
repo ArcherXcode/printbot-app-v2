@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/format.dart';
 import '../../../core/theme/tokens.dart';
-import '../../../data/order_items.dart' show sheetsText;
+import '../../../data/order_items.dart' show setsText;
 import '../../../data/models.dart';
 import '../../../features/checkout/quote.dart';
 import '../../../ui/ui.dart';
@@ -147,7 +147,7 @@ class PriceSummary extends StatelessWidget {
         for (final line in quote.lines)
           MoneyRow(
             label: line.name,
-            detail: sheetsText(line.copies, line.settings) ?? [if (line.pages > 0) pluralize(line.pages, 'page'), pluralize(line.copies, 'copy', 'copies')].join(' × '),
+            detail: setsText(line.copies, line.settings) ?? [if (line.pages > 0) pluralize(line.pages, 'page'), pluralize(line.copies, 'copy', 'copies')].join(' × '),
             amount: formatMoney(line.amount),
             dim: updating,
           ),

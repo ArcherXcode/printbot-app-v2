@@ -768,16 +768,16 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Options: passport photos are ordered by the full sheet', (tester) async {
+    testWidgets('Options: passport photos are ordered in sets', (tester) async {
       tester.view.physicalSize = const Size(1080, 4200);
       addTearDown(tester.view.reset);
       final photo = uploadedFile('p', kind: DraftFileKind.image).copyWith(settings: const PrintSettings(photoSize: 'passport_photo', photoFinish: 'glossy', copies: 1));
       await show(tester, const OptionsScreen(), files: [photo], serviceType: 'PASSPORT_PHOTOS');
-      expect(find.textContaining('Sheet of 8 photos · '), findsOneWidget);
-      expect(find.text('Sheets'), findsOneWidget);
+      expect(find.textContaining('Set of 8 photos · '), findsOneWidget);
+      expect(find.text('Sets'), findsOneWidget);
       expect(find.text('Copies'), findsNothing);
-      expect(find.text('Minimum 8 photos: one full sheet'), findsOneWidget);
-      expect(find.text('You get 8 photos on 1 sheet of 8.'), findsOneWidget);
+      expect(find.text('Minimum 8 photos: one set'), findsOneWidget);
+      expect(find.text('You get 8 photos: 1 set of 8.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

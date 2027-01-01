@@ -218,7 +218,7 @@ void main() {
         ['A4', 'Colour', 'All 4 pages', 'Both sides', 'Spiral Binding', '2 copies'],
       );
       expect(describeItemSettings({'photo_size': 'passport_size', 'photo_finish': 'matte'}, null, false), ['Passport Size', 'Matte', '1 copy']);
-      expect(describeItemSettings({'photo_size': 'passport_photo', 'photos_per_copy': 6, 'copies': 2}, null, false), ['Passport Photo', '2 sheets of 6']);
+      expect(describeItemSettings({'photo_size': 'passport_photo', 'photos_per_copy': 6, 'copies': 2}, null, false), ['Passport Photo', '2 sets of 6']);
     });
 
     test('deadline, refund rules and the payout hold', () {

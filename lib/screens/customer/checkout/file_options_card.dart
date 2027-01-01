@@ -186,7 +186,7 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
     final p = context.pb;
     final notes = widget.file.settings.notes ?? '';
     final photoSize = widget.catalog.photoSizes.where((s) => s.key == settings.photoSize).firstOrNull;
-    // Passport, stamp and visa photos are sold by the full sheet; larger prints one by one.
+    // Passport, stamp and visa photos are sold in sets; larger prints one by one.
     final inSets = isPhotos && (photoSize?.photosPerCopy ?? 1) > 1;
     return Container(
       decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border, width: 0.6))),
@@ -198,12 +198,12 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                PbText(inSets ? 'Sheets' : 'Copies', variant: TextVariant.subheadStrong),
-                PbText(inSets ? 'Minimum ${photoSize!.photosPerCopy} photos: one full sheet' : isPhotos ? 'Each copy is one photo' : 'Each copy prints all chosen pages', variant: TextVariant.caption, tone: TextTone.textSecondary),
+                PbText(inSets ? 'Sets' : 'Copies', variant: TextVariant.subheadStrong),
+                PbText(inSets ? 'Minimum ${photoSize!.photosPerCopy} photos: one set' : isPhotos ? 'Each copy is one photo' : 'Each copy prints all chosen pages', variant: TextVariant.caption, tone: TextTone.textSecondary),
               ]),
             ),
             const SizedBox(width: 12),
-            PbStepper(label: inSets ? 'sheets' : 'copies', value: copies, min: 1, max: maxCopies, onChanged: (value) => _update((s) => s.copyWith(copies: value))),
+            PbStepper(label: inSets ? 'sets' : 'copies', value: copies, min: 1, max: maxCopies, onChanged: (value) => _update((s) => s.copyWith(copies: value))),
           ]),
         ),
         if (isPhotos && photoSize != null)
@@ -212,7 +212,7 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
             child: AnimatedSwitcher(
               duration: Motion.of(context, Motion.press),
               child: PbText(
-                'You get ${pluralize(photoSize.photosPerCopy * copies, 'photo')}${inSets ? ' on ${pluralize(copies, 'sheet')} of ${photoSize.photosPerCopy}' : ''}.',
+                'You get ${pluralize(photoSize.photosPerCopy * copies, 'photo')}${inSets ? ': ${pluralize(copies, 'set')} of ${photoSize.photosPerCopy}' : ''}.',
                 key: ValueKey('$copies-${photoSize.key}'),
                 variant: TextVariant.footnote,
                 tone: TextTone.textSecondary,
@@ -413,7 +413,7 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
   List<Widget> _photoOptions(PrintSettings settings) {
     final catalog = widget.catalog;
     final sets = catalog.photoSizes.any((size) => size.key == settings.photoSize && size.photosPerCopy > 1);
-    final unit = sets ? 'sheet' : 'copy';
+    final unit = sets ? 'set' : 'copy';
     return [
       _Section(
         label: 'Photo size',
@@ -426,7 +426,7 @@ class _FileOptionsCardState extends State<FileOptionsCard> {
                 onChange: (next) => _update((s) => s.copyWith(photoSize: next)),
                 choices: [
                   for (final size in catalog.photoSizes)
-                    Choice(value: size.key, label: size.label, hint: '${size.photosPerCopy == 1 ? '1 photo' : 'Sheet of ${size.photosPerCopy} photos'} · ${formatMoney(size.pricePerCopy)}'),
+                    Choice(value: size.key, label: size.label, hint: '${size.photosPerCopy == 1 ? '1 photo' : 'Set of ${size.photosPerCopy} photos'} · ${formatMoney(size.pricePerCopy)}'),
                 ],
               ),
       ),

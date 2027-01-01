@@ -252,7 +252,7 @@ GroupCopy groupCopy(Json group) => switch ('${group['group']}') {
           canAdd: true,
           placeholder: 'e.g. Green file',
         ),
-      'image' => const GroupCopy(title: 'Photo sizes', footer: 'Price per sheet, with the number of photos shown. Customers order full sheets and see the sizes with a price.', noun: 'photo size', canAdd: false, placeholder: ''),
+      'image' => const GroupCopy(title: 'Photo sizes', footer: 'Price per set, with the number of photos shown. Customers order whole sets and see the sizes with a price.', noun: 'photo size', canAdd: false, placeholder: ''),
       'photo_finish' => const GroupCopy(title: 'Photo finish', footer: "Extra per photo copy. 0 means it's included.", noun: 'finish', canAdd: true, placeholder: 'e.g. Lustre'),
       _ => GroupCopy(title: '${group['label'] ?? ''}', footer: asString(group['description']), noun: 'item', canAdd: true, placeholder: 'Name'),
     };

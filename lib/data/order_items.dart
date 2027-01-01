@@ -11,10 +11,10 @@ String? humanizeKey(Object? key) {
   return key.replaceAll('_', ' ').replaceAllMapped(RegExp(r'\b\w'), (m) => m[0]!.toUpperCase());
 }
 
-/// "2 sheets of 6" for passport, stamp and visa photos, which are sold by the full sheet; null for anything else.
-String? sheetsText(int copies, Json settings) {
-  final perSheet = asInt(settings['photos_per_copy']) ?? 1;
-  return perSheet > 1 ? '${copies == 1 ? '1 sheet' : '$copies sheets'} of $perSheet' : null;
+/// "2 sets of 6" for passport, stamp and visa photos, which are sold in sets; null for anything else.
+String? setsText(int copies, Json settings) {
+  final perSet = asInt(settings['photos_per_copy']) ?? 1;
+  return perSet > 1 ? '${copies == 1 ? '1 set' : '$copies sets'} of $perSet' : null;
 }
 
 /// Every setting of an ordered item ("A4", "Colour", "All 12 pages", "Both sides", "2 copies").
@@ -41,6 +41,6 @@ List<String> describeItemSettings(Object? rawSettings, Object? pageCount, bool i
     final cover = asString(settings['cover_color']);
     if (cover != null) parts.add('${humanizeKey(cover)} cover${asBool(settings['golden_border']) == true ? ' + golden border' : ''}');
   }
-  parts.add(sheetsText(copies, settings) ?? (copies == 1 ? '1 copy' : '$copies copies'));
+  parts.add(setsText(copies, settings) ?? (copies == 1 ? '1 copy' : '$copies copies'));
   return parts.where((part) => part.isNotEmpty).toList();
 }
